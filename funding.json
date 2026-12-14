@@ -1,0 +1,50 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.schema.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "owner",
+    "name": "Chris Karani",
+    "email": "chris@rykanv.com",
+    "description": "Software engineer in Nairobi, Kenya, building open source tools for AI agents. I created and maintain Swarm, an agent orchestration framework for Swift.",
+    "webpageUrl": {
+      "url": "https://github.com/christopherkarani"
+    }
+  },
+  "projects": [
+    {
+      "guid": "swarm",
+      "name": "Swarm",
+      "description": "A lightweight agent orchestration framework written in pure Swift. Swarm lets developers build AI agents that run on iOS, macOS, watchOS and servers, with memory, tools and offline-first support, including Apple's on-device Foundation Models.",
+      "webpageUrl": {
+        "url": "https://github.com/christopherkarani/Swarm"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/christopherkarani/Swarm"
+      },
+      "licenses": ["spdx:MIT"],
+      "tags": ["swift", "ai-agents", "agent-orchestration", "ios", "macos", "on-device-ai"]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank-transfer",
+        "type": "bank",
+        "description": "Bank transfer. Account details are shared privately with the funder."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "swarm-six-months",
+        "status": "active",
+        "name": "Six months of Swarm maintenance",
+        "description": "About six months of focused work on Swarm: triaging issues and reviewing pull requests, keeping up with new Swift and Apple platform releases, writing full documentation and guides, and shipping the next release.",
+        "amount": 25000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["bank-transfer"]
+      }
+    ]
+  }
+}
