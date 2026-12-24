@@ -182,6 +182,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 - `VoiceSession.stop()` ends the turn even when the recognizer or synthesizer had
   not started yet. Before, the call could wait forever.
+- `AppleSpeechToText` no longer opens the microphone when `stop()` came before
+  listening began: right after `start()`, while speech assets were being prepared,
+  during the permission prompt or while the audio engine was starting.
 - After a barge-in, a slow `TextToSpeech.stop()` no longer cancels the replacement
   turn's agent run.
 - A resumed durable chat run could still report the interruption that was just

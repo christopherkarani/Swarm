@@ -60,6 +60,8 @@ public let myCustomProvider: any InferenceProvider = .openAICompatible(.ollama(m
 
 public struct PlaceholderInput: Codable, Sendable {}
 
+// Swarm has its own CalculatorTool on Apple platforms.
+#if !canImport(ObjectiveC)
 public struct CalculatorTool: SwarmTool {
     public let name = "calculator"
     public let description = "Placeholder"
@@ -67,6 +69,7 @@ public struct CalculatorTool: SwarmTool {
     public init() {}
     public func execute(_: PlaceholderInput) async throws -> String { "" }
 }
+#endif
 
 public struct PriceTool: SwarmTool {
     public let name = "price"
