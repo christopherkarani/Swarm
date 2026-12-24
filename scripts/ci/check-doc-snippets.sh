@@ -16,12 +16,18 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 MACROS="$BUILD/SwarmMacros-tool"
-if [[ ! -x "$MACROS" || ! -d "$BUILD/Modules" ]]; then
+MODULES="$BUILD/Modules"
+if [[ ! -e "$MACROS" ]]; then
+  # Swift 6.4's build system on macOS uses other names.
+  MACROS="$BUILD/SwarmMacros"
+  MODULES="$BUILD"
+fi
+if [[ ! -x "$MACROS" || ! -e "$MODULES/Swarm.swiftmodule" ]]; then
   echo "check-doc-snippets: no debug build in $BUILD; run swift build first" >&2
   exit 1
 fi
 
-export FLAGS="-swift-version 6 -I $BUILD/Modules -I $WORK -load-plugin-executable $MACROS#SwarmMacros"
+export FLAGS="-swift-version 6 -I $MODULES -I $WORK -load-plugin-executable $MACROS#SwarmMacros"
 if [[ "$(uname)" == "Darwin" ]]; then
   FLAGS="$FLAGS -sdk $(xcrun --show-sdk-path) -target $(uname -m)-apple-macosx26.0"
 fi
