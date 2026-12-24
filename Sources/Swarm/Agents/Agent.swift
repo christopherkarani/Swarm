@@ -110,9 +110,12 @@ public struct Agent: AgentRuntime, Sendable {
     /// - **Memory**: Provides additional context (RAG, summaries) - not for conversation storage
     /// - **Session**: Stores the actual conversation history and is the source of truth for transcripts
     ///
-    /// If no explicit memory is set, Swarm uses ``makeDefaultMemory()``
-    /// internally: ContextCore + Wax ``DefaultAgentMemory`` when the Integrations
-    /// trait is enabled, otherwise ``SlidingWindowMemory``.
+    /// The model gets recalled text as a separate message, never as part of the
+    /// agent's instructions.
+    ///
+    /// If no explicit memory is set, Swarm uses an in-process one from
+    /// ``makeDefaultMemory(waxStoreURL:)``. With a session, that memory only
+    /// supplies turns that no longer fit in the prompt window.
     /// This property only reflects an explicit override.
     ///
     /// ## Setting Memory
@@ -246,7 +249,7 @@ public struct Agent: AgentRuntime, Sendable {
     ///   - tools: Tools available to the agent. Default: []
     ///   - instructions: System instructions defining agent behavior. Default: ""
     ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: nil
     ///   - tracer: Optional tracer for observability. Default: nil
     ///   - inputGuardrails: Input validation guardrails. Default: []
@@ -376,7 +379,7 @@ public struct Agent: AgentRuntime, Sendable {
     ///   - tools: Typed tools available to the agent. Default: []
     ///   - instructions: System instructions defining agent behavior. Default: ""
     ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: nil
     ///   - tracer: Optional tracer for observability. Default: nil
     ///   - inputGuardrails: Input validation guardrails. Default: []
@@ -436,7 +439,7 @@ public struct Agent: AgentRuntime, Sendable {
     ///   - tools: Tools available to the agent. Default: []
     ///   - instructions: System instructions defining agent behavior. Default: ""
     ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: nil
     ///   - tracer: Optional tracer for observability. Default: nil
     ///   - inputGuardrails: Input validation guardrails. Default: []
@@ -497,7 +500,7 @@ public struct Agent: AgentRuntime, Sendable {
     /// - Parameters:
     ///   - instructions: System instructions defining agent behavior.
     ///   - configuration: Agent configuration settings. Default: `.default`
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: `nil`
     ///   - tracer: Optional tracer for observability. Default: `nil`
     ///   - inputGuardrails: Input validation guardrails. Default: `[]`

@@ -213,9 +213,13 @@ public protocol Memory: Actor, Sendable {
 
     /// Whether the agent runtime may seed session history into this memory.
     ///
+    /// Seeding copies session items that are too old for the prompt window
+    /// (``AgentConfiguration/sessionHistoryLimit``). Items the model already
+    /// sees as messages are never copied.
+    ///
     /// The default implementation returns ``isEmpty``, which seeds only fresh
-    /// memories and prevents duplicate imports into stores that already hold
-    /// content.
+    /// memories. A memory that was seeded from one session keeps receiving that
+    /// session's older items, and runs of other sessions don't read it.
     func shouldImportSessionHistory() async -> Bool
 
     /// The memory layer that owns per-session clearing and serialization for
@@ -229,6 +233,14 @@ public protocol Memory: Actor, Sendable {
     ///
     /// Default: `true`. Return `false` to opt out of automatic seeding.
     nonisolated var allowsAutomaticSessionSeeding: Bool { get }
+
+    /// Whether the agent stores every finished user and assistant turn here.
+    ///
+    /// Default: `false`, because a conversation belongs to its ``Session``.
+    /// Return `true` for a memory that recalls past conversations. Text stored
+    /// in it can appear in the prompt of every later run that uses the same
+    /// memory, so give each person their own memory.
+    nonisolated var recordsConversationTurns: Bool { get }
 
     /// Prompt metadata describing how retrieved memory context should be
     /// presented to the model.

@@ -6,34 +6,26 @@ import Testing
 @Suite("Default Composite Memory", .ephemeralDefaultStores)
 struct ContextCoreDefaultMemoryTests {
 
-    @Test("Agent uses ContextCore + Wax memory by default on subsequent turns")
-    func agentUsesContextCoreMemoryByDefault() async throws {
-        let session = InMemorySession()
-        let provider = MockInferenceProvider(responses: [
-            "First reply",
-            "Second reply"
-        ])
-
+    @Test("Session turns come from the session, not from the default memory")
+    func sessionTurnsComeFromTheSession() async throws {
+        let provider = MockInferenceProvider(responses: ["First reply", "Second reply"])
         let agent = try Agent(
             tools: [],
             instructions: "You are a helpful assistant.",
             inferenceProvider: provider
         )
+        let session = InMemorySession()
 
         _ = try await agent.run("Remember me", session: session)
         _ = try await agent.run("Do you remember what I said?", session: session)
 
-        let messageCalls = await provider.generateMessageCalls
-        #expect(messageCalls.count == 2)
-
-        let secondMessages = messageCalls[1].messages
-        let systemMessage = secondMessages.first(where: { $0.role == .system })
-
-        #expect(systemMessage != nil)
-        #expect(systemMessage?.content.contains("ContextCore Memory Context (primary)") == true)
-        #expect(systemMessage?.content.contains("Wax Memory Context (secondary)") == true)
-        #expect(systemMessage?.content.contains("Remember me") == true)
-        #expect(systemMessage?.content.contains("First reply") == true)
+        let second = try #require(await provider.generateMessageCalls.last?.messages)
+        #expect(second.map(\.content) == [
+            "You are a helpful assistant.",
+            "Remember me",
+            "First reply",
+            "Do you remember what I said?",
+        ])
     }
 
     @Test("No-session agent run persists default memory for subsequent turns")
@@ -55,14 +47,59 @@ struct ContextCoreDefaultMemoryTests {
         let messageCalls = await provider.generateMessageCalls
         #expect(messageCalls.count == 2)
 
-        let secondMessages = messageCalls[1].messages
-        let systemMessage = secondMessages.first(where: { $0.role == .system })
+        let reference = try #require(messageCalls[1].messages.first(where: { $0.role == .user })?.content)
+        #expect(reference.contains("ContextCore Memory Context (primary)"))
+        #expect(reference.contains("Remember this no-session fact"))
+        #expect(reference.contains("First no-session reply"))
+    }
 
-        #expect(systemMessage != nil)
-        #expect(systemMessage?.content.contains("ContextCore Memory Context (primary)") == true)
-        #expect(systemMessage?.content.contains("Wax Memory Context (secondary)") == true)
-        #expect(systemMessage?.content.contains("Remember this no-session fact") == true)
-        #expect(systemMessage?.content.contains("First no-session reply") == true)
+    @Test("Default memory stays in the process and belongs to one agent")
+    func defaultMemoryIsInProcess() throws {
+        let memory = try Agent.makeDefaultMemory()
+        #expect(memory is ContextCoreMemory)
+    }
+
+    @Test("Agents that share a store URL share one open store")
+    func sharedStoreURLDoesNotBlock() async throws {
+        let url = try makeTemporaryWaxURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let first = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
+        let second = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
+
+        await first.add(.user("shared-store-marker"))
+        let context = await second.context(for: "shared-store-marker", tokenLimit: 500)
+        _ = context
+
+        #expect(await OpenWaxStores.shared.openMemory(at: url) != nil)
+        #expect(await second.durableMessages().count == first.durableMessages().count)
+    }
+
+    @Test("Opening a store twice fails with a clear error instead of waiting forever")
+    func openingStoreTwiceThrows() async throws {
+        let url = try makeTemporaryWaxURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let first = try await WaxMemory(url: url)
+
+        await #expect(throws: AgentError.self) {
+            _ = try await WaxMemory(url: url)
+        }
+        #expect(await first.isEmpty)
+    }
+
+    @Test("A durable memory stores the turns of session runs")
+    func durableMemoryStoresSessionTurns() async throws {
+        let url = try makeTemporaryWaxURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
+        let agent = try Agent(
+            "You are a helpful assistant.",
+            memory: memory,
+            inferenceProvider: MockInferenceProvider(responses: ["Noted."])
+        )
+
+        _ = try await agent.run("I train on Mondays.", session: InMemorySession())
+
+        #expect(await memory.workingMessages().map(\.content) == ["I train on Mondays.", "Noted."])
     }
 
     // Durable-layer tests below require working Wax FTS5 persistence. Wax

@@ -21,6 +21,7 @@ var packageProducts: [Product] = [
     .library(name: "Swarm", targets: ["Swarm"]),
     .library(name: "SwarmOpenTelemetry", targets: ["SwarmOpenTelemetry"]),
     .library(name: "SwarmMCP", targets: ["SwarmMCP"]),
+    .library(name: "SwarmTesting", targets: ["SwarmTesting"]),
 ]
 
 if includeDemo {
@@ -199,6 +200,12 @@ var packageTargets: [Target] = [
         ],
         swiftSettings: swarmSwiftSettings
     ),
+    // Test support for apps: a scripted model stand-in. Depends only on Swarm.
+    .target(
+        name: "SwarmTesting",
+        dependencies: ["Swarm"],
+        swiftSettings: swarmSwiftSettings
+    ),
     .target(
         name: "SwarmCapabilityShowcaseSupport",
         dependencies: [
@@ -249,7 +256,7 @@ var packageTargets: [Target] = [
     // macro that only looks right as text fails to compile here.
     .testTarget(
         name: "SwarmConsumerTests",
-        dependencies: ["Swarm"],
+        dependencies: ["Swarm", "SwarmTesting"],
         swiftSettings: swarmSwiftSettings
     ),
     .testTarget(
@@ -524,7 +531,7 @@ let package = Package(
         .trait(
             name: integrationTrait,
             description: """
-            Enable SWARM_INTEGRATIONS: durable Hive workflows, ContextCore+Wax default memory, \
+            Enable SWARM_INTEGRATIONS: durable Hive workflows, ContextCore and Wax memory, \
             Membrane adapters, and web helpers. Off by default. HiveCore, Membrane, and \
             ContextCore are native in-tree Sources/ targets (internal; not separate products). \
             The memory/Membrane stack is portable (CPU engines, brute-force index, hash \
