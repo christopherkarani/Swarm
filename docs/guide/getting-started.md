@@ -611,8 +611,8 @@ let agent = try Agent(
 )
 ```
 
-Swarm's ``DynamicProfile`` switches instructions, tools and history for each capture
-turn. It isn't Apple's `LanguageModelSession.DynamicProfile`:
+Swarm's ``DynamicAgentProfile`` switches instructions, tools and history for each
+capture turn. It isn't Apple's `LanguageModelSession.DynamicProfile`:
 
 ```swift
 enum Phase { case brainstorm, review }
@@ -620,13 +620,13 @@ let mode = ProfileMode(Phase.brainstorm)
 let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
     switch phase {
     case .brainstorm:
-        Profile(
+        AgentProfile(
             id: "brainstorm",
             instructions: "Ideate freely.",
             generation: .init(temperature: 1.0)
         )
     case .review:
-        Profile(
+        AgentProfile(
             id: "review",
             instructions: "Be precise and concise.",
             generation: .init(temperature: 0.2),
