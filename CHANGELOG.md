@@ -143,8 +143,7 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   `VoiceError.cancelled` before any request is sent.
 
 - `VoiceSession.stop()` ends the turn even when the recognizer or synthesizer had
-  not started yet. Before, the call could wait forever, and `AppleSpeechToText`
-  could open the microphone after `stop()`.
+  not started yet. Before, the call could wait forever.
 - After a barge-in, a slow `TextToSpeech.stop()` no longer cancels the replacement
   turn's agent run.
 - A resumed durable chat run could still report the interruption that was just

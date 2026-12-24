@@ -47,7 +47,6 @@ final class AppleSpeechSynthesizerEngine: NSObject, AVSpeechSynthesizerDelegate 
     }
 
     func speak(_ text: String, configuration: VoiceSessionConfiguration) async throws {
-        try Task.checkCancellation()
         guard text.contains(where: { !$0.isWhitespace }) else {
             throw VoiceError.synthesisFailed(reason: "Utterance is empty.")
         }
