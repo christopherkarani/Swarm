@@ -45,6 +45,7 @@ MiniLM is not cached or bundled, logs a once-per-process warning naming
 
 ## 1) Entry point and global configuration
 
+<!-- not compiled: signatures only -->
 ```swift
 import Swarm
 
@@ -91,6 +92,7 @@ public protocol AgentRuntime: Sendable {
 
 Convenience extensions:
 
+<!-- not compiled: signatures only -->
 ```swift
 run(_ input: String, observer: (any AgentObserver)? = nil)
 stream(_ input: String, observer: (any AgentObserver)? = nil)
@@ -102,6 +104,7 @@ environment(_ keyPath:, _ value:) -> EnvironmentAgent
 
 The concrete agent type. Creates an immutable configuration; execution state lives in `run()`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct Agent: AgentRuntime
 ```
@@ -110,6 +113,7 @@ public struct Agent: AgentRuntime
 
 This initializer remains public for compatibility and generated collections. Most application code should prefer the V3 initializer in section 4, which takes unlabeled instructions and a trailing `@ToolBuilder` closure.
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     tools: [any AnyJSONTool] = [],
@@ -127,6 +131,7 @@ try Agent(
 
 ### Provider-first convenience
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     _ inferenceProvider: any InferenceProvider,
@@ -138,6 +143,7 @@ try Agent(
 
 ### Typed-tools convenience
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     tools: [some Tool] = [],
@@ -148,6 +154,7 @@ try Agent(
 
 ### Handoff-agents convenience
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     tools: [any AnyJSONTool] = [],
@@ -163,6 +170,7 @@ Effective handoff tool names must be unique among themselves and must not equal 
 
 The recommended path for creating agents in V3. Takes an unlabeled instructions string and a `@ToolBuilder` trailing closure for tools. All other parameters are init arguments, not modifier methods.
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     _ instructions: String,
@@ -195,7 +203,7 @@ let agent = try Agent(
     configuration: .init(name: "Assistant"),
     memory: .conversation(maxMessages: 50),
     inferenceProvider: .foundationModels(),
-    inputGuardrails: [MaxInputLengthGuardrail(maxLength: 5000)],
+    inputGuardrails: [InputGuard.maxLength(5000)],
     handoffs: [AnyHandoffConfiguration(targetAgent: supportAgent)]
 ) {
     WeatherTool()
@@ -276,6 +284,7 @@ agent.observed(by: myObserver)                          // returns some AgentRun
 `StructuredAgentResult` is unchanged. Pass an `Output.Type` to decode
 `structuredOutput.rawJSON` once inside Swarm:
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct StructuredAgentResult: Sendable, Equatable {
     public let agentResult: AgentResult
@@ -358,6 +367,7 @@ parallel-eligible tools still run concurrently.
 
 ### Tool approval
 
+<!-- not compiled: signatures only -->
 ```swift
 agent.withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent
 
@@ -392,13 +402,13 @@ through `ToolRegistry` or `ParallelToolExecutor` are not gated.
 Used as the trailing closure in the canonical `Agent` init. No brackets, no commas:
 
 ```swift
-Agent("instructions") {
+let agent = try Agent("Answer questions.") {
     PriceTool()
-    greet
+    WeatherTool()
 }
 ```
 
-The builder produces an opaque `ToolCollection`; callers supply concrete `Tool` values or `[any Tool]`, and Swarm handles the internal type erasure.
+The builder produces an opaque `ToolCollection`; callers supply `Tool` or `AnyJSONTool` values, one at a time or as arrays, and Swarm handles the internal type erasure.
 
 ### `AnyJSONTool` (advanced interoperability seam)
 
@@ -408,6 +418,7 @@ wire-shaped capability. It is the type-erased tool value exchanged by `Agent`,
 application-authored tools; conform directly when a tool is created at runtime,
 comes from MCP, or cannot be represented by the typed protocol.
 
+<!-- not compiled: signatures only -->
 ```swift
 public protocol AnyJSONTool: Sendable {
     var name: String { get }
@@ -415,7 +426,9 @@ public protocol AnyJSONTool: Sendable {
     var parameters: [ToolParameter] { get }
     func execute(arguments: [String: SendableValue]) async throws -> SendableValue
 }
+```
 
+```swift
 let dynamicTool: any AnyJSONTool = FunctionTool(
     name: "greet",
     description: "Greets a person",
@@ -435,6 +448,7 @@ and `execute` throws with the rebuild remedy.
 
 Stateful multi-turn conversation wrapper.
 
+<!-- not compiled: signatures only -->
 ```swift
 public actor Conversation {
     public struct Message: Sendable, Equatable {
@@ -470,6 +484,7 @@ by the runtime or session, branched execution state.
 
 Fluent multi-agent pipeline composition.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct Workflow: Sendable {
     public enum MergeStrategy: Sendable {
@@ -541,6 +556,7 @@ builds because both identity and store are required. A plain `Workflow.run`
 still runs as a non-durable workflow. Query `WorkflowCheckpointing.isAvailable`
 or `Workflow.Durable.isAvailable` before opting in.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct WorkflowCheckpointID: Hashable, Sendable, RawRepresentable, Codable {
     public let rawValue: String
@@ -627,6 +643,7 @@ resume, no approval timeout. Pauses surface on the `AgentEvent` stream as
 `AgentEvent.Tool.approvalRequested` via
 `AgentObserver.onToolApprovalRequested`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct WorkflowApprovalRequired: Error, Sendable, Equatable {
     public let toolName: String
@@ -670,6 +687,7 @@ last-answer chain.
 | Last agent's answer becomes the next agent's input | `Workflow` |
 | Shared notes, different briefs, N decided after a step | `Job` |
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct JobRecord: Sendable, Equatable {
     public let kind: String
@@ -742,6 +760,7 @@ returns results keyed by task name plus a summary merged with
 `Workflow.MergeStrategy`. `fanOut` and both conveniences forward an optional
 `AgentObserver` to every child `agent.run`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct JobTask: Sendable {
     public let name: String
@@ -795,6 +814,7 @@ round's N after seeing the previous round's product. See
 
 Concrete guardrails with static factories. Used as init parameters on `Agent`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct InputGuard: InputGuardrail, Sendable {
     public static func maxLength(_ maxLength: Int, name: String = "MaxLengthGuardrail") -> InputGuard
@@ -843,6 +863,7 @@ concrete memory actor type. Do not call these as static members on the
 When an agent is created without an explicit `memory:` argument, Swarm uses
 `Agent.makeDefaultMemory()`:
 
+<!-- not compiled: signatures only -->
 ```swift
 // Trait-aware package default (prefer over constructing integration types yourself)
 public static func makeDefaultMemory(waxStoreURL: URL? = nil) throws -> any Memory
@@ -864,6 +885,7 @@ text reaches the model as a separate message, not as instructions.
 To recall past conversations after a restart, opt in to a store and give each
 person their own:
 
+<!-- not compiled: needs the Integrations trait -->
 ```swift
 let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: storeURL))
 let agent = try Agent("You are a health coach.", memory: memory)
@@ -886,7 +908,7 @@ let persistent: PersistentMemory = .persistent(
     maxMessages: 0
 )
 let vector: VectorMemory = .vector(
-    embeddingProvider: embedder,
+    embeddingProvider: myEmbeddingProvider,
     similarityThreshold: 0.7,
     maxResults: 10
 )
@@ -1029,6 +1051,7 @@ public protocol InferenceProvider: Sendable {
 
 ### InferenceMessage
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct InferenceMessage: Sendable, Equatable {
     public enum Role: String, Sendable, Codable {
@@ -1091,6 +1114,7 @@ and tests call the messages methods only. Prompt-string methods default to
 wrapping `prompt` as a user message. Capability bits and the structured-message
 methods are the live dispatch surface.
 
+<!-- not compiled: signatures only -->
 ```swift
 .foundationModels()                 // On-device first-class provider
 .foundationModels(model: .default)  // Apple SystemLanguageModel (not Swarm Profile)
@@ -1174,7 +1198,10 @@ let configuration = OpenAICompatibleProviderConfiguration(
     apiKeyReference: reference,
     model: "gpt-4o"
 )
-let provider: OpenAICompatibleProvider = .openAICompatible(configuration, secretStore: store)
+let provider: OpenAICompatibleProvider = .openAICompatible(
+    configuration,
+    secretStore: EnvironmentSecretStore() // KeychainSecretStore() on Apple platforms
+)
 ```
 
 The same `apiKeyReference` + store shape wires into
@@ -1191,6 +1218,7 @@ permissions); migrate a pre-existing checkpoint directory with
 
 ## 12) Events and results
 
+<!-- not compiled: signatures only -->
 ```swift
 public enum AgentEvent: Sendable {
     case lifecycle(Lifecycle)
@@ -1330,6 +1358,7 @@ Tool failures surface as `AgentError.toolFailure(toolName:message:cause:)`, whic
 original error instance reachable through `cause` (`nil` for failures synthesized from
 strings alone, such as trait-gate or configuration errors):
 
+<!-- not compiled: signatures only -->
 ```swift
 public case toolFailure(toolName: String, message: String?, cause: (any Error)?)
 ```
@@ -1339,6 +1368,7 @@ The 0.6 `AgentError.toolExecutionFailed(toolName:underlyingError:)` case was rem
 
 Handoff identity failures are thrown from `Agent` initialization, not from the tool loop:
 
+<!-- not compiled: signatures only -->
 ```swift
 public case duplicateHandoffToolName(name: String)
 public case handoffToolNameCollidesWithTool(name: String)
@@ -1349,6 +1379,7 @@ Both cases are `Equatable`, surface the colliding name in `errorDescription`, an
 Typed structured-output decode failures keep the original error through
 `underlying`, compared in `==` like `toolFailure` `cause`:
 
+<!-- not compiled: signatures only -->
 ```swift
 public case structuredOutputDecodingFailed(reason: String, underlying: (any Error)?)
 ```
@@ -1360,6 +1391,7 @@ sends text to `Agent.stream`; audio attachments are opt-in and
 capability-gated, and they go through the agent with the text. Inject `SpeechToText` and `TextToSpeech`. Barge-in is opt-in
 via `bargeInEnabled`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public protocol SpeechToText: Sendable {
     func start() -> AsyncThrowingStream<SpeechTranscript, Error>

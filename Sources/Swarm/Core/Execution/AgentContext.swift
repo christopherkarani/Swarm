@@ -23,11 +23,11 @@ import Foundation
 /// let context = AgentContext(input: "Analyze sales data")
 /// await context.set("department", value: .string("sales"))
 ///
-/// // LegacyAgent 1 runs
+/// // Agent 1 runs
 /// await context.recordExecution(agentName: "DataFetcher")
 /// await context.addMessage(.user("Fetch Q4 sales"))
 ///
-/// // LegacyAgent 2 runs
+/// // Agent 2 runs
 /// await context.recordExecution(agentName: "Analyzer")
 /// let path = await context.getExecutionPath()
 /// // ["DataFetcher", "Analyzer"]

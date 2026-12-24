@@ -16,7 +16,7 @@ struct VoiceAgentMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("VoiceAgent error: \(error)\n", stderr)
+            printError("VoiceAgent error: \(error)\n")
             exit(1)
         }
     }
@@ -72,7 +72,7 @@ private func run(arguments: [String]) async throws {
         : flags.positional.joined(separator: " ")
 
     if !demoMode, httpSTT == nil, !elevenSTT {
-        fputs("live mic not wired in this CLI, use --demo or --http-stt/--eleven-stt with --audio\n", stderr)
+        printError("live mic not wired in this CLI, use --demo or --http-stt/--eleven-stt with --audio\n")
         exit(2)
     }
 
@@ -87,7 +87,7 @@ private func run(arguments: [String]) async throws {
     let speechToText: any SpeechToText
     if elevenSTT {
         guard let audioPath else {
-            fputs("--eleven-stt requires --audio <file>\n", stderr)
+            printError("--eleven-stt requires --audio <file>\n")
             exit(2)
         }
         let data = try Data(contentsOf: URL(fileURLWithPath: audioPath))
@@ -98,7 +98,7 @@ private func run(arguments: [String]) async throws {
         speechToText = eleven
     } else if let httpSTT {
         guard let audioPath else {
-            fputs("--http-stt requires --audio <file>\n", stderr)
+            printError("--http-stt requires --audio <file>\n")
             exit(2)
         }
         let data = try Data(contentsOf: URL(fileURLWithPath: audioPath))
@@ -297,4 +297,9 @@ private actor DemoScriptedProvider: InferenceProvider {
     ) async throws -> InferenceResponse {
         InferenceResponse(content: "Hello there. Two plus two is four.", finishReason: .completed)
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

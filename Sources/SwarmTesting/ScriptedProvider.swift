@@ -20,7 +20,7 @@ import Swarm
 ///         .toolCall("weather", ["city": "Nairobi"]),
 ///         .text("It is 24 degrees in Nairobi.")
 ///     )
-///     let agent = try Agent("Answer weather questions.", provider: model) {
+///     let agent = try Agent("Answer weather questions.", inferenceProvider: model) {
 ///         WeatherTool()
 ///     }
 ///

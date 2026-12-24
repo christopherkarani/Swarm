@@ -28,7 +28,7 @@ import Foundation
 /// ```swift
 /// struct MyObserver: AgentObserver {
 ///     func onAgentStart(context: AgentContext?, agent: any AgentRuntime, input: String) async {
-///         print("LegacyAgent started with: \(input)")
+///         print("Agent started with: \(input)")
 ///     }
 ///
 ///     func onToolStart(context: AgentContext?, agent: any AgentRuntime, tool: any Tool, arguments: [String: SendableValue])
@@ -47,7 +47,7 @@ public protocol AgentObserver: Sendable {
     /// Called when an agent begins execution.
     ///
     /// - Parameters:
-    ///   - context: LegacyAgent context for orchestration scenarios. `nil` when the agent is run standalone
+    ///   - context: Agent context for orchestration scenarios. `nil` when the agent is run standalone
     ///     (directly via `agent.run()` rather than through an orchestrator like `SupervisorAgent`).
     ///   - agent: The agent that is starting.
     ///   - input: The input string passed to the agent.
@@ -525,7 +525,7 @@ package struct CompositeObserver: AgentObserver {
 /// observability, and understanding agent execution flow.
 ///
 /// Log levels:
-/// - `.info`: LegacyAgent start/end, tool start/end, LLM start/end, handoff
+/// - `.info`: Agent start/end, tool start/end, LLM start/end, handoff
 /// - `.warning`: Guardrail triggered
 /// - `.error`: Error events
 ///
@@ -568,7 +568,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent started\(contextId) - input: \(contentDescription(input))")
+        Log.agents.info("Agent started\(contextId) - input: \(contentDescription(input))")
     }
 
     public func onAgentEnd(context: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
@@ -577,7 +577,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
+        Log.agents.info("Agent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
     }
 
     public func onError(context: AgentContext?, agent _: any AgentRuntime, error: Error) async {
@@ -586,7 +586,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.error("LegacyAgent error\(contextId) - \(error.localizedDescription)")
+        Log.agents.error("Agent error\(contextId) - \(error.localizedDescription)")
     }
 
     public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async {
@@ -597,7 +597,7 @@ public struct LoggingObserver: AgentObserver {
         }
         let fromName = agentDisplayName(fromAgent)
         let toName = agentDisplayName(toAgent)
-        Log.agents.info("LegacyAgent handoff\(contextId) - from: \(fromName) to: \(toName)")
+        Log.agents.info("Agent handoff\(contextId) - from: \(fromName) to: \(toName)")
     }
 
     public func onToolStart(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async {
@@ -686,7 +686,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent thinking\(contextId): \(contentDescription(thought))")
+        Log.agents.info("Agent thinking\(contextId): \(contentDescription(thought))")
     }
 
     public func onOutputToken(context: AgentContext?, agent _: any AgentRuntime, token: String) async {
@@ -696,9 +696,9 @@ public struct LoggingObserver: AgentObserver {
             ""
         }
         if logsContent {
-            Log.agents.debug("LegacyAgent output token\(contextId): \"\(token)\"")
+            Log.agents.debug("Agent output token\(contextId): \"\(token)\"")
         } else {
-            Log.agents.trace("LegacyAgent output token\(contextId): \(token.count) chars")
+            Log.agents.trace("Agent output token\(contextId): \(token.count) chars")
         }
     }
 

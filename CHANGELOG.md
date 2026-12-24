@@ -32,6 +32,10 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - `OpenAICompatibleProviderConfiguration.tokenLimitField` chooses between
   `max_tokens` and `max_completion_tokens`. OpenAI requests now use the latter,
   which its reasoning models require.
+- `USING_SWARM.md`, a one-page guide for developers and coding agents who build an
+  app with Swarm.
+- `Examples/ChatScreen`, a SwiftUI chat for iOS and macOS. The command-line examples
+  now build on Linux.
 - `SwarmTool`, another name for the `Tool` protocol. Use it in files that also
   import Apple's `FoundationModels`, where `Tool` alone is ambiguous.
 - `@Tool` structs can hold dependencies: a stored property without `@Parameter`
@@ -70,8 +74,14 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - `MCPClient` puts the server's name in front of a colliding tool name with `_`
   instead of `.`, and replaces characters that model providers reject.
 
+- The `@Environment` property wrapper is now `@AgentEnvironmentValue`. The old name
+  clashed with SwiftUI's in files that import both.
+- Log messages and trace events say "Agent" instead of "LegacyAgent".
+
 ### Removed
 
+- `ResponseTracker`, `SessionMetadata`, `ToolCallLoopDetector` and `ToolCallLoop` are
+  no longer public. Agents use them internally.
 - `@Traceable`. It never compiled as documented. Agents already trace every tool
   call through the agent's `tracer`.
 

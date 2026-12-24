@@ -15,7 +15,7 @@ struct WaxChatMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("WaxChat error: \(error)\n", stderr)
+            printError("WaxChat error: \(error)\n")
             exit(1)
         }
     }
@@ -61,4 +61,9 @@ private func run(arguments: [String]) async throws {
         configuration: configuration,
         printStream: true
     )
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

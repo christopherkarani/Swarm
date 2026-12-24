@@ -28,13 +28,13 @@ public enum EventLevel: Int, Sendable, Codable, Comparable, CaseIterable {
 
 /// The kind of event being traced.
 public enum EventKind: String, Sendable, Codable, CaseIterable {
-    /// LegacyAgent execution started
+    /// Agent execution started
     case agentStart
-    /// LegacyAgent execution completed successfully
+    /// Agent execution completed successfully
     case agentComplete
-    /// LegacyAgent execution encountered an error
+    /// Agent execution encountered an error
     case agentError
-    /// LegacyAgent execution was cancelled
+    /// Agent execution was cancelled
     case agentCancelled
 
     /// Tool invocation started
@@ -44,11 +44,11 @@ public enum EventKind: String, Sendable, Codable, CaseIterable {
     /// Tool execution failed
     case toolError
 
-    /// LegacyAgent reasoning/thinking step
+    /// Agent reasoning/thinking step
     case thought
-    /// LegacyAgent made a decision
+    /// Agent made a decision
     case decision
-    /// LegacyAgent created or updated a plan
+    /// Agent created or updated a plan
     case plan
 
     /// Memory read operation
@@ -411,7 +411,7 @@ public extension TraceEvent {
         metadata: [String: SendableValue] = [:],
         source: SourceLocation? = nil
     ) -> TraceEvent {
-        Builder(traceId: traceId, kind: .agentStart, message: "LegacyAgent started", spanId: spanId)
+        Builder(traceId: traceId, kind: .agentStart, message: "Agent started", spanId: spanId)
             .agent(agentName)
             .metadata(metadata)
             .source(source ?? SourceLocation())
@@ -427,7 +427,7 @@ public extension TraceEvent {
         metadata: [String: SendableValue] = [:],
         source: SourceLocation? = nil
     ) -> TraceEvent {
-        Builder(traceId: traceId, kind: .agentComplete, message: "LegacyAgent completed", spanId: spanId)
+        Builder(traceId: traceId, kind: .agentComplete, message: "Agent completed", spanId: spanId)
             .agent(agentName)
             .duration(duration)
             .metadata(metadata)
@@ -444,7 +444,7 @@ public extension TraceEvent {
         metadata: [String: SendableValue] = [:],
         source: SourceLocation? = nil
     ) -> TraceEvent {
-        Builder(traceId: traceId, kind: .agentError, message: "LegacyAgent error", spanId: spanId, level: .error)
+        Builder(traceId: traceId, kind: .agentError, message: "Agent error", spanId: spanId, level: .error)
             .agent(agentName)
             .error(error)
             .metadata(metadata)

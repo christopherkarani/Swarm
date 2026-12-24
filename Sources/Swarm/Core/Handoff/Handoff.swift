@@ -1,7 +1,7 @@
 // Handoff.swift
 // Swarm Framework
 //
-// LegacyAgent handoff system for multi-agent orchestration.
+// Agent handoff system for multi-agent orchestration.
 
 import Foundation
 
@@ -159,7 +159,7 @@ actor HandoffCoordinator {
     /// Creates a new handoff coordinator.
     init() {}
 
-    // MARK: - LegacyAgent Registration
+    // MARK: - Agent Registration
 
     /// Registers an agent with a specific name.
     func register(_ agent: any AgentRuntime, as name: String) {
