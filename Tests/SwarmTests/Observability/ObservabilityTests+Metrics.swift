@@ -92,6 +92,25 @@ struct MetricsCollectorTests {
 
     // MARK: - Tool Tracking Tests
 
+    @Test("A run that the user stops counts as cancelled, not as failed")
+    func stoppedRunIsNotAFailure() async throws {
+        let collector = MetricsCollector()
+        let provider = MockInferenceProvider(responses: ["late"])
+        await provider.setDelay(.seconds(30))
+        let agent = try Agent("Be helpful.", inferenceProvider: provider, tracer: collector)
+
+        let run = Task { try await agent.run("Hello") }
+        while await collector.snapshot().totalExecutions == 0 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        run.cancel()
+
+        await #expect(throws: AgentError.cancelled) { try await run.value }
+        let snapshot = await collector.snapshot()
+        #expect(snapshot.cancelledExecutions == 1)
+        #expect(snapshot.failedExecutions == 0)
+    }
+
     @Test("MetricsCollector tracks tool calls")
     func metricsCollectorTracksToolCalls() async {
         let collector = MetricsCollector()

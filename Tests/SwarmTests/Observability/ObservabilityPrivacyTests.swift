@@ -98,6 +98,7 @@ struct ObservabilityPrivacyTests {
 
         #expect(kind(AgentError.generationFailed(reason: "secret")) == "AgentError.generationFailed")
         #expect(kind(AgentError.rateLimitExceeded(retryAfter: 2)) == "AgentError.rateLimitExceeded")
+        #expect(kind(AgentError.toolCallingUnsupported) == "AgentError.toolCallingUnsupported")
         #expect(kind(URLError(.cannotConnectToHost)) == "URLError -1004")
         #expect(kind(NoteError.full) == "NoteError.full")
         #expect(kind(NoteError.rejected("secret")) == "NoteError.rejected")

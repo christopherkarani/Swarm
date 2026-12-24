@@ -117,12 +117,26 @@ public struct TracingHelper: Sendable {
         ))
     }
 
-    /// Trace agent execution error
+    /// Trace the error that ended an agent run.
+    ///
+    /// A cancelled run is recorded as ``EventKind/agentCancelled`` at `.info` level,
+    /// because someone asked for it.
     ///
     /// - Parameter error: The error that occurred
     public func traceError(_ error: Error) async {
         guard let tracer else { return }
         let duration = ContinuousClock.now - startTime
+        if error is CancellationError || error as? AgentError == .cancelled {
+            await tracer.trace(TraceEvent(
+                traceId: traceId,
+                duration: duration.timeInterval,
+                kind: .agentCancelled,
+                message: "Agent \(agentName) cancelled",
+                metadata: [MetadataKey.durationMs.name: .double(duration.milliseconds)],
+                agentName: agentName
+            ))
+            return
+        }
         await tracer.trace(TraceEvent(
             traceId: traceId,
             duration: duration.timeInterval,
@@ -440,6 +454,7 @@ public struct TracingHelper: Sendable {
             metadata: [
                 "metric_name": .string("inference_retry"),
                 "attempt": .int(attempt),
+                TraceEventPublicLogSanitizer.failureKey: .string(TraceEventPublicLogSanitizer.kind(of: error)),
                 "failure_kind": .string(String(reflecting: Swift.type(of: error)))
             ],
             agentName: agentName,

@@ -129,6 +129,8 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - A request to an OpenAI-compatible server may take as long as the agent's timeout.
   It used to fail after 60 seconds.
 - `Agent.withConfiguration(_:)` applies new circuit breaker and rate limit settings.
+- A run that the user stops is traced as `agentCancelled`. It used to be logged and
+  counted as an error, and `MetricsSnapshot.cancelledExecutions` was always 0.
 - A custom provider that implements
   `streamWithToolCalls(messages:tools:options:)` is asked to stream. Agents used to
   skip it and call `generateWithToolCalls`.

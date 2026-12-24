@@ -134,6 +134,10 @@ enum TraceEventPublicLogSanitizer {
         if let name = mirror.children.first?.label {
             return "\(type).\(name)"
         }
+        if let error = error as? AgentError {
+            // No associated values, so its debug description is only the name.
+            return error.debugDescription
+        }
         // Without a description of its own, a case without values prints its name.
         let value: Any = error
         if value is any CustomStringConvertible || value is any CustomDebugStringConvertible {
