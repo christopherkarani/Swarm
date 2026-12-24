@@ -61,6 +61,7 @@ struct ToolExecutionEngine: Sendable {
         toolName: String,
         arguments: [String: SendableValue],
         providerCallId: String? = nil,
+        invalidReason: String? = nil,
         registry: ToolRegistry,
         agent: any AgentRuntime,
         context: AgentContext?,
@@ -78,13 +79,14 @@ struct ToolExecutionEngine: Sendable {
                 stopOnToolError: stopOnToolError
             )
         }
-        let consumedApproval = try await WorkflowDurableApprovalGate.check(
+        // Nobody needs to approve a call that will not run.
+        let consumedApproval = invalidReason == nil ? try await WorkflowDurableApprovalGate.check(
             call: call,
             registry: registry,
             agent: agent,
             context: context,
             observer: observer
-        )
+        ) : false
         _ = resultBuilder.addToolCall(call)
 
         await observer?.onToolStart(context: context, agent: agent, call: call)
@@ -99,6 +101,9 @@ struct ToolExecutionEngine: Sendable {
             // No observer: the registry would report every tool error through
             // `onError` (a run failure). Tool failures are reported below via
             // `onToolEnd`; only a run that actually fails calls `onError`.
+            if let invalidReason {
+                throw AgentError.invalidToolArguments(toolName: toolName, reason: invalidReason)
+            }
             let output = try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
                 try await registry.execute(
                     toolNamed: toolName,

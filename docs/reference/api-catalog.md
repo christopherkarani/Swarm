@@ -288,6 +288,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 37 | var | public | AgentResult.duration | `public let duration: Duration` |
 | 40 | var | public | AgentResult.tokenUsage | `public let tokenUsage: TokenUsage?` |
 | 43 | var | public | AgentResult.metadata | `public let metadata: [String : SendableValue]` |
+| 80 | var | public | AgentResult.finishReason | `public var finishReason: InferenceResponse.FinishReason? { get }` |
 | 54 | func | public | AgentResult.init(output:toolCalls:toolResults:iterationCount:duration:tokenUsage:metadata:) | `public init(output: String, toolCalls: [ToolCall] = [], toolResults: [ToolResult] = [], iterationCount: Int = 1, duration: Duration = .zero, tokenUsage: TokenUsage? = nil, metadata: [String : SendableValue] = [:])` |
 | 210 | var | public | AgentResult.description | `public var description: String { get }` |
 | 227 | var | public | AgentResult.runtimeEngine | `public var runtimeEngine: String? { get }` |
@@ -393,7 +394,8 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 459 | var | public | InferenceResponse.ParsedToolCall.name | `public let name: String` |
 | 462 | var | public | InferenceResponse.ParsedToolCall.arguments | `public let arguments: [String : SendableValue]` |
 | 725 | var | public | InferenceResponse.ParsedToolCall.thoughtSignature | `public let thoughtSignature: String?` |
-| 733 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil)` |
+| 732 | var | public | InferenceResponse.ParsedToolCall.invalidReason | `public let invalidReason: String?` |
+| 741 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:invalidReason:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil, invalidReason: String? = nil)` |
 | 477 | var | public | InferenceResponse.content | `public let content: String?` |
 | 480 | var | public | InferenceResponse.toolCalls | `public let toolCalls: [InferenceResponse.ParsedToolCall]` |
 | 483 | var | public | InferenceResponse.finishReason | `public let finishReason: InferenceResponse.FinishReason` |
@@ -1078,6 +1080,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 35 | struct | public | StructuredOutputRequest | `public struct StructuredOutputRequest` |
 | 47 | var | public | StructuredOutputRequest.required | `public var required: Bool` |
 | 56 | struct | public | StructuredOutputResult | `public struct StructuredOutputResult` |
+| 79 | var | public | StructuredOutputResult.usage | `public var usage: TokenUsage?` |
 | 91 | struct | public | StructuredAgentResult | `public struct StructuredAgentResult` |
 | 107 | struct | public | DecodedStructuredAgentResult | `public struct DecodedStructuredAgentResult<Output> where Output : Sendable` |
 | 109 | var | public | DecodedStructuredAgentResult.agentResult | `public let agentResult: AgentResult` |
@@ -2960,6 +2963,7 @@ Provider-facing conversation message. The payload is a closed `Body`; `role`, `c
 | 9 | struct | public | InferenceProviderCapabilities | `public struct InferenceProviderCapabilities: OptionSet, Sendable, Hashable` |
 | 46 | var | public | InferenceProviderCapabilities.multimodalAudio | `public static let multimodalAudio: InferenceProviderCapabilities` |
 | 50 | var | public | InferenceProviderCapabilities.multimodalImages | `public static let multimodalImages: InferenceProviderCapabilities` |
+| 58 | var | public | InferenceProviderCapabilities.emptyToolLists | `public static let emptyToolLists: InferenceProviderCapabilities` |
 | 111 | var | public | InferenceMessage.body | `public let body: InferenceMessage.Body` |
 | 114 | var | public | InferenceMessage.attachments | `public let attachments: [InferenceMessage.Attachment]` |
 | 114 | var | public | InferenceMessage.role | `public var role: InferenceMessage.Role { get }` |
@@ -2990,6 +2994,8 @@ OpenAI-compatible Chat Completions provider (`URLSession` only). Covers OpenAI, 
 | struct | public | OpenAICompatibleProvider | `public struct OpenAICompatibleProvider` |
 | var | public | OpenAICompatibleProviderConfiguration.apiKeyReference | `public var apiKeyReference: SecretReference?` |
 | 91 | var | public | OpenAICompatibleProviderConfiguration.supportsMultimodalAudio | `public var supportsMultimodalAudio: Bool` |
+| 109 | var | public | OpenAICompatibleProviderConfiguration.tokenLimitField | `public var tokenLimitField: OpenAICompatibleTokenLimitField` |
+| 13 | enum | public | OpenAICompatibleTokenLimitField | `public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable` |
 | func | public | OpenAICompatibleProviderConfiguration.resolveAPIKey(using:reference:) | `public func resolveAPIKey(using store: (any SecretStore)?, reference: SecretReference? = nil) async throws -> String?` |
 | func | public | OpenAICompatibleProvider.init(configuration:secretStore:session:) | `public init(configuration: OpenAICompatibleProviderConfiguration, secretStore: any SecretStore, session: URLSession = .shared)` |
 | func | public | InferenceProvider.openAICompatible(_:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, session: URLSession = .shared) -> OpenAICompatibleProvider` |

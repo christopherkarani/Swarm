@@ -15,7 +15,7 @@ enum OpenAICompatibleSSEEvent: Sendable, Equatable {
 /// Incremental SSE parser for `data:` lines, `[DONE]`, and multi-line events.
 ///
 /// Malformed JSON lines are reported as ``OpenAICompatibleSSEEvent/malformed(_:)``
-/// so the provider can skip them without aborting the stream.
+/// so the provider can say which chunk it could not read.
 struct OpenAICompatibleSSEParser: Sendable {
     private var pendingDataLines: [String] = []
 

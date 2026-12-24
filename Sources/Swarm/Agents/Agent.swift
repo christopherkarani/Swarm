@@ -593,6 +593,9 @@ public struct Agent: AgentRuntime, Sendable {
     struct FinalAssistantResponse: Sendable {
         let content: String
         let structuredOutput: StructuredOutputResult?
+        var usage: TokenUsage?
+        /// `nil` when the provider only returned text.
+        var finishReason: InferenceResponse.FinishReason?
     }
 
     // MARK: - Turn Dependency Resolution

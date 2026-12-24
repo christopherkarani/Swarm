@@ -19,6 +19,14 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   `ScriptedProvider` gives scripted replies and records what the model was asked.
 - `Memory.recordsConversationTurns`: return `true` to have the agent store every
   finished turn in your memory.
+- `AgentResult.finishReason`. It is `.maxTokens` when the answer was cut off at
+  the output token limit.
+- `InferenceProviderCapabilities.emptyToolLists`, for providers whose
+  `generateWithToolCalls` accepts an empty tool list. An agent without tools then
+  reports token usage and the finish reason.
+- `OpenAICompatibleProviderConfiguration.tokenLimitField` chooses between
+  `max_tokens` and `max_completion_tokens`. OpenAI requests now use the latter,
+  which its reasoning models require.
 - `SwarmTool`, another name for the `Tool` protocol. Use it in files that also
   import Apple's `FoundationModels`, where `Tool` alone is ambiguous.
 - `@Tool` structs can hold dependencies: a stored property without `@Parameter`
@@ -40,6 +48,12 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   window into memory, and never those of a second session.
 - Calls to `send`, `stream` and `streamText` on one `Conversation` run one at a
   time, in order.
+- `FailoverProvider` reports `.privateInference` only when every provider in the
+  chain has it. An agent with `privacyRequired` now refuses an on-device provider
+  with a cloud fallback instead of sending the prompt to the cloud.
+- The `strict4k` profile keeps tool descriptions. It used to replace each one with
+  the tool's name.
+- An optional tool argument sent as `null` counts as missing.
 
 ### Removed
 
@@ -60,6 +74,16 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - A turn that fails after a tool ran is kept in the session, so the next turn
   knows about the tool call.
 - A history window never starts in the middle of a turn.
+- A large tool result no longer pushes the user's question or the tool call out of
+  the prompt. Swarm shortens tool results first, drops whole older turns, and
+  keeps every result next to its call.
+- A tool call with incomplete or invalid JSON arguments no longer runs with default
+  values. The model gets an error and can try again. No tool runs from a reply
+  that hit the output token limit.
+- A whole number too large for `Int` in a tool argument is an error instead of a
+  crash.
+- An OpenAI-compatible stream that stops in the middle, or that has a chunk Swarm
+  can't read, throws an error instead of ending as a complete answer.
 - Two agents with the `Integrations` trait no longer block each other on the same
   store file. Opening one Wax store twice in a process throws after 5 seconds
   instead of waiting forever.

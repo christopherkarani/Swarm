@@ -186,14 +186,7 @@ struct AgentTurnRunner: Sendable {
             }
         }
 
-        let toolSchemas: [ToolSchema] = {
-            var schemas = plannedSchemas
-            // For strict4k, strip tool descriptions to save ~120 tokens.
-            if agent.configuration.effectiveContextProfile.preset == .strict4k {
-                schemas = schemas.map { ToolSchema(name: $0.name, description: $0.name, parameters: $0.parameters) }
-            }
-            return schemas
-        }()
+        let toolSchemas = plannedSchemas
         let structuredMessages: [InferenceMessage] = await PromptEnvelope.enforce(
             messages: turnTranscript.inferenceMessages,
             profile: agent.configuration.effectiveContextProfile
@@ -239,6 +232,8 @@ struct AgentTurnRunner: Sendable {
                     observer: observer
                 )
             }
+            agent.recordUsage(response.usage, on: request.resultBuilder)
+            recordFinishReason(response.finishReason)
             turnTranscript.appendAssistant(
                 content: response.content,
                 structuredOutput: response.structuredOutput
@@ -349,6 +344,7 @@ struct AgentTurnRunner: Sendable {
             throw error
 
         case .finish(let content):
+            recordFinishReason(response.finishReason)
             let finalResponse = try agent.finalizeAssistantResponse(
                 content: content,
                 request: request.structuredOutputRequest,
@@ -387,6 +383,11 @@ struct AgentTurnRunner: Sendable {
             await request.observer?.onIterationEnd(context: nil, agent: agent, number: turnProgress.iteration)
             return .continueTurn
         }
+    }
+
+    private func recordFinishReason(_ reason: InferenceResponse.FinishReason?) {
+        guard let reason else { return }
+        _ = request.resultBuilder.setMetadata(AgentResult.finishReasonMetadataKey, .string(reason.rawValue))
     }
 
     /// Resolves options, memory context, transcript, and streaming flags once.

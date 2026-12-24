@@ -73,17 +73,23 @@ public struct StructuredOutputResult: Sendable, Equatable, Codable {
     /// ``StructuredAgentResult/structuredOutput`` and as
     /// `structured_output.source` on ``AgentResult/metadata``.
     public var source: Source
+    /// Tokens the request used, when the provider reports them.
+    ///
+    /// An agent moves this value to ``AgentResult/tokenUsage``.
+    public var usage: TokenUsage?
 
     public init(
         format: StructuredOutputFormat,
         rawJSON: String,
         value: SendableValue,
-        source: Source
+        source: Source,
+        usage: TokenUsage? = nil
     ) {
         self.format = format
         self.rawJSON = rawJSON
         self.value = value
         self.source = source
+        self.usage = usage
     }
 }
 

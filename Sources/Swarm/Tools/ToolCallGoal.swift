@@ -18,10 +18,14 @@ protocol ToolCallGoal: Sendable {
 
     /// The arguments to pass to the tool.
     var arguments: [String: SendableValue] { get }
+
+    /// Why the call can't be run, if the provider could not read it.
+    var invalidReason: String? { get }
 }
 
 extension ToolCallGoal {
     var providerCallId: String? { nil }
+    var invalidReason: String? { nil }
 }
 
 // MARK: - Conformances
@@ -51,6 +55,7 @@ extension ToolExecutionEngine {
             toolName: goal.toolName,
             arguments: goal.arguments,
             providerCallId: goal.providerCallId,
+            invalidReason: goal.invalidReason,
             registry: registry,
             agent: agent,
             context: context,
