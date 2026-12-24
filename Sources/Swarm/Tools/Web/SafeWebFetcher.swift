@@ -263,7 +263,7 @@ private final class SafeWebFetchTask: @unchecked Sendable {
     }
 
     func cancel() {
-        task.cancel()
+        task.cancelWithoutWaiting()
     }
 }
 

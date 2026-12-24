@@ -17,7 +17,8 @@ enum OpenAICompatibleErrorMapper: Sendable {
         statusCode: Int,
         body: Data,
         headers: [AnyHashable: Any],
-        model: String
+        model: String,
+        url: URL? = nil
     ) -> AgentError {
         let message = extractMessage(from: body)
         let code = extractErrorCode(from: body)
@@ -30,8 +31,8 @@ enum OpenAICompatibleErrorMapper: Sendable {
             return .contentFiltered(reason: message)
         }
 
-        // 429 carries header-derived retry state; 404 names the model instead of
-        // the message. Both bypass the label table below.
+        // 429 carries header-derived retry state; 404 needs to know what was not
+        // found. Both bypass the label table below.
         if statusCode == 429 {
             if code == "insufficient_quota" {
                 return .invalidInput(reason: "OpenAI-compatible quota exhausted (429 insufficient_quota): \(message). Check plan and billing details.")
@@ -39,6 +40,12 @@ enum OpenAICompatibleErrorMapper: Sendable {
             return .rateLimitExceeded(retryAfter: AgentErrorCauseFactory.retryAfter(fromHeaders: headers))
         }
         if statusCode == 404 {
+            guard namesModel(code: code, message: message) else {
+                let address = url.map { " at \($0.absoluteString)" } ?? ""
+                return .invalidInput(
+                    reason: "OpenAI-compatible endpoint not found (404)\(address): \(message). Check baseURL; most servers expect it to end in /v1."
+                )
+            }
             return .modelNotAvailable(model: model)
         }
         if let cause = statusCauseTable[statusCode]
@@ -47,6 +54,13 @@ enum OpenAICompatibleErrorMapper: Sendable {
             return cause.make(statusCode: statusCode, message: message)
         }
         return .generationFailed(reason: "OpenAI-compatible HTTP \(statusCode): \(message)")
+    }
+
+    /// Whether a 404 is about the model, not about a wrong `baseURL`.
+    private static func namesModel(code: String?, message: String) -> Bool {
+        [code ?? "", message].contains { text in
+            text.localizedCaseInsensitiveContains("model") || text.localizedCaseInsensitiveContains("deployment")
+        }
     }
 
     /// One row of the status→`AgentError` cause table.

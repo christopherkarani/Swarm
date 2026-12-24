@@ -21,7 +21,7 @@ import Foundation
 /// ## Example Usage
 ///
 /// ```swift
-/// let server = HTTPMCPServer(
+/// let server = try HTTPMCPServer(
 ///     url: URL(string: "https://mcp.example.com/api")!,
 ///     name: "example-server",
 ///     apiKey: "sk-xxx"
@@ -510,7 +510,7 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Throws: `MCPError` if the request fails.
     private func performRequest(_ mcpRequest: MCPRequest) async throws -> MCPResponse {
         let urlRequest = try await makeStreamableRequest(body: encoder.encode(mcpRequest))
-        let (data, response) = try await session.data(for: urlRequest)
+        let (data, response) = try await session.loadData(for: urlRequest)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw MCPError.internalError("Invalid response type")
@@ -539,7 +539,7 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Throws: `MCPError` if the request fails.
     private func performNotification(_ notification: MCPNotification) async throws {
         let urlRequest = try await makeStreamableRequest(body: encoder.encode(notification))
-        let (data, response) = try await session.data(for: urlRequest)
+        let (data, response) = try await session.loadData(for: urlRequest)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw MCPError.internalError("Invalid response type")

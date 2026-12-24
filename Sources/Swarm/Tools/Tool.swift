@@ -264,21 +264,21 @@ public extension AnyJSONTool {
 ///
 /// The recommended way to create a tool is with the `@Tool` macro, which
 /// automatically generates:
-/// - ``name`` and ``description`` from the struct name and doc comments
-/// - ``parameters`` schema from `@Parameter` property wrappers
+/// - ``name`` from the struct's name, here `get_weather`
+/// - ``parameters`` schema from the `@Parameter` properties
 /// - Conformance to ``AnyJSONTool`` through a synthesized adapter
 ///
 /// ```swift
-/// @Tool
-/// struct GetWeather {
-///     @Parameter(description: "City name, e.g. 'San Francisco'")
-///     let city: String
+/// @Tool("Gets the weather in a city")
+/// struct GetWeatherTool {
+///     @Parameter("City name, such as San Francisco")
+///     var city: String
 ///
-///     @Parameter(description: "Temperature units")
-///     let units: TemperatureUnit = .fahrenheit
+///     @Parameter("Temperature units", oneOf: ["celsius", "fahrenheit"])
+///     var units: String = "celsius"
 ///
-///     func execute() async throws -> WeatherResult {
-///         // Implementation
+///     func execute() async throws -> String {
+///         "21 degrees \(units) in \(city)"
 ///     }
 /// }
 /// ```
@@ -663,7 +663,7 @@ public struct ToolParameter: Sendable, Equatable {
 ///             defaultValue: .string("web")
 ///         )
 ///     ],
-///     executionSemantics: .deterministic
+///     executionSemantics: .automatic
 /// )
 /// ```
 ///
@@ -727,7 +727,7 @@ public struct ToolSchema: Sendable, Equatable {
     ///             defaultValue: .string("fahrenheit")
     ///         )
     ///     ],
-    ///     executionSemantics: .deterministic
+    ///     executionSemantics: .automatic
     /// )
     /// ```
     public init(

@@ -204,7 +204,8 @@ struct WebSearchSupportTests {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.protocolClasses = [TraceparentWebFetchURLProtocol.self]
         let fetcher = SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
-        let url = try #require(URL(string: "https://example.com/docs"))
+        // A numeric public address, so the check for private hosts needs no DNS.
+        let url = try #require(URL(string: "https://93.184.216.34/docs"))
 
         _ = try await TraceContextHeaders.withCurrent(headers) {
             try await fetcher.fetch(url: url, conditionalEtag: nil, conditionalLastModified: nil)
@@ -233,7 +234,8 @@ struct WebSearchSupportTests {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.protocolClasses = [CancellableWebFetchURLProtocol.self]
         let fetcher = SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
-        let url = try #require(URL(string: "https://example.com/slow"))
+        // A numeric public address, so the check for private hosts needs no DNS.
+        let url = try #require(URL(string: "https://93.184.216.34/slow"))
 
         let fetchTask = Task {
             try await fetcher.fetch(url: url, conditionalEtag: nil, conditionalLastModified: nil)

@@ -22,10 +22,8 @@ import Foundation
 /// // Convert all MCP tools to Swarm tools
 /// let tools = try await bridge.bridgeTools()
 ///
-/// // Register with an agent
-/// for tool in tools {
-///     await agent.register(tool)
-/// }
+/// // Give them to an agent
+/// let agent = try Agent("Use the server's tools.") { tools }
 /// ```
 ///
 /// ## Thread Safety

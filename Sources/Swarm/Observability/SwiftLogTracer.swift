@@ -18,11 +18,7 @@ import Logging
 ///
 /// ```swift
 /// let tracer = SwiftLogTracer(minimumLevel: .debug)
-/// let agent = Agent(
-///     tools: [...],
-///     instructions: "...",
-///     tracer: tracer
-/// )
+/// let agent = try Agent("Be helpful.", tracer: tracer)
 /// ```
 ///
 /// ## Log Output Format

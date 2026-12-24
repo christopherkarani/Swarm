@@ -36,6 +36,26 @@ enum MCPFixtureSupport {
         throw MCPFixtureError.python3Unavailable
     }
 
+    /// Runs `body` with the address of a running HTTP fixture server.
+    static func withHTTPServer(_ body: (URL) async throws -> Void) async throws {
+        let portFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swarm-mcp-http-\(UUID().uuidString).port")
+        defer { try? FileManager.default.removeItem(at: portFile) }
+
+        let process = Process()
+        process.executableURL = try URL(fileURLWithPath: requirePython3())
+        process.arguments = [scriptURL.path, "--http", "0", "--port-file", portFile.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        // No `waitUntilExit()`: on Linux it never returns on a thread of the
+        // Swift concurrency pool.
+        defer { process.terminate() }
+
+        let port = try waitForPortFile(portFile)
+        try await body(URL(string: "http://127.0.0.1:\(port)/")!)
+    }
+
     static func waitForPortFile(_ url: URL, timeout: TimeInterval = 5) throws -> Int {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

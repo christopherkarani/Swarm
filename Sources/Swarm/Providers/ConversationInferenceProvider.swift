@@ -144,8 +144,15 @@ public struct InferenceMessage: Sendable, Equatable {
         public let fileURL: URL?
 
         /// Creates an attachment.
+        ///
+        /// - Parameters:
+        ///   - id: Identifier that is safe to store. Default: a new one.
+        ///   - kind: Audio or image.
+        ///   - mimeType: MIME type such as `audio/wav` or `image/png`.
+        ///   - data: The bytes. Pass these or `fileURL`.
+        ///   - fileURL: A local file to read the bytes from.
         public init(
-            id: String,
+            id: String = UUID().uuidString,
             kind: Kind,
             mimeType: String,
             data: Data? = nil,
@@ -279,6 +286,15 @@ extension InferenceMessage {
     }
 }
 
+/// Lets a provider implement either overload of
+/// `streamWithToolCalls(messages:tools:options:)`: each default calls the other.
+private enum ToolStreamForwarding {
+    /// The provider type whose four-argument default is calling the
+    /// three-argument method. Stops the two defaults from calling each other
+    /// forever when a provider has neither.
+    @TaskLocal static var origin: ObjectIdentifier?
+}
+
 public extension InferenceProvider {
     var capabilities: InferenceProviderCapabilities { [.conversationMessages] }
 
@@ -364,12 +380,24 @@ public extension InferenceProvider {
         tools: [ToolSchema],
         options: InferenceOptions
     ) -> AsyncThrowingStream<InferenceStreamUpdate, Error> {
-        streamWithToolCalls(
-            messages: messages,
-            tools: tools,
-            options: options,
-            toolExecutor: nil
-        )
+        guard ToolStreamForwarding.origin == ObjectIdentifier(Self.self) else {
+            return streamWithToolCalls(
+                messages: messages,
+                tools: tools,
+                options: options,
+                toolExecutor: nil
+            )
+        }
+        // The four-argument default called this one, so the provider has
+        // neither and can't stream.
+        return streamFinishedToolTurn {
+            try await generateWithToolCalls(
+                messages: messages,
+                tools: tools,
+                options: options,
+                toolExecutor: nil
+            )
+        }
     }
 
     func streamWithToolCalls(
@@ -378,7 +406,12 @@ public extension InferenceProvider {
         options: InferenceOptions,
         toolExecutor: ToolCallExecutor?
     ) -> AsyncThrowingStream<InferenceStreamUpdate, Error> {
-        streamFinishedToolTurn {
+        guard let toolExecutor else {
+            return ToolStreamForwarding.$origin.withValue(ObjectIdentifier(Self.self)) {
+                streamWithToolCalls(messages: messages, tools: tools, options: options)
+            }
+        }
+        return streamFinishedToolTurn {
             try await generateWithToolCalls(
                 messages: messages,
                 tools: tools,
@@ -419,9 +452,11 @@ public extension InferenceProvider {
 ///
 /// Shared adapter toolkit for in-package backends that cannot stream natively:
 /// route the finished turn through this helper so update ordering stays
-/// identical across adapters — `outputChunk`, then `toolCallsCompleted`, then
-/// `usage`, then `finishedTurn` (only when the turn carries a provider-owned
-/// inner transcript or was cut off at the output token limit), then finish.
+/// identical across adapters — `outputChunk`, then `usage`, then
+/// `toolCallsCompleted`, then `finishedTurn` (only when the turn carries a
+/// provider-owned inner transcript or was cut off at the output token limit),
+/// then finish. The agent stops reading at `toolCallsCompleted` to run the
+/// tools, so usage has to come before it.
 ///
 /// Out-of-package providers need nothing: they inherit this exact sequence via
 /// the `streamWithToolCalls(messages:tools:options:toolExecutor:)` protocol
@@ -435,13 +470,13 @@ package func streamFinishedToolTurn(
             continuation.yield(.outputChunk(content))
         }
         let wasCutOff = response.finishReason == .maxTokens
+        if let usage = response.usage {
+            continuation.yield(.usage(usage))
+        }
         if !response.toolCalls.isEmpty {
             continuation.yield(.toolCallsCompleted(
                 wasCutOff ? response.toolCalls.map(\.cutOff) : response.toolCalls
             ))
-        }
-        if let usage = response.usage {
-            continuation.yield(.usage(usage))
         }
         if wasCutOff || !response.transcriptMessages.isEmpty {
             continuation.yield(.finishedTurn(response))

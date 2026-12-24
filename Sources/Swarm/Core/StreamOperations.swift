@@ -92,7 +92,7 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
     ///     maxAttempts: 3,
     ///     delay: .seconds(1)
     /// ) {
-    ///     await agent.stream(input: "query")
+    ///     agent.stream("query")
     /// }
     ///
     /// for try await event in stream {
@@ -202,7 +202,8 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
                  .tool(.failed),
                  .tool(.partial),
                  .tool(.started),
-                 .tool(.approvalRequested):
+                 .tool(.approvalRequested),
+                 .tool(.denied):
                 true
             default:
                 false

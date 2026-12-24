@@ -130,7 +130,12 @@ extension AgentTurnRunner {
                     arguments: parsedCall.arguments
                 )
                 _ = request.resultBuilder.addToolCall(handoffCall)
-                await request.observer?.onHandoff(context: request.executionContext, fromAgent: agent, toAgent: targetAgent)
+                await request.observer?.onHandoff(
+                    context: request.executionContext,
+                    fromAgent: agent,
+                    toAgent: targetAgent,
+                    reason: reason.isEmpty ? nil : reason
+                )
 
                 let lastUserText = HandoffPreparation.lastUserText(
                     from: turnTranscript.conversationMessages

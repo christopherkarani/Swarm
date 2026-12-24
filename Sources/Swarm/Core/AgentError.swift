@@ -177,7 +177,7 @@ public enum AgentError: Error, Sendable, Equatable {
     /// let config = AgentConfiguration(
     ///     maxIterations: 50  // Increase from default
     /// )
-    /// let agent = Agent(configuration: config)
+    /// let agent = try Agent("Be helpful.", configuration: config)
     /// ```
     ///
     /// - Parameter iterations: The number of iterations that were performed
@@ -247,19 +247,7 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Review and fix the loop configuration:
-    ///
-    /// ```swift
-    /// // Ensure all states have valid transitions
-    /// let loop = AgentLoop(
-    ///     states: [
-    ///         .start: .init(transitions: [.process]),
-    ///         .process: .init(transitions: [.complete, .error]),
-    ///         .complete: .init(transitions: []),
-    ///         .error: .init(transitions: [])
-    ///     ]
-    /// )
-    /// ```
+    /// Review the loop that `reason` describes.
     ///
     /// - Parameter reason: A description of why the loop is invalid
     case invalidLoop(reason: String)
@@ -278,9 +266,10 @@ public enum AgentError: Error, Sendable, Equatable {
     /// Ensure all tools are properly registered:
     ///
     /// ```swift
-    /// let agent = Agent(
-    ///     tools: [calculatorTool, searchTool]
-    /// )
+    /// let agent = try Agent("Be helpful.") {
+    ///     calculatorTool
+    ///     searchTool
+    /// }
     ///
     /// // Verify tool names match what the model might request
     /// for tool in agent.tools {
@@ -329,19 +318,13 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Improve tool description or add validation:
+    /// Say in the parameter's description what a valid value looks like:
     ///
     /// ```swift
-    /// let tool = Tool(
-    ///     name: "calculate",
-    ///     parameters: [
-    ///         .init(
-    ///             name: "expression",
-    ///             type: .string,
-    ///             description: "A valid mathematical expression",
-    ///             required: true
-    ///         )
-    ///     ]
+    /// ToolParameter(
+    ///     name: "expression",
+    ///     description: "An arithmetic expression, such as 2 + 3 * 4",
+    ///     type: .string
     /// )
     /// ```
     ///
@@ -416,15 +399,14 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Retry with fallback provider or check configuration:
+    /// Read `reason`, and check that the server runs. To switch to another provider
+    /// when one fails:
     ///
     /// ```swift
-    /// do {
-    ///     return try await primaryProvider.generate(prompt)
-    /// } catch AgentError.inferenceProviderUnavailable {
-    ///     // Fallback to secondary provider
-    ///     return try await fallbackProvider.generate(prompt)
-    /// }
+    /// let agent = try Agent(
+    ///     "Be helpful.",
+    ///     inferenceProvider: FailoverProvider(primary: primaryProvider, fallbacks: [fallbackProvider])
+    /// )
     /// ```
     ///
     /// - Parameter reason: A description of why the provider is unavailable
@@ -462,16 +444,11 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Implement context window management:
+    /// Send fewer earlier messages, shorten the input, or use a model with a larger
+    /// context window:
     ///
     /// ```swift
-    /// // Truncate or summarize conversation history
-    /// let trimmedHistory = conversation.history.suffix(10)
-    ///
-    /// // Or use a model with larger context
-    /// let config = AgentConfiguration(
-    ///     model: .claudeSonnet  // Larger context window
-    /// )
+    /// let config = AgentConfiguration.default.sessionHistoryLimit(10)
     /// ```
     ///
     /// - Parameters:
@@ -489,16 +466,7 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Review the request and adjust guardrails if needed:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     guardrails: GuardrailConfiguration(
-    ///         blockedTopics: [...],
-    ///         allowedDomains: [...]
-    ///     )
-    /// )
-    /// ```
+    /// Review the request, and adjust your guardrails if they are too strict.
     ///
     /// - Parameter reason: A description of which guideline was violated
     case guardrailViolation(reason: String)
@@ -531,13 +499,7 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Switch to a model with broader language support:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     model: .claudeSonnet  // Supports many languages
-    /// )
-    /// ```
+    /// Use a provider whose model supports the language.
     ///
     /// - Parameter language: The language code that is not supported
     case unsupportedLanguage(language: String)
@@ -550,18 +512,11 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Retry with exponential backoff:
+    /// Let the agent retry with exponential backoff:
     ///
     /// ```swift
-    /// for attempt in 1...3 {
-    ///     do {
-    ///         return try await agent.run(prompt)
-    ///     } catch AgentError.generationFailed {
-    ///         if attempt < 3 {
-    ///             try await Task.sleep(for: .seconds(Double(attempt) * 2))
-    ///         }
-    ///     }
-    /// }
+    /// let config = AgentConfiguration.default
+    ///     .resilience(ResilienceConfiguration(retryPolicy: .standard))
     /// ```
     ///
     /// - Parameter reason: A description of why generation failed
@@ -577,15 +532,8 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// ## Recovery
     ///
-    /// Check available models and update configuration:
-    ///
-    /// ```swift
-    /// // List available models
-    /// let models = await provider.availableModels()
-    ///
-    /// // Use a valid model
-    /// let config = AgentConfiguration(model: .gpt4)
-    /// ```
+    /// Check the model name that you gave the provider. A local server may need to
+    /// download the model first, for example with `ollama pull`.
     ///
     /// - Parameter model: The name of the unavailable model
     case modelNotAvailable(model: String)
@@ -859,7 +807,12 @@ extension AgentError: LocalizedError {
         case let .authenticationFailed(reason):
             "Authentication failed: \(reason)"
         case let .contextWindowExceeded(count, limit):
-            "Context window exceeded: \(count) tokens (limit: \(limit))"
+            // A provider that only says "too long" reports no numbers.
+            if limit > 0 {
+                "Context window exceeded: \(count) tokens (limit: \(limit))"
+            } else {
+                "Context window exceeded"
+            }
         case let .guardrailViolation(reason):
             "Response violated content guidelines: \(reason)"
         case let .contentFiltered(reason):

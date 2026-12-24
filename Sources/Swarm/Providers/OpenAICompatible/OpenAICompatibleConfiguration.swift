@@ -99,6 +99,27 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
     /// and emit input-audio parts. Defaults to `false` (fail closed).
     public var supportsMultimodalAudio: Bool
 
+    /// When `true`, advertise ``InferenceProviderCapabilities/multimodalImages``
+    /// and send images as `image_url` parts.
+    ///
+    /// Defaults to `true` for ``openAI(apiKey:model:)`` and `false` elsewhere,
+    /// because many local models can't read images. Set it for one that can:
+    ///
+    /// ```swift
+    /// var configuration = OpenAICompatibleProviderConfiguration.ollama(model: "llava")
+    /// configuration.supportsMultimodalImages = true
+    /// ```
+    public var supportsMultimodalImages: Bool
+
+    /// How long the server may stay silent before a request fails.
+    ///
+    /// With `nil`, a request inside an agent run may take as long as
+    /// ``AgentConfiguration/timeout`` leaves, and the run then ends with
+    /// ``AgentError/timeout(duration:)``. Set a shorter time to give up on a
+    /// silent server early, for example to let ``RetryPolicy`` or a
+    /// ``FailoverProvider`` take over. Such a request throws `URLError.timedOut`.
+    public var requestTimeout: Duration?
+
     /// Request field that carries ``InferenceOptions/maxTokens``.
     ///
     /// OpenAI's reasoning models reject `max_tokens`, and many other servers only
@@ -122,6 +143,9 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
     ///     Default: ``OpenAICompatibleStructuredOutputMode/nativeJSONSchema``.
     ///   - providerName: Metadata name. Default: `openai-compatible`.
     ///   - supportsMultimodalAudio: Advertise audio attachments. Default: `false`.
+    ///   - supportsMultimodalImages: Advertise image attachments. Default: `false`.
+    ///   - requestTimeout: How long the server may stay silent. Default: `nil`,
+    ///     which follows the agent's timeout.
     ///   - tokenLimitField: Request field for the output token limit. Default:
     ///     `nil`, which chooses the field from `baseURL`.
     public init(
@@ -134,6 +158,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
         structuredOutputMode: OpenAICompatibleStructuredOutputMode = .nativeJSONSchema,
         providerName: String = "openai-compatible",
         supportsMultimodalAudio: Bool = false,
+        supportsMultimodalImages: Bool = false,
+        requestTimeout: Duration? = nil,
         tokenLimitField: OpenAICompatibleTokenLimitField? = nil
     ) {
         self.baseURL = baseURL
@@ -145,6 +171,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
         self.structuredOutputMode = structuredOutputMode
         self.providerName = providerName
         self.supportsMultimodalAudio = supportsMultimodalAudio
+        self.supportsMultimodalImages = supportsMultimodalImages
+        self.requestTimeout = requestTimeout
         self.tokenLimitField = tokenLimitField
             ?? (baseURL.host?.lowercased() == "api.openai.com" ? .maxCompletionTokens : .maxTokens)
     }
@@ -182,7 +210,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
             apiKey: apiKey,
             model: model,
             structuredOutputMode: .nativeJSONSchema,
-            providerName: "openai"
+            providerName: "openai",
+            supportsMultimodalImages: true
         )
     }
 

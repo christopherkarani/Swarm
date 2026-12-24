@@ -77,8 +77,8 @@ public typealias OutputValidationHandler = @Sendable (String, any AgentRuntime, 
 /// Attach guardrails to an agent:
 ///
 /// ```swift
-/// let agent = Agent(
-///     instructions: "You are a helpful assistant",
+/// let agent = try Agent(
+///     "You are a helpful assistant",
 ///     outputGuardrails: [
 ///         PIIRedactionGuardrail(),
 ///         OutputGuard.maxLength(10000)
@@ -112,7 +112,6 @@ public typealias OutputValidationHandler = @Sendable (String, any AgentRuntime, 
 ///     ) async throws -> GuardrailResult {
 ///         // Access agent configuration
 ///         let agentName = agent.configuration.name
-///         let model = agent.configuration.model
 ///
 ///         // Different validation for different agents
 ///         if agentName == "child-friendly-assistant" {
@@ -176,8 +175,8 @@ public protocol OutputGuardrail: Guardrail {
 /// ### Using Static Factories
 ///
 /// ```swift
-/// let agent = Agent(
-///     instructions: "Assistant",
+/// let agent = try Agent(
+///     "Assistant",
 ///     outputGuardrails: [
 ///         OutputGuard.maxLength(10000)
 ///     ]
@@ -374,16 +373,16 @@ public extension OutputGuard {
     ///
     /// Example:
     /// ```swift
-    /// let agent = Agent(
-    ///     instructions: "Be concise",
+    /// let agent = try Agent(
+    ///     "Be concise",
     ///     outputGuardrails: [
     ///         OutputGuard.maxLength(2000),
     ///     ]
     /// )
     ///
     /// // For Twitter-style responses
-    /// let twitterBot = Agent(
-    ///     instructions: "Reply in 280 characters",
+    /// let twitterBot = try Agent(
+    ///     "Reply in 280 characters",
     ///     outputGuardrails: [
     ///         OutputGuard.maxLength(280, name: "TwitterLimit")
     ///     ]
@@ -427,8 +426,8 @@ public extension OutputGuard {
     ///     return .passed()
     /// }
     ///
-    /// let agent = Agent(
-    ///     instructions: "Assistant",
+    /// let agent = try Agent(
+    ///     "Assistant",
     ///     outputGuardrails: [noPhones]
     /// )
     /// ```

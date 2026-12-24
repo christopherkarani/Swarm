@@ -71,8 +71,8 @@ public typealias InputValidationHandler = @Sendable (String, AgentContext?) asyn
 /// Attach guardrails to an agent:
 ///
 /// ```swift
-/// let agent = Agent(
-///     instructions: "You are a helpful assistant",
+/// let agent = try Agent(
+///     "You are a helpful assistant",
 ///     inputGuardrails: [
 ///         ProfanityGuardrail(),
 ///         InputGuard.maxLength(5000),
@@ -96,9 +96,9 @@ public typealias InputValidationHandler = @Sendable (String, AgentContext?) asyn
 /// Multiple guardrails can be composed to create comprehensive validation:
 ///
 /// ```swift
-/// extension InputGuardrail where Self == InputGuard {
-///     /// Combined validation pipeline
-///     static func standardValidation(maxLength: Int = 5000) -> some InputGuardrail {
+/// extension InputGuard {
+///     /// Pass the result as `inputGuardrails:`.
+///     static func standardValidation(maxLength: Int = 5000) -> [any InputGuardrail] {
 ///         [
 ///             InputGuard.notEmpty(),
 ///             InputGuard.maxLength(maxLength),
@@ -160,8 +160,8 @@ public protocol InputGuardrail: Guardrail {
 /// ### Using Static Factories
 ///
 /// ```swift
-/// let agent = Agent(
-///     instructions: "Assistant",
+/// let agent = try Agent(
+///     "Assistant",
 ///     inputGuardrails: [
 ///         InputGuard.maxLength(5000),
 ///         InputGuard.notEmpty()
@@ -294,8 +294,8 @@ public extension InputGuard {
     ///
     /// Example:
     /// ```swift
-    /// let agent = Agent(
-    ///     instructions: "Assistant",
+    /// let agent = try Agent(
+    ///     "Assistant",
     ///     inputGuardrails: [InputGuard.maxLength(500)]
     /// )
     ///
@@ -332,8 +332,8 @@ public extension InputGuard {
     ///
     /// Example:
     /// ```swift
-    /// let agent = Agent(
-    ///     instructions: "Assistant",
+    /// let agent = try Agent(
+    ///     "Assistant",
     ///     inputGuardrails: [
     ///         InputGuard.notEmpty(),
     ///         InputGuard.maxLength(5000)
@@ -378,8 +378,8 @@ public extension InputGuard {
     ///     return .passed()
     /// }
     ///
-    /// let agent = Agent(
-    ///     instructions: "Assistant",
+    /// let agent = try Agent(
+    ///     "Assistant",
     ///     inputGuardrails: [noEmails]
     /// )
     /// ```

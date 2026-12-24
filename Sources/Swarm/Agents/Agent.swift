@@ -7,11 +7,10 @@ import Foundation
 
 // MARK: - Agent
 
-/// An agent that uses structured LLM tool calling APIs for reliable tool invocation.
+/// A model with instructions and tools, which it can call until it has an answer.
 ///
-/// Unlike Agent which parses tool calls from text output, Agent
-/// leverages the LLM's native tool calling capabilities via `generateWithToolCalls()`
-/// for more reliable and type-safe tool invocation.
+/// With a provider that supports native tool calls, the agent uses those. For
+/// other providers it describes the tools in the prompt and parses the reply.
 ///
 /// If no inference provider is configured, Agent will try to use Apple Foundation Models
 /// (on-device) when available. If Foundation Models are unavailable and no provider is set,
@@ -34,10 +33,10 @@ import Foundation
 ///
 /// Example:
 /// ```swift
-/// let agent = Agent(
-///     tools: [WeatherTool(), CalculatorTool()],
-///     instructions: "You are a helpful assistant with access to tools."
-/// )
+/// let agent = try Agent("You are a helpful assistant with access to tools.") {
+///     WeatherTool()
+///     CalculatorTool()
+/// }
 ///
 /// let result = try await agent.run("What's the weather in Tokyo?")
 /// print(result.output)
@@ -93,7 +92,7 @@ public struct Agent: AgentRuntime, Sendable {
     ///     .maxIterations(10)
     ///     .timeout(.seconds(30))
     ///
-    /// let agent = Agent(instructions: "Helpful assistant", configuration: config)
+    /// let agent = try Agent("Helpful assistant", configuration: config)
     /// ```
     ///
     /// See ``AgentConfiguration`` for all available configuration options.
@@ -551,9 +550,9 @@ public struct Agent: AgentRuntime, Sendable {
     /// every run started through any copy is reachable from ``cancel()``.
     let activeRuns = ActiveRunRegistry()
     /// Created from ``AgentConfiguration/resilience`` at init. Copies of this value share the actor.
-    let inferenceCircuitBreaker: CircuitBreaker?
+    private(set) var inferenceCircuitBreaker: CircuitBreaker?
     /// Created from ``AgentConfiguration/resilience`` at init. Copies of this value share the actor.
-    let inferenceRateLimiter: RateLimiter?
+    private(set) var inferenceRateLimiter: RateLimiter?
     /// Per-run dependency bundle (response tracker, default-memory session
     /// tracker, shared configuration source). Defaults to ``AgentRunEnvironment/live``;
     /// a separately constructed environment isolates tracker state per agent.
@@ -752,10 +751,18 @@ public extension Agent {
     }
 
     /// Sets the agent configuration.
+    ///
+    /// The copy gets its own circuit breaker and rate limiter when `config` has
+    /// other ``AgentConfiguration/resilience`` settings, and shares them with
+    /// this agent otherwise.
     @discardableResult
     func withConfiguration(_ config: AgentConfiguration) -> Agent {
         var copy = self
         copy.configuration = config
+        if config.resilience != configuration.resilience {
+            copy.inferenceCircuitBreaker = config.resilience.makeCircuitBreaker(agentName: config.name)
+            copy.inferenceRateLimiter = config.resilience.makeRateLimiter()
+        }
         if config.autoAttachMetricsCollector, copy.metricsCollector == nil {
             copy.metricsCollector = copy.tracer as? MetricsCollector ?? MetricsCollector()
         }

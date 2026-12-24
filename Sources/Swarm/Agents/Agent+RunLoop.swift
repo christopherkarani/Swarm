@@ -230,9 +230,15 @@ extension Agent {
             case .image: capabilities.contains(.multimodalImages)
             }
             guard readable else {
-                throw AgentError.invalidInput(
-                    reason: "The inference provider can't read \(attachment.kind.rawValue) attachments"
-                )
+                var reason = "The inference provider can't read \(attachment.kind.rawValue) attachments"
+                if provider is OpenAICompatibleProvider {
+                    let setting = switch attachment.kind {
+                    case .audio: "supportsMultimodalAudio"
+                    case .image: "supportsMultimodalImages"
+                    }
+                    reason += ". If the model can, set `\(setting)` on its OpenAICompatibleProviderConfiguration"
+                }
+                throw AgentError.invalidInput(reason: reason)
             }
         }
     }

@@ -80,6 +80,10 @@ internal struct EventStreamObserver: AgentObserver {
         continuation.yield(.tool(.approvalRequested(call: call)))
     }
 
+    func onToolDenied(context _: AgentContext?, agent _: any AgentRuntime, call: ToolCall, reason: String?) async {
+        await emit(.tool(.denied(call: call, reason: reason)))
+    }
+
     func onThinking(context _: AgentContext?, agent _: any AgentRuntime, thought: String) async {
         await emit(.output(.thinking(thought: thought)))
     }
@@ -104,11 +108,11 @@ internal struct EventStreamObserver: AgentObserver {
         await emit(.observation(.guardrailTriggered(name: guardrailName, type: guardrailType, message: result.message)))
     }
 
-    func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async {
+    func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason: String?) async {
         let fromName = fromAgent.configuration.name.isEmpty ? String(describing: type(of: fromAgent)) : fromAgent.configuration.name
         let toName = toAgent.configuration.name.isEmpty ? String(describing: type(of: toAgent)) : toAgent.configuration.name
 
-        await emit(.handoff(.requested(from: fromName, to: toName, reason: nil)))
+        await emit(.handoff(.requested(from: fromName, to: toName, reason: reason)))
     }
 
     func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [InferenceMessage]) async {

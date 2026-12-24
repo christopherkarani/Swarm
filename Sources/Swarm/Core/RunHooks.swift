@@ -37,18 +37,19 @@ import Foundation
 ///     }
 /// }
 ///
-/// let agent = Agent(
-///     tools: [...],
-///     instructions: "...",
-///     observers: [MyObserver(), LoggingObserver()]
-/// )
+/// let result = try await agent.run("Hello", observer: MyObserver())
+///
+/// // Or for every run:
+/// let observed = agent.observed(by: MyObserver())
 /// ```
+///
+/// A run with an observer streams from the provider, like ``AgentRuntime/stream(_:session:observer:)``.
 public protocol AgentObserver: Sendable {
     /// Called when an agent begins execution.
     ///
     /// - Parameters:
     ///   - context: Agent context for orchestration scenarios. `nil` when the agent is run standalone
-    ///     (directly via `agent.run()` rather than through an orchestrator like `SupervisorAgent`).
+    ///     (directly via `agent.run()` rather than in a ``Workflow``).
     ///   - agent: The agent that is starting.
     ///   - input: The input string passed to the agent.
     func onAgentStart(context: AgentContext?, agent: any AgentRuntime, input: String) async
@@ -76,6 +77,19 @@ public protocol AgentObserver: Sendable {
     ///   - fromAgent: The agent initiating the handoff.
     ///   - toAgent: The agent receiving control.
     func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async
+
+    /// Called when an agent hands off execution to another agent, with the
+    /// reason the model gave.
+    ///
+    /// Agents call this method. The default forwards to
+    /// ``onHandoff(context:fromAgent:toAgent:)``.
+    ///
+    /// - Parameters:
+    ///   - context: Optional agent context for orchestration scenarios.
+    ///   - fromAgent: The agent initiating the handoff.
+    ///   - toAgent: The agent receiving control.
+    ///   - reason: Why the model handed off, if it said so.
+    func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason: String?) async
 
     /// Called when a tool execution begins.
     ///
@@ -117,14 +131,27 @@ public protocol AgentObserver: Sendable {
     /// Called when a tool call needs approval.
     ///
     /// The tool has not executed. Fires before the handler of
-    /// ``Agent/withToolApproval(_:)`` is asked, and ``onToolStart(context:agent:call:)``
-    /// follows with the answer. A durable run pauses instead, so nothing follows.
+    /// ``Agent/withToolApproval(_:)`` is asked. ``onToolStart(context:agent:call:)``
+    /// or ``onToolDenied(context:agent:call:reason:)`` follows with the answer.
+    /// A durable run pauses instead, so nothing follows.
     ///
     /// - Parameters:
     ///   - context: Optional agent context for orchestration scenarios.
     ///   - agent: The agent that requested the tool.
     ///   - call: The paused tool call.
     func onToolApprovalRequested(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async
+
+    /// Called when the app declined a tool call.
+    ///
+    /// The tool did not run, so neither ``onToolStart(context:agent:call:)`` nor
+    /// ``onToolEnd(context:agent:invocation:)`` is called for it.
+    ///
+    /// - Parameters:
+    ///   - context: Optional agent context for orchestration scenarios.
+    ///   - agent: The agent that requested the tool.
+    ///   - call: The declined tool call.
+    ///   - reason: The reason passed to ``ToolApprovalDecision/deny(reason:)``.
+    func onToolDenied(context: AgentContext?, agent: any AgentRuntime, call: ToolCall, reason: String?) async
 
     /// Called when an LLM inference begins.
     ///
@@ -225,6 +252,11 @@ public extension AgentObserver {
     /// Default no-op implementation for handoffs.
     func onHandoff(context _: AgentContext?, fromAgent _: any AgentRuntime, toAgent _: any AgentRuntime) async {}
 
+    /// Default implementation forwards to the hook without a reason.
+    func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason _: String?) async {
+        await onHandoff(context: context, fromAgent: fromAgent, toAgent: toAgent)
+    }
+
     /// Default no-op implementation for tool start.
     func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async {}
 
@@ -241,6 +273,9 @@ public extension AgentObserver {
 
     /// Default no-op implementation for tool approval requests.
     func onToolApprovalRequested(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall) async {}
+
+    /// Default no-op implementation for declined tool calls.
+    func onToolDenied(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall, reason _: String?) async {}
 
     /// Default no-op implementation for LLM start.
     func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [InferenceMessage]) async {}
@@ -310,11 +345,7 @@ extension AgentObserver {
 ///     CustomDebugObserver()
 /// ])
 ///
-/// let agent = Agent(
-///     tools: [...],
-///     instructions: "...",
-///     observers: [composite]
-/// )
+/// let result = try await agent.run("Hello", observer: composite)
 /// ```
 package struct CompositeObserver: AgentObserver {
     // MARK: Public
@@ -370,6 +401,16 @@ package struct CompositeObserver: AgentObserver {
         }
     }
 
+    package func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason: String?) async {
+        await withTaskGroup(of: Void.self) { group in
+            for hook in observers {
+                group.addTask {
+                    await hook.onHandoff(context: context, fromAgent: fromAgent, toAgent: toAgent, reason: reason)
+                }
+            }
+        }
+    }
+
     package func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async {
         await withTaskGroup(of: Void.self) { group in
             for hook in observers {
@@ -415,6 +456,16 @@ package struct CompositeObserver: AgentObserver {
             for hook in observers {
                 group.addTask {
                     await hook.onToolApprovalRequested(context: context, agent: agent, call: call)
+                }
+            }
+        }
+    }
+
+    package func onToolDenied(context: AgentContext?, agent: any AgentRuntime, call: ToolCall, reason: String?) async {
+        await withTaskGroup(of: Void.self) { group in
+            for hook in observers {
+                group.addTask {
+                    await hook.onToolDenied(context: context, agent: agent, call: call, reason: reason)
                 }
             }
         }
@@ -538,11 +589,7 @@ package struct CompositeObserver: AgentObserver {
 ///
 /// Example:
 /// ```swift
-/// let agent = Agent(
-///     tools: [...],
-///     instructions: "...",
-///     observers: [LoggingObserver()]
-/// )
+/// let result = try await agent.run("Hello", observer: LoggingObserver())
 /// ```
 public struct LoggingObserver: AgentObserver {
     // MARK: Public
@@ -640,6 +687,15 @@ public struct LoggingObserver: AgentObserver {
             ""
         }
         Log.agents.info("Tool approval requested\(contextId) - name: \(call.toolName)")
+    }
+
+    public func onToolDenied(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall, reason _: String?) async {
+        let contextId = if let context {
+            " [context: \(context.executionId)]"
+        } else {
+            ""
+        }
+        Log.agents.info("Tool call denied\(contextId) - name: \(call.toolName)")
     }
 
     public func onLLMStart(context: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages: [InferenceMessage]) async {

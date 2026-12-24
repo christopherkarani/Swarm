@@ -108,6 +108,14 @@ struct ToolExecutionEngine: Sendable {
         }
         _ = resultBuilder.addToolCall(call)
 
+        if let denial {
+            // The tool never starts, so observers get no start and no end.
+            let result = ToolResult.failure(callId: call.id, error: denial.message, duration: .zero)
+            _ = resultBuilder.addToolResult(result)
+            await observer?.onToolDenied(context: context, agent: agent, call: call, reason: denial.reason)
+            return Outcome(call: call, result: result, caughtError: nil, denied: true)
+        }
+
         await observer?.onToolStart(context: context, agent: agent, call: call)
 
         let spanId: UUID? = if let tracing { await tracing.traceToolCall(name: toolName, arguments: arguments) } else { nil }
@@ -122,9 +130,6 @@ struct ToolExecutionEngine: Sendable {
             // `onToolEnd`; only a run that actually fails calls `onError`.
             if let invalidReason {
                 throw AgentError.invalidToolArguments(toolName: toolName, reason: invalidReason)
-            }
-            if let denial {
-                throw denial
             }
             let output = try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
                 try await registry.execute(
@@ -204,9 +209,6 @@ struct ToolExecutionEngine: Sendable {
                 )
             )
 
-            if denial != nil {
-                return Outcome(call: call, result: result, caughtError: nil, denied: true)
-            }
             if stopOnToolError {
                 throw ToolFailureCause.wrapped(toolName: toolName, error: error)
             }

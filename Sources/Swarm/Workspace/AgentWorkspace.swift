@@ -435,8 +435,7 @@ extension AgentWorkspace {
         return try fileManager.contentsOfDirectory(at: skillsDirectory, includingPropertiesForKeys: nil)
             .filter { url in
                 var isDirectory: ObjCBool = false
-                fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
-                return isDirectory.boolValue
+                return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
             }
             .map { $0.appendingPathComponent("SKILL.md") }
     }

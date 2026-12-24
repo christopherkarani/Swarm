@@ -115,14 +115,9 @@ struct ProviderOwnedToolLoopTests {
         do {
             _ = try await agent.run("hello")
             Issue.record("Expected retries to exhaust")
-        } catch let error as ResilienceError {
-            guard case .retriesExhausted(let attempts, _) = error else {
-                Issue.record("Expected ResilienceError.retriesExhausted, got \(error)")
-                return
-            }
-            #expect(attempts == 4)
         } catch {
-            Issue.record("Expected ResilienceError.retriesExhausted, got \(error)")
+            // The provider's own error, not a `ResilienceError` that describes it.
+            #expect(error as? AgentError == Self.transient)
         }
 
         // maxAttempts counts total attempts including the first try: 4 calls.

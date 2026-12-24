@@ -8,6 +8,8 @@ import Foundation
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 // MARK: - StdioMCPServer
@@ -234,13 +236,17 @@ public actor StdioMCPServer: MCPServerConnection {
         stderrTask?.cancel()
         stderrTask = nil
 
-        stdinHandle?.closeFile()
-        stdinHandle = nil
+        stdinWriter?.close()
+        stdinWriter = nil
+        // On Linux the read source closes its handle once it stopped reading.
+        // Closing it here could let the source read a descriptor that was reused.
+        #if !os(Linux)
         stdoutHandle?.readabilityHandler = nil
         stdoutHandle?.closeFile()
-        stdoutHandle = nil
         stderrHandle?.readabilityHandler = nil
         stderrHandle?.closeFile()
+        #endif
+        stdoutHandle = nil
         stderrHandle = nil
 
         if let process, process.isRunning {
@@ -279,7 +285,7 @@ public actor StdioMCPServer: MCPServerConnection {
     #else
         private var process: StdioUnavailableProcess?
     #endif
-    private var stdinHandle: FileHandle?
+    private var stdinWriter: StdioPipeWriter?
     private var stdoutHandle: FileHandle?
     private var stderrHandle: FileHandle?
     private var readerTask: Task<Void, Never>?
@@ -437,7 +443,7 @@ public actor StdioMCPServer: MCPServerConnection {
         }
 
         process = child
-        stdinHandle = stdin.fileHandleForWriting
+        stdinWriter = StdioPipeWriter(handle: stdin.fileHandleForWriting)
         stdoutHandle = stdout.fileHandleForReading
         stderrHandle = stderr.fileHandleForReading
 
@@ -464,26 +470,32 @@ public actor StdioMCPServer: MCPServerConnection {
     private func makeDataStream(from handle: FileHandle) -> AsyncStream<Data> {
         AsyncStream { continuation in
             #if os(Linux)
-            // FileHandle.readabilityHandler does not reliably deliver pipe
-            // bytes on Linux. A blocking read on a detached thread is the
-            // portable path; without it initialize() waits forever and the
-            // actor-isolated write/timeout cannot make progress.
-            Thread.detachNewThread {
-                while true {
-                    let data: Data
-                    do {
-                        data = try handle.read(upToCount: 4096) ?? Data()
-                    } catch {
-                        continuation.finish()
-                        break
-                    }
-                    if data.isEmpty {
-                        continuation.finish()
-                        break
-                    }
-                    continuation.yield(data)
+            // `FileHandle` is no help here: `readabilityHandler` does not
+            // reliably deliver pipe bytes on Linux, and `read(upToCount:)`
+            // waits until it has that many bytes, so a short reply would only
+            // arrive once the server exits.
+            let descriptor = handle.fileDescriptor
+            let source = DispatchSource.makeReadSource(
+                fileDescriptor: descriptor,
+                queue: DispatchQueue(label: "com.swarm.mcp.stdio-reader")
+            )
+            source.setEventHandler {
+                var bytes = [UInt8](repeating: 0, count: 65536)
+                let count = read(descriptor, &bytes, bytes.count)
+                if count > 0 {
+                    continuation.yield(Data(bytes[..<count]))
+                } else if count == 0 || (errno != EINTR && errno != EAGAIN) {
+                    continuation.finish()
                 }
             }
+            source.setCancelHandler {
+                try? handle.close()
+            }
+            let reader = UncheckedReadSource(value: source)
+            continuation.onTermination = { _ in
+                reader.value.cancel()
+            }
+            source.resume()
             #else
             handle.readabilityHandler = { fileHandle in
                 let data = fileHandle.availableData
@@ -494,10 +506,10 @@ public actor StdioMCPServer: MCPServerConnection {
                     continuation.yield(data)
                 }
             }
-            #endif
             continuation.onTermination = { _ in
                 handle.readabilityHandler = nil
             }
+            #endif
         }
     }
 
@@ -607,7 +619,9 @@ public actor StdioMCPServer: MCPServerConnection {
             }
             pending[request.id] = continuation
             do {
-                try writeLine(encoder.encode(request))
+                try writeLine(encoder.encode(request)) { [weak self] error in
+                    Task { await self?.cancelPending(id: request.id, error: error) }
+                }
             } catch {
                 pending.removeValue(forKey: request.id)
                 continuation.resume(throwing: error)
@@ -622,19 +636,20 @@ public actor StdioMCPServer: MCPServerConnection {
     }
 
     private func sendNotification(_ notification: MCPNotification) async throws {
-        try writeLine(encoder.encode(notification))
+        try writeLine(encoder.encode(notification)) { error in
+            Log.agents.warning("MCP notification '\(notification.method)' was not sent: \(error.localizedDescription)")
+        }
     }
 
-    private func writeLine(_ data: Data) throws {
-        guard let stdinHandle, process?.isRunning == true else {
+    /// Queues one line. `onFailure` gets the error when the server is gone.
+    private func writeLine(_ data: Data, onFailure: @escaping @Sendable (MCPError) -> Void) throws {
+        guard let stdinWriter, process?.isRunning == true else {
             throw MCPError.internalError("MCP stdio server '\(name)' is not running")
         }
         var payload = data
         payload.append(UInt8(ascii: "\n"))
-        do {
-            stdinHandle.write(payload)
-        } catch {
-            throw MCPError.internalError("Failed to write to MCP stdio server '\(name)': \(error.localizedDescription)")
+        stdinWriter.write(payload) { [name] error in
+            onFailure(MCPError.internalError("Failed to write to MCP stdio server '\(name)': \(error.localizedDescription)"))
         }
     }
 
@@ -679,6 +694,13 @@ public actor StdioMCPServer: MCPServerConnection {
         }
     #endif
 }
+
+#if os(Linux)
+    /// Dispatch sources are thread-safe, but not marked `Sendable` on Linux.
+    private struct UncheckedReadSource: @unchecked Sendable {
+        let value: any DispatchSourceRead
+    }
+#endif
 
 #if !os(macOS) && !os(Linux)
     /// `Foundation.Process` is unavailable on iOS, tvOS, watchOS, and visionOS.

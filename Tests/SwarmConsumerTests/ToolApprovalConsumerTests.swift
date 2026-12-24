@@ -87,6 +87,29 @@ struct ToolApprovalConsumerTests {
         #expect(answer.content.contains("I still need it"))
     }
 
+    @Test("A denied call never looks started, finished or failed")
+    func denyEvents() async throws {
+        let model = ScriptedProvider(.toolCall("delete", ["path": "a.txt"]), "I left it alone.")
+        let agent = try Agent("Manage files.", provider: model) { DeleteTool(deleted: Log()) }
+            .withToolApproval { _ in .deny(reason: "I still need it") }
+
+        var events: [String] = []
+        var result: AgentResult?
+        for try await event in agent.stream("Delete a.txt") {
+            switch event {
+            case .tool(.approvalRequested(let call)): events.append("asked \(call.toolName)")
+            case .tool(.denied(let call, let reason)): events.append("denied \(call.toolName): \(reason ?? "")")
+            case .tool(.started), .tool(.completed), .tool(.failed): events.append("ran")
+            case .lifecycle(.completed(let finished)): result = finished
+            default: break
+            }
+        }
+
+        #expect(events == ["asked delete", "denied delete: I still need it"])
+        #expect(result?.toolCalls.map(\.toolName) == ["delete"])
+        #expect(result?.toolResults.map(\.isSuccess) == [false])
+    }
+
     @Test("A @Tool struct can ask for approval")
     func macroTool() async throws {
         let asked = Log()

@@ -53,6 +53,11 @@ public struct OpenAICompatibleProvider: InferenceProvider,
     /// Backend resolving `configuration.apiKeyReference`, if any.
     private let secretStore: (any SecretStore)?
 
+    #if canImport(FoundationNetworking)
+    /// Runs streaming requests with the configuration of `session`.
+    private let streamingSession: OpenAICompatibleStreamingSession
+    #endif
+
     /// Creates a provider.
     ///
     /// - Parameters:
@@ -66,6 +71,9 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         self.configuration = configuration
         self.secretStore = nil
         self.session = session
+        #if canImport(FoundationNetworking)
+        streamingSession = OpenAICompatibleStreamingSession(matching: session)
+        #endif
     }
 
     /// Creates a provider that resolves `configuration.apiKeyReference`.
@@ -88,6 +96,9 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         self.configuration = configuration
         self.secretStore = secretStore
         self.session = session
+        #if canImport(FoundationNetworking)
+        streamingSession = OpenAICompatibleStreamingSession(matching: session)
+        #endif
     }
 
     // MARK: - Metadata
@@ -106,6 +117,9 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         ]
         if configuration.supportsMultimodalAudio {
             bits.insert(.multimodalAudio)
+        }
+        if configuration.supportsMultimodalImages {
+            bits.insert(.multimodalImages)
         }
         return bits
     }
@@ -188,8 +202,8 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         options: InferenceOptions
     ) -> AsyncThrowingStream<String, Error> {
         // Unbounded: `streamCompletions` can yield events faster than the
-        // consumer iterates (on Linux it replays a fully buffered body). A
-        // newest-100 buffer would drop the oldest tokens on long replies.
+        // consumer iterates. A newest-100 buffer would drop the oldest tokens
+        // on long replies.
         StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { continuation in
             do {
                 for try await update in self.streamWithToolCalls(
@@ -296,7 +310,7 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         structuredOutput: StructuredOutputRequest?
     ) async throws -> InferenceResponse {
         let configuration = try await effectiveConfiguration()
-        let request = try OpenAICompatibleCodec.makeRequest(
+        var request = try OpenAICompatibleCodec.makeRequest(
             configuration: configuration,
             messages: messages,
             tools: tools,
@@ -305,22 +319,15 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             structuredOutput: structuredOutput,
             capabilities: capabilities
         )
+        applyTimeout(to: &request)
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.loadData(for: request)
         } catch {
             throw OpenAICompatibleErrorMapper.mapTransport(error)
         }
         try Task.checkCancellation()
-        let http = try httpResponse(response)
-        if http.statusCode >= 400 {
-            throw OpenAICompatibleErrorMapper.map(
-                statusCode: http.statusCode,
-                body: data,
-                headers: http.allHeaderFields,
-                model: configuration.model
-            )
-        }
+        try requireSuccess(response, body: data, model: configuration.model)
         let chunk: OpenAICompatibleChatChunk
         do {
             chunk = try OpenAICompatibleChatChunk(decoding: data)
@@ -338,7 +345,7 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         continuation: AsyncThrowingStream<InferenceStreamUpdate, Error>.Continuation
     ) async throws {
         let configuration = try await effectiveConfiguration()
-        let request = try OpenAICompatibleCodec.makeRequest(
+        var request = try OpenAICompatibleCodec.makeRequest(
             configuration: configuration,
             messages: messages,
             tools: tools,
@@ -347,25 +354,39 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             structuredOutput: structuredOutput,
             capabilities: capabilities
         )
+        applyTimeout(to: &request)
 
         var state = SSEStreamState()
         #if canImport(FoundationNetworking)
-        // swift-corelibs-foundation has no reliable `URLSession.bytes(for:)`,
-        // so Linux downloads the whole SSE body and then replays it line by
-        // line. Events keep wire order but arrive only after the body ends.
-        let data: Data
-        let response: URLResponse
+        var response: URLResponse?
+        var errorBody: Data?
         do {
-            (data, response) = try await session.data(for: request)
+            for try await event in streamingSession.events(for: request) {
+                switch event {
+                case let .response(received):
+                    response = received
+                    errorBody = try httpResponse(received).statusCode >= 400 ? Data() : nil
+                case let .data(chunk):
+                    if let body = errorBody {
+                        errorBody = body + chunk.prefix(Self.maxErrorBodyBytes - body.count)
+                        continue
+                    }
+                    for byte in chunk {
+                        if try consume(byte, state: &state, continuation: continuation) {
+                            return
+                        }
+                    }
+                }
+            }
         } catch {
             throw OpenAICompatibleErrorMapper.mapTransport(error)
         }
-        try requireSuccess(response, body: data, model: configuration.model)
-        for byte in data {
-            if try consume(byte, state: &state, continuation: continuation) {
-                return
-            }
+        // A cancelled consumer sees the stream end, not an error.
+        try Task.checkCancellation()
+        guard let response else {
+            throw AgentError.generationFailed(reason: "OpenAI-compatible endpoint sent no response")
         }
+        try requireSuccess(response, body: errorBody ?? Data(), model: configuration.model)
         #else
         // `bytes(for:)` yields SSE lines as they arrive, so tokens reach the
         // caller while the model is still generating.
@@ -432,14 +453,37 @@ public struct OpenAICompatibleProvider: InferenceProvider,
                 statusCode: http.statusCode,
                 body: body,
                 headers: http.allHeaderFields,
-                model: model
+                model: model,
+                url: http.url
             )
         }
     }
 
+    /// Sets how long the server may stay silent.
+    ///
+    /// `URLRequest` gives up after 60 seconds by default. A model that thinks
+    /// longer would fail there, whatever ``AgentConfiguration/timeout`` says, so
+    /// inside a run the request lasts as long as the run may.
+    private func applyTimeout(to request: inout URLRequest) {
+        if let timeout = configuration.requestTimeout {
+            request.timeoutInterval = max(timeout / .seconds(1), 0.001)
+            return
+        }
+        // A session with its own timeout is a decision of the app.
+        guard session.configuration.timeoutIntervalForRequest == URLSessionConfiguration.default.timeoutIntervalForRequest,
+              let deadline = InferenceDeadline.current
+        else { return }
+        // The margin lets the run's own `AgentError.timeout` come first.
+        let remaining = (deadline - .now) / .seconds(1) + 5
+        request.timeoutInterval = max(request.timeoutInterval, remaining)
+    }
+
+    /// Caps an error body so a misbehaving server cannot stream an unbounded
+    /// error page into memory.
+    private static let maxErrorBodyBytes = 64 * 1024
+
     #if !canImport(FoundationNetworking)
-    /// Reads an error body for status mapping, capped so a misbehaving server
-    /// cannot stream an unbounded error page into memory.
+    /// Reads an error body for status mapping.
     private static func collectErrorBody(from bytes: URLSession.AsyncBytes) async throws -> Data {
         var body = Data()
         do {
@@ -454,8 +498,6 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         }
         return body
     }
-
-    private static let maxErrorBodyBytes = 64 * 1024
     #endif
 
     private func emit(

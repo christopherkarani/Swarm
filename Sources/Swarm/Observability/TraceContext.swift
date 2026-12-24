@@ -50,13 +50,10 @@ public actor TraceContext {
     ///
     /// ```swift
     /// if let context = TraceContext.current {
-    ///     // Access actor-isolated properties with await
     ///     let spans = await context.getSpans()
     ///     let span = await context.startSpan("operation")
-    ///
-    ///     // These are nonisolated and don't need await
-    ///     let id = context.traceId
-    ///     let name = context.name
+    ///     let id = await context.traceId
+    ///     let name = await context.name
     /// }
     /// ```
     ///

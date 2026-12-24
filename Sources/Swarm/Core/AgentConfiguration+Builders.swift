@@ -94,7 +94,7 @@ extension AgentConfiguration {
     ///
     /// // Longer timeout for complex analysis
     /// let analysisConfig = AgentConfiguration.default
-    ///     .timeout(.minutes(5))
+    ///     .timeout(.seconds(300))
     /// ```
     ///
     /// - Parameter value: Maximum execution time

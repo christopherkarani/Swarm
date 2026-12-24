@@ -325,10 +325,10 @@ public struct RetryPolicy: Sendable {
 
     /// Executes an operation with retry logic.
     ///
-    /// Canonical agent-inference retry seam: `maxAttempts` counts total attempts
-    /// including the initial attempt, `CancellationError` rethrows immediately,
-    /// exhaustion wraps `ResilienceError.retriesExhausted`, and backoff sleeps
-    /// on the injected `SwarmClock`. A server `Retry-After` hint carried by
+    /// `maxAttempts` counts total attempts including the initial attempt,
+    /// `CancellationError` rethrows immediately, exhaustion wraps
+    /// `ResilienceError.retriesExhausted`, and backoff sleeps on the injected
+    /// `SwarmClock`. An agent run throws the provider's last error instead. A server `Retry-After` hint carried by
     /// ``AgentError/rateLimitExceeded(retryAfter:)`` extends the computed
     /// delay but never shortens it. `ChatGraph.withRetry` shares the same
     /// total-attempt counting and keeps a local loop only for its documented
@@ -342,12 +342,25 @@ public struct RetryPolicy: Sendable {
     public func execute<T: Sendable>(
         _ operation: @Sendable () async throws -> T
     ) async throws -> T {
+        try await execute(operation) { attempts, lastError in
+            ResilienceError.retriesExhausted(
+                attempts: attempts,
+                lastError: lastError.localizedDescription
+            )
+        }
+    }
+
+    /// Same as ``execute(_:)``, but the caller chooses what to throw once all
+    /// attempts failed.
+    func execute<T: Sendable>(
+        _ operation: @Sendable () async throws -> T,
+        onExhaustion: @Sendable (_ attempts: Int, _ lastError: any Error) -> any Error
+    ) async throws -> T {
         guard maxAttempts >= 1 else {
             throw ResilienceError.invalidMaxAttempts(maxAttempts)
         }
 
         var attempt = 1
-        var lastError: Error?
 
         while true {
             try Task.checkCancellation()
@@ -360,11 +373,9 @@ public struct RetryPolicy: Sendable {
                     throw error
                 }
 
-                lastError = error
-
                 // No budget left for another total attempt.
                 guard attempt < maxAttempts else {
-                    break
+                    throw onExhaustion(attempt, error)
                 }
 
                 guard shouldRetry(error) else {
@@ -391,12 +402,6 @@ public struct RetryPolicy: Sendable {
                 attempt += 1
             }
         }
-
-        // All retries exhausted
-        throw ResilienceError.retriesExhausted(
-            attempts: attempt,
-            lastError: lastError?.localizedDescription ?? "Unknown error"
-        )
     }
 
     /// Server-provided retry delay carried by the error, when any.

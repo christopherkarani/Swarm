@@ -410,7 +410,7 @@ public final class OTLPHTTPTraceExporter: SpanExporter, @unchecked Sendable {
         for attempt in 0 ..< attempts {
             let outcome: ExportClassification
             do {
-                let (_, response) = try await session.data(for: request)
+                let (_, response) = try await session.loadData(for: request)
                 outcome = classify(response: response)
             } catch {
                 outcome = .transientFailure

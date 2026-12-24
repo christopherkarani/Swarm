@@ -91,3 +91,14 @@ struct ToolCallLoopDetectedErrorTests {
         #expect(InferenceRetryability.isRetryable(error) == false)
     }
 }
+
+@Suite("AgentError — contextWindowExceeded")
+struct ContextWindowExceededErrorTests {
+    @Test("The message has the numbers only when the provider reported them")
+    func message() {
+        let known = AgentError.contextWindowExceeded(tokenCount: 5120, limit: 4096)
+        let unknown = AgentError.contextWindowExceeded(tokenCount: 0, limit: 0)
+        #expect(known.errorDescription == "Context window exceeded: 5120 tokens (limit: 4096)")
+        #expect(unknown.errorDescription == "Context window exceeded")
+    }
+}

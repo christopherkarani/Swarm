@@ -5,6 +5,13 @@
 
 import Foundation
 
+/// When the agent run that made the current provider call must be finished.
+///
+/// Providers read it to let a request last as long as the run may.
+enum InferenceDeadline {
+    @TaskLocal static var current: ContinuousClock.Instant?
+}
+
 extension Agent {
     /// Executes a provider inference call under the configured resilience policies.
     ///
@@ -30,13 +37,17 @@ extension Agent {
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
         let policy = retryPolicy ?? configuration.resilience.retryPolicy
+        let waited = ToolApprovalScope.current.clock?.waited ?? .zero
+        let deadline = startTime + configuration.timeout + waited
         return try await executeWithinRemainingTimeout(startTime: startTime, executionGate: executionGate) {
-            try await self.performResilientInference(
-                retryPolicy: policy,
-                observer: observer,
-                tracing: tracing,
-                operation: operation
-            )
+            try await InferenceDeadline.$current.withValue(deadline) {
+                try await self.performResilientInference(
+                    retryPolicy: policy,
+                    observer: observer,
+                    tracing: tracing,
+                    operation: operation
+                )
+            }
         }
     }
 
@@ -118,6 +129,8 @@ extension Agent {
             }
         )
 
-        return try await retryPolicy.execute(operation)
+        // The app needs the provider's own error, such as `rateLimitExceeded`
+        // with its `retryAfter`, not a description of it.
+        return try await retryPolicy.execute(operation) { _, lastError in lastError }
     }
 }

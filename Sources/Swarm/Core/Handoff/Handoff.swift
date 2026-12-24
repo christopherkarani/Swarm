@@ -282,7 +282,12 @@ actor HandoffCoordinator {
 
         // Invoke AgentObserver.onHandoff if observer provided
         if let observer, let sourceAgent = agents[request.sourceAgentName] {
-            await observer.onHandoff(context: context, fromAgent: sourceAgent, toAgent: targetAgent)
+            await observer.onHandoff(
+                context: context,
+                fromAgent: sourceAgent,
+                toAgent: targetAgent,
+                reason: request.reason
+            )
         }
 
         let effectiveRequest = HandoffRequest(

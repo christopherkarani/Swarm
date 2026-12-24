@@ -18,7 +18,7 @@ struct FinishedTurnStreamEmissionTests {
         return updates
     }
 
-    @Test("Emits canonical order: outputChunk, toolCallsCompleted, usage, finishedTurn")
+    @Test("Emits canonical order: outputChunk, usage, toolCallsCompleted, finishedTurn")
     func canonicalOrdering() async throws {
         let toolCall = InferenceResponse.ParsedToolCall(id: "t1", name: "echo", arguments: [:])
         let transcript = [InferenceMessage.assistant("", toolCalls: [InferenceMessage.ToolCall(toolCall)])]
@@ -35,8 +35,8 @@ struct FinishedTurnStreamEmissionTests {
 
         #expect(updates.count == 4)
         #expect(updates[0] == .outputChunk("partial answer"))
-        #expect(updates[1] == .toolCallsCompleted([toolCall]))
-        #expect(updates[2] == .usage(usage))
+        #expect(updates[1] == .usage(usage))
+        #expect(updates[2] == .toolCallsCompleted([toolCall]))
         #expect(updates[3] == .finishedTurn(response))
     }
 

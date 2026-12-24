@@ -582,6 +582,8 @@ struct HiveAgentsTests {
             input: "Hello",
             options: HiveRunOptions(maxSteps: 5, checkpointPolicy: .disabled)
         )
+        // The step index comes from the events, which are recorded apart from the outcome.
+        for try await _ in handle.events {}
         _ = try await handle.outcome.value
 
         let runtimeSnapshot = try #require(try await runtime.getState(threadID: stateThreadID))

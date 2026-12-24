@@ -11,8 +11,7 @@ import FoundationNetworking
 
 enum OpenAICompatibleCodec: Sendable {
     static func chatCompletionsURL(for configuration: OpenAICompatibleProviderConfiguration) throws -> URL {
-        var components = URLComponents(url: configuration.baseURL, resolvingAgainstBaseURL: false)
-        guard var components else {
+        guard var components = URLComponents(url: configuration.baseURL, resolvingAgainstBaseURL: false) else {
             throw AgentError.invalidInput(reason: "OpenAI-compatible baseURL is not a valid URL")
         }
 
@@ -98,7 +97,10 @@ enum OpenAICompatibleCodec: Sendable {
     ) throws -> OpenAICompatibleWire.Request {
         OpenAICompatibleWire.Request(
             model: configuration.model,
-            messages: encodeMessages(messages, capabilities: capabilities),
+            messages: try encodeMessages(
+                messages.map { try loadingAttachments(of: $0, capabilities: capabilities) },
+                capabilities: capabilities
+            ),
             temperature: options.temperature,
             maxTokens: configuration.tokenLimitField == .maxTokens ? options.maxTokens : nil,
             maxCompletionTokens: configuration.tokenLimitField == .maxCompletionTokens ? options.maxTokens : nil,
@@ -155,6 +157,39 @@ enum OpenAICompatibleCodec: Sendable {
             return nil
         }
         return try encodeResponseFormat(structuredOutput)
+    }
+
+    /// Reads attachments that only have a file URL.
+    ///
+    /// - Throws: ``AgentError/invalidInput(reason:)`` when an attachment has no
+    ///   bytes. Without it, the model would answer as if nothing was attached.
+    private static func loadingAttachments(
+        of message: InferenceMessage,
+        capabilities: InferenceProviderCapabilities
+    ) throws -> InferenceMessage {
+        guard !message.attachments.isEmpty else { return message }
+        let attachments = try message.attachments.map { attachment in
+            let isSent = switch attachment.kind {
+            case .audio: capabilities.contains(.multimodalAudio)
+            case .image: capabilities.contains(.multimodalImages)
+            }
+            guard isSent, attachment.data?.isEmpty ?? true else { return attachment }
+            guard let file = attachment.fileURL, file.isFileURL,
+                  let data = try? Data(contentsOf: file), !data.isEmpty
+            else {
+                throw AgentError.invalidInput(
+                    reason: "The \(attachment.kind.rawValue) attachment '\(attachment.id)' has no data and no readable file"
+                )
+            }
+            return InferenceMessage.Attachment(
+                id: attachment.id,
+                kind: attachment.kind,
+                mimeType: attachment.mimeType,
+                data: data,
+                fileURL: file
+            )
+        }
+        return InferenceMessage(body: message.body, attachments: attachments)
     }
 
     static func encodeMessages(

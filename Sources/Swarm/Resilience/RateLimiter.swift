@@ -23,7 +23,7 @@ import Foundation
 /// let response = try await apiClient.call()
 ///
 /// // Or check without waiting
-/// if limiter.tryAcquire() {
+/// if await limiter.tryAcquire() {
 ///     let response = try await apiClient.call()
 /// }
 /// ```

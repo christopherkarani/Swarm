@@ -380,10 +380,10 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// let config = AgentConfiguration.default
     ///     .includeToolCallDetails(true)
     ///
-    /// // Later, inspect the response
-    /// let response = try await agent.run("...", config: config)
-    /// for detail in response.toolCalls {
-    ///     print("Tool: \(detail.name), Result: \(detail.result)")
+    /// // Later, inspect the result
+    /// let result = try await agent.withConfiguration(config).run("...")
+    /// for invocation in result.invocations {
+    ///     print("Tool: \(invocation.call.toolName), took \(invocation.result.duration)")
     /// }
     /// ```
     ///
@@ -435,8 +435,8 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// let config = AgentConfiguration.default
     ///     .includeReasoning(true)
     ///
-    /// for try await event in agent.stream("...", config: config) {
-    ///     if case .reasoning(let text) = event {
+    /// for try await event in agent.withConfiguration(config).stream("...") {
+    ///     if case .output(.thinking(let text)) = event {
     ///         print("Thinking: \(text)")
     ///     }
     /// }
@@ -545,13 +545,13 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// ## Example
     /// ```swift
     /// // Store the response ID for later continuation
-    /// let response1 = try await agent.run("Hello")
+    /// let response1 = try await agent.runWithResponse("Hello")
     /// let responseId = response1.responseId
     ///
     /// // Continue the conversation later
     /// let config = AgentConfiguration.default
     ///     .previousResponseId(responseId)
-    /// let response2 = try await agent.run("How are you?", config: config)
+    /// let response2 = try await agent.withConfiguration(config).run("How are you?")
     /// ```
     ///
     /// - SeeAlso: ``AgentResponse/responseId``, ``autoPreviousResponseId``
@@ -573,7 +573,7 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// let config = AgentConfiguration.default
     ///     .autoPreviousResponseId(true)
     ///
-    /// let agent = Agent(configuration: config)
+    /// let agent = try Agent("Be helpful.", configuration: config)
     ///
     /// // These are automatically connected into one conversation
     /// let r1 = try await agent.run("What's the weather?")
@@ -590,13 +590,14 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// Whether to enable default tracing when no explicit tracer is configured.
     ///
     /// When `true` and no tracer is set on the agent or via environment,
-    /// the agent automatically uses a `SwiftLogTracer` at `.debug` level
-    /// for execution tracing. Set to `false` to disable automatic tracing.
+    /// the agent logs retries, tool failures and run errors through a
+    /// ``SwiftLogTracer`` at `.warning` level. To see every step, give the agent
+    /// a tracer: `agent.withTracer(SwiftLogTracer(minimumLevel: .debug))`.
     ///
     /// ## Tracing Behavior
-    /// - `true` + no tracer: Uses `SwiftLogTracer` with `.debug` level
+    /// - `true` + no tracer: Uses `SwiftLogTracer` with `.warning` level
     /// - `true` + tracer set: Uses the configured tracer
-    /// - `false`: No tracing regardless of other settings
+    /// - `false` + no tracer: No tracing
     ///
     /// ## Example
     /// ```swift
@@ -609,12 +610,12 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///     .defaultTracingEnabled(false)
     ///
     /// // Custom tracer takes precedence
-    /// let agent = Agent(configuration: config2, tracer: myCustomTracer)
+    /// let agent = try Agent("Be helpful.", configuration: config2, tracer: myCustomTracer)
     /// ```
     ///
     /// Default: `true`
     ///
-    /// - SeeAlso: ``Agent/init(configuration:instructions:tools:outputSchema:tracer:)``,
+    /// - SeeAlso: ``Agent/withTracer(_:)``,
     ///   ``SwiftLogTracer``
     public var defaultTracingEnabled: Bool
 

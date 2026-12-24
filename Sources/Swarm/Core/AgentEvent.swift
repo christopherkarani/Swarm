@@ -94,6 +94,10 @@ public enum AgentEvent: Sendable {
         /// `DurableWorkflow.resume(decision:from:)`.
         case approvalRequested(call: ToolCall)
 
+        /// The app declined a tool call. The tool did not run, so no
+        /// ``started(call:)`` or ``completed(call:result:)`` follows.
+        case denied(call: ToolCall, reason: String?)
+
         /// Builds ``completed(call:result:)`` from a paired invocation.
         ///
         /// The enum associated values stay `call` and `result`. Use this when
@@ -472,6 +476,8 @@ extension AgentEvent.Tool: Equatable {
             lCall == rCall && lError == rError
         case let (.approvalRequested(l), .approvalRequested(r)):
             l == r
+        case let (.denied(lCall, lReason), .denied(rCall, rReason)):
+            lCall == rCall && lReason == rReason
         default:
             false
         }

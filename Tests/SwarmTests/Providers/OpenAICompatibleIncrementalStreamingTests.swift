@@ -10,9 +10,6 @@ import FoundationNetworking
 struct OpenAICompatibleIncrementalStreamingTests {
     private let endpoint = URL(string: "https://api.example.test/v1")!
 
-    // swift-corelibs-foundation buffers the SSE body (no reliable
-    // `bytes(for:)`), so incremental delivery is only asserted on Darwin.
-    #if !canImport(FoundationNetworking)
     @Test("First token is yielded before the response body completes")
     func firstTokenArrivesBeforeBodyCompletes() async throws {
         let gate = GatedSSEURLProtocol.install(
@@ -43,7 +40,6 @@ struct OpenAICompatibleIncrementalStreamingTests {
         }
         #expect(rest == ["second"])
     }
-    #endif
 
     @Test("Invalid UTF-8 in the SSE body throws instead of completing empty")
     func invalidUTF8Throws() async throws {
@@ -68,9 +64,8 @@ struct OpenAICompatibleIncrementalStreamingTests {
     }
 }
 
-#if !canImport(FoundationNetworking)
 /// Serves an SSE head immediately and holds the tail until ``Gate/open()``.
-private final class GatedSSEURLProtocol: URLProtocol, @unchecked Sendable {
+private final class GatedSSEURLProtocol: URLProtocol {
     final class Gate: @unchecked Sendable {
         private let lock = NSLock()
         private let semaphore = DispatchSemaphore(value: 0)
@@ -142,13 +137,18 @@ private final class GatedSSEURLProtocol: URLProtocol, @unchecked Sendable {
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: script.head)
+        let loader = UncheckedLoader(value: self)
         DispatchQueue.global().async {
             script.gate.wait(timeout: .now() + 3)
-            self.client?.urlProtocol(self, didLoad: script.tail)
-            self.client?.urlProtocolDidFinishLoading(self)
+            loader.value.client?.urlProtocol(loader.value, didLoad: script.tail)
+            loader.value.client?.urlProtocolDidFinishLoading(loader.value)
         }
     }
 
     override func stopLoading() {}
+
+    /// `URLProtocol` can't be `Sendable` on Linux, even unchecked.
+    private struct UncheckedLoader: @unchecked Sendable {
+        let value: GatedSSEURLProtocol
+    }
 }
-#endif

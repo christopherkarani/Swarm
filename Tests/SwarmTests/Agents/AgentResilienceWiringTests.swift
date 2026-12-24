@@ -50,6 +50,52 @@ struct AgentResilienceWiringTests {
         #expect(await retryObserver.retryAttempts == [1])
     }
 
+    @Test("After the last retry, the app gets the provider's own error")
+    func exhaustedRetriesKeepTheError() async throws {
+        let provider = MockInferenceProvider(responses: ["unused"])
+        await provider.setError(AgentError.rateLimitExceeded(retryAfter: 0.001))
+        let agent = try Agent(
+            "Retry wiring",
+            configuration: AgentConfiguration.default
+                .resilience(ResilienceConfiguration(retryPolicy: RetryPolicy(maxAttempts: 3, backoff: .immediate))),
+            inferenceProvider: provider
+        )
+
+        await #expect(throws: AgentError.rateLimitExceeded(retryAfter: 0.001)) {
+            _ = try await agent.run("hello")
+        }
+        #expect(await provider.recordedInferenceCallCount == 3)
+
+        var failure: AgentError?
+        do {
+            for try await event in agent.stream("hello") {
+                if case .lifecycle(.failed(let error)) = event {
+                    failure = error
+                }
+            }
+        } catch {}
+        #expect(failure == .rateLimitExceeded(retryAfter: 0.001))
+    }
+
+    @Test("withConfiguration applies new resilience settings")
+    func withConfigurationReplacesTheBreaker() async throws {
+        let provider = MockInferenceProvider(responses: ["unused"])
+        await provider.setError(Self.transient)
+        let settings = AgentConfiguration.default.resilience(ResilienceConfiguration(
+            retryPolicy: .noRetry,
+            circuitBreaker: CircuitBreakerSettings(failureThreshold: 1, resetTimeout: 60, name: "late-breaker")
+        ))
+        let agent = try Agent("Breaker wiring", inferenceProvider: provider).withConfiguration(settings)
+
+        await #expect(throws: Self.transient) {
+            _ = try await agent.run("one")
+        }
+        await #expect(throws: ResilienceError.circuitBreakerOpen(serviceName: "late-breaker")) {
+            _ = try await agent.run("two")
+        }
+        #expect(await provider.recordedInferenceCallCount == 1)
+    }
+
     @Test("Circuit breaker short-circuits later runs after the failure threshold")
     func circuitBreakerFailsFastOnSubsequentRuns() async throws {
         let provider = MockInferenceProvider(responses: ["unused"])

@@ -35,7 +35,7 @@ import Foundation
 /// ```swift
 /// let base = ModelSettings.default.temperature(0.7)
 /// let override = ModelSettings().maxTokens(2048)
-/// let merged = base.merged(with: override)
+/// let merged = try base.merged(with: override)
 /// // Result: temperature 0.7, maxTokens 2048
 /// ```
 ///

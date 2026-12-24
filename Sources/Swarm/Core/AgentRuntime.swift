@@ -21,10 +21,10 @@ import Foundation
 ///
 /// Example:
 /// ```swift
-/// let agent = Agent(
-///     tools: [CalculatorTool(), DateTimeTool()],
-///     instructions: "You are a helpful assistant."
-/// )
+/// let agent = try Agent("You are a helpful assistant.") {
+///     CalculatorTool()
+///     DateTimeTool()
+/// }
 /// let result = try await agent.run("What's 2+2?")
 /// print(result.output)
 /// ```
@@ -336,9 +336,16 @@ public protocol InferenceProvider: Sendable {
 
     /// Streams text and tool-call updates from role-tagged messages.
     ///
+    /// Implement this method to stream turns that can call tools, and advertise
+    /// ``InferenceProviderCapabilities/streamingToolCalls``. The agent runs the
+    /// tools and calls it again with their results. Send
+    /// ``InferenceStreamUpdate/usage(_:)`` before
+    /// ``InferenceStreamUpdate/toolCallsCompleted(_:)``.
+    ///
     /// The protocol default calls
-    /// ``streamWithToolCalls(messages:tools:options:toolExecutor:)`` with
-    /// `toolExecutor` `nil`.
+    /// ``streamWithToolCalls(messages:tools:options:toolExecutor:)``. A provider
+    /// that implements neither sends the finished turn of
+    /// ``generateWithToolCalls(messages:tools:options:toolExecutor:)`` in one piece.
     func streamWithToolCalls(
         messages: [InferenceMessage],
         tools: [ToolSchema],
@@ -347,6 +354,9 @@ public protocol InferenceProvider: Sendable {
 
     /// Streams text and tool-call updates, supplying tool execution for a
     /// provider-owned tool loop.
+    ///
+    /// Without an executor, the protocol default calls
+    /// ``streamWithToolCalls(messages:tools:options:)``.
     ///
     /// Same contract as
     /// ``generateWithToolCalls(messages:tools:options:toolExecutor:)``.

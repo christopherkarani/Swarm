@@ -19,7 +19,7 @@ import FoundationModels
 ///
 /// Example:
 /// ```swift
-/// struct WeatherTool: Tool {
+/// struct WeatherTool: AnyJSONTool {
 ///     let name = "weather"
 ///     let description = "Gets weather for a location"
 ///

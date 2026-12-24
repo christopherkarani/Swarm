@@ -14,9 +14,11 @@ public enum InferenceStreamUpdate: Sendable, Equatable {
     case toolCallPartial(PartialToolCallUpdate)
 
     /// Completed tool calls ready for execution.
+    ///
+    /// The agent stops reading here to run the tools, so send ``usage(_:)`` first.
     case toolCallsCompleted([InferenceResponse.ParsedToolCall])
 
-    /// Token usage statistics (typically available at the end of streaming).
+    /// Token usage of the turn. Send it before ``toolCallsCompleted(_:)``.
     case usage(TokenUsage)
 
     /// The whole finished turn, sent last when the other updates can't express it.

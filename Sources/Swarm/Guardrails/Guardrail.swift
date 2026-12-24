@@ -44,8 +44,8 @@ import Foundation
 /// Use ``InputGuard`` and ``OutputGuard`` for common validations:
 ///
 /// ```swift
-/// let agent = Agent(
-///     instructions: "You are a helpful assistant",
+/// let agent = try Agent(
+///     "You are a helpful assistant",
 ///     inputGuardrails: [
 ///         InputGuard.maxLength(5000),
 ///         InputGuard.notEmpty()

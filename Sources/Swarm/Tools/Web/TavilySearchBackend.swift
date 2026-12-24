@@ -59,7 +59,7 @@ internal struct TavilySearchBackend: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         TraceContextHeaders.applyCurrent(to: &request)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.loadData(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw AgentError.toolFailure(toolName: "websearch", message: "Tavily returned a non-HTTP response", cause: nil)
         }

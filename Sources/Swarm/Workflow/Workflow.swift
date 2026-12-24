@@ -60,7 +60,7 @@ import Foundation
 /// ```swift
 /// let result = try await Workflow()
 ///     .step(agent)
-///     .observedBy(loggingObserver)
+///     .observed(by: loggingObserver)
 ///     .run("Task input")
 /// ```
 ///

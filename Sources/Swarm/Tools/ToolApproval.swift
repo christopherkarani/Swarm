@@ -13,7 +13,8 @@ public enum ToolApprovalDecision: Sendable, Equatable {
     /// Don't run the call.
     ///
     /// The model is told that the user declined, with the reason if there is
-    /// one, and the agent's run continues.
+    /// one, and the agent's run continues. Streams get
+    /// ``AgentEvent/Tool/denied(call:reason:)`` instead of a start and an end.
     case deny(reason: String? = nil)
 }
 
@@ -49,10 +50,10 @@ public struct ToolApprovalRequest: Sendable {
 public typealias ToolApprovalHandler = @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision
 
 /// The answer to a denied call. Goes to the model as the call's result.
-struct ToolCallDenied: LocalizedError {
+struct ToolCallDenied {
     let reason: String?
 
-    var errorDescription: String? {
+    var message: String {
         var text = "The user declined this call, so it did not run."
         if let reason, !reason.isEmpty {
             text += " Their reason: \(reason)"

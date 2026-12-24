@@ -278,7 +278,7 @@ enum AgentTurnDependencyResolver {
         } else if let environment = query.environment.tracer {
             (base, baseSource) = (environment, .environment)
         } else if query.configuration.defaultTracingEnabled {
-            (base, baseSource) = (SwiftLogTracer(minimumLevel: .info), .fallbackDefault)
+            (base, baseSource) = (SwiftLogTracer(minimumLevel: .warning), .fallbackDefault)
         } else {
             (base, baseSource) = (nil, .none)
         }
