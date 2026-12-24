@@ -27,7 +27,7 @@ import SwiftSyntaxMacros
 /// ```
 ///
 /// Generates:
-/// - `name` property (derived from type name)
+/// - `name` property (from the `name:` argument, or derived from the type name)
 /// - `description` property (from the macro argument)
 /// - `parameters` array (from `@Parameter` properties)
 /// - `Input` / `Output` and typed `execute(_:)`
@@ -58,8 +58,7 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         }
         let typeName = structDecl.name.text
 
-        // Derive tool name from type name (snake_case, remove "Tool" suffix)
-        let toolName = deriveToolName(from: typeName)
+        let toolName = try toolName(from: node, typeName: typeName)
 
         // Find all @Parameter annotated properties
         let (parameters, diagnostics) = extractParameters(from: declaration)
@@ -119,6 +118,10 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
               extractDescription(from: node) != nil else {
             return []
         }
+        // The member expansion reports a bad name.
+        guard (try? toolName(from: node, typeName: type.trimmedDescription)) != nil else {
+            return []
+        }
         let (_, diagnostics) = extractParameters(from: declaration)
         guard diagnostics.isEmpty else {
             return []
@@ -142,6 +145,25 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         return extractStaticStringLiteral(from: stringLiteral)
     }
 
+    /// The `name:` argument, or else a name derived from the type.
+    ///
+    /// Model providers reject other characters, so a bad name fails here
+    /// instead of in the first request.
+    private static func toolName(from node: AttributeSyntax, typeName: String) throws -> String {
+        guard let argument = node.arguments?.as(LabeledExprListSyntax.self)?
+            .first(where: { $0.label?.text == "name" }),
+            !argument.expression.is(NilLiteralExprSyntax.self)
+        else { return deriveToolName(from: typeName) }
+        guard let literal = argument.expression.as(StringLiteralExprSyntax.self),
+              let name = extractStaticStringLiteral(from: literal)
+        else { throw MacroError.nameNotALiteral }
+        let isValid = (1 ... 64).contains(name.count) && name.allSatisfy { character in
+            character.isASCII && (character.isLetter || character.isNumber || character == "_" || character == "-")
+        }
+        guard isValid else { throw MacroError.invalidName(name) }
+        return name
+    }
+
     /// Derives the tool name from the type name.
     private static func deriveToolName(from typeName: String) -> String {
         var name = typeName
@@ -149,16 +171,19 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         if name.hasSuffix("Tool") {
             name = String(name.dropLast(4))
         }
+        // A run of capitals is one word: `SearchFAQ` is `search_faq` and
+        // `HTTPGet` is `http_get`.
+        let characters = Array(name)
         var output = ""
-        for character in name {
-            if character.isUppercase {
-                if !output.isEmpty {
+        for (index, character) in characters.enumerated() {
+            if character.isUppercase, index > 0 {
+                let previous = characters[index - 1]
+                let nextIsLowercase = index + 1 < characters.count && characters[index + 1].isLowercase
+                if previous.isLowercase || previous.isNumber || (previous.isUppercase && nextIsLowercase) {
                     output.append("_")
                 }
-                output.append(character.lowercased())
-            } else {
-                output.append(character)
             }
+            output.append(character.lowercased())
         }
         return output
     }
@@ -646,6 +671,8 @@ struct ParameterInfo {
 enum MacroError: Error, CustomStringConvertible {
     case missingDescription
     case onlyApplicableToStruct
+    case nameNotALiteral
+    case invalidName(String)
 
     var description: String {
         switch self {
@@ -653,6 +680,10 @@ enum MacroError: Error, CustomStringConvertible {
             return "@Tool requires a description string argument"
         case .onlyApplicableToStruct:
             return "@Tool can only be applied to structs"
+        case .nameNotALiteral:
+            return "The name of a @Tool must be a string literal"
+        case .invalidName(let name):
+            return "\"\(name)\" is not a valid tool name. Use 1 to 64 ASCII letters, digits, \"_\" or \"-\""
         }
     }
 }

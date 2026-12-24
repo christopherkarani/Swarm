@@ -54,6 +54,26 @@ struct SaveNoteTool {
     }
 }
 
+@Tool("Searches the FAQ")
+struct SearchFAQTool {
+    func execute() async throws -> String { "" }
+}
+
+@Tool("Loads a page")
+struct HTTPGetTool {
+    func execute() async throws -> String { "" }
+}
+
+@Tool("Finds the nearest shop")
+struct FindAShop2GoTool {
+    func execute() async throws -> String { "" }
+}
+
+@Tool("Finds articles in the help center", name: "search-help_2")
+struct HelpCenterSearch {
+    func execute() async throws -> String { "" }
+}
+
 @Suite("@Tool from an app's point of view")
 struct ToolMacroConsumerTests {
     @Test("Required parameters stay required and reach execute()")
@@ -81,6 +101,14 @@ struct ToolMacroConsumerTests {
             "flag": .bool(true), "tags": .array([.string("x")]), "level": .string("low"),
         ])
         #expect(output == .string("a 1 0.5 0.25 true [\"x\"] low - - 5 celsius"))
+    }
+
+    @Test("The model sees a readable tool name")
+    func toolNames() {
+        #expect(SearchFAQTool().name == "search_faq")
+        #expect(HTTPGetTool().name == "http_get")
+        #expect(FindAShop2GoTool().name == "find_a_shop2_go")
+        #expect(HelpCenterSearch().name == "search-help_2")
     }
 
     @Test("Dependencies become initializer arguments")

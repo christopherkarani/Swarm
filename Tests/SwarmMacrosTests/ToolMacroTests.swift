@@ -528,6 +528,39 @@ final class ToolMacroTests: XCTestCase {
         #endif
     }
 
+    // MARK: - Explicit Tool Name
+
+    func testInvalidToolNames() throws {
+        #if canImport(SwarmMacros)
+            for (argument, message) in [
+                (#""search docs""#, #""search docs" is not a valid tool name. Use 1 to 64 ASCII letters, digits, "_" or "-""#),
+                ("makeName()", "The name of a @Tool must be a string literal"),
+            ] {
+                assertMacroExpansion(
+                    """
+                    @Tool("Searches", name: \(argument))
+                    struct SearchTool {
+                        func execute() async throws -> String {
+                            return ""
+                        }
+                    }
+                    """,
+                    expandedSource: """
+                    struct SearchTool {
+                        func execute() async throws -> String {
+                            return ""
+                        }
+                    }
+                    """,
+                    diagnostics: [DiagnosticSpec(message: message, line: 1, column: 1)],
+                    macros: toolMacros()
+                )
+            }
+        #else
+            throw XCTSkip("macros are only supported when running tests for the host platform")
+        #endif
+    }
+
     // MARK: - Tool Name Derivation
 
     func testToolNameDerivation() throws {

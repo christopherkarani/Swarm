@@ -74,10 +74,28 @@
 /// }
 /// ```
 ///
+/// ## With an Explicit Name
+///
+/// The model calls the tool by its name. Set it when the type has to be named
+/// differently or when you rename the type and want the name to stay:
+///
+/// ```swift
+/// @Tool("Finds articles in the help center", name: "search_help")
+/// struct HelpCenterSearch {
+///     @Parameter("What to look for")
+///     var query: String
+///
+///     func execute() async throws -> String {
+///         "Nothing about \(query)"
+///     }
+/// }
+/// ```
+///
 /// ## Generated Code
 ///
 /// The macro generates:
-/// - `let name: String` - Derived from type name (lowercased, "Tool" suffix removed)
+/// - `let name: String` - The type name in snake case without the "Tool" suffix:
+///   `SearchFAQTool` becomes `search_faq`. Pass `name:` to choose another one.
 /// - `let description: String` - From the macro argument
 /// - `let parameters: [ToolParameter]` - From `@Parameter` annotated properties
 /// - `init()` - If not already present
@@ -98,7 +116,7 @@
     named(Input), named(Output)
 )
 @attached(extension, conformances: Tool, Sendable)
-public macro Tool(_ description: String) = #externalMacro(module: "SwarmMacros", type: "ToolMacro")
+public macro Tool(_ description: String, name: String? = nil) = #externalMacro(module: "SwarmMacros", type: "ToolMacro")
 
 // MARK: - @Parameter Macro
 
