@@ -6,12 +6,18 @@ Get a working Swarm agent in under a minute.
 
 ### Swift Package Manager
 
+::: warning
+These docs describe 0.7.0, which isn't released yet, so the examples use `main`. In
+the latest release, 0.6.6, a `@Tool` with a required `@Parameter` doesn't compile in
+an app.
+:::
+
 Add Swarm to your `Package.swift`:
 
 ```swift
 // Lean default (core + Foundation Models). No Integrations trait.
 dependencies: [
-    .package(url: "https://github.com/christopherkarani/Swarm.git", from: "0.6.6")
+    .package(url: "https://github.com/christopherkarani/Swarm.git", branch: "main")
 ],
 targets: [
     .target(name: "YourApp", dependencies: ["Swarm"])
@@ -36,7 +42,7 @@ Enable Integrations when you need any of:
 ```swift
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["Integrations"]
 )
 ```
@@ -85,7 +91,7 @@ keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 ```swift
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: []
 )
 ```
@@ -125,13 +131,13 @@ in the `Swarm` product and does not need the MCP trait.
 ```swift
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["MCP"]
 )
 
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["OpenTelemetry"]
 )
 ```

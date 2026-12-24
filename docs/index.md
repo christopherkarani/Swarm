@@ -54,8 +54,11 @@ features:
 ## Install
 
 ```swift
-.package(url: "https://github.com/christopherkarani/Swarm.git", from: "0.6.6")
+.package(url: "https://github.com/christopherkarani/Swarm.git", branch: "main")
 ```
+
+These docs describe 0.7.0, which isn't released yet. In the latest release, 0.6.6, a
+`@Tool` with a required `@Parameter` doesn't compile in an app.
 
 ## Quick Start
 

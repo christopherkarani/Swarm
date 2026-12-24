@@ -51,10 +51,15 @@ Add Swarm with Swift Package Manager:
 dependencies: [
     .package(
         url: "https://github.com/christopherkarani/Swarm.git",
-        from: "0.6.6"
+        branch: "main"
     )
 ]
 ```
+
+> [!IMPORTANT]
+> These docs describe 0.7.0, which isn't released yet, so the example above uses
+> `main`. In the latest release, 0.6.6, a `@Tool` with a required `@Parameter`
+> doesn't compile in an app, and `SwarmTesting` is missing.
 
 The default package is lean: core Swarm, Foundation Models, and macros.
 Lean resolve pins **swift-syntax** (via the default-on Macros trait) and
@@ -62,7 +67,7 @@ Lean resolve pins **swift-syntax** (via the default-on Macros trait) and
 optional surfaces:
 
 ```swift
-// Workflows that checkpoint and resume (0.7.0; in 0.6 use Integrations)
+// Workflows that checkpoint and resume
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
     branch: "main",
@@ -72,21 +77,21 @@ optional surfaces:
 // ContextCore/Wax memory, Membrane, web helpers. Includes Durable.
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["Integrations"]
 )
 
 // MCP server adapter (SwarmMCP + MCP Swift SDK). Also enables Macros.
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["MCP"]
 )
 
 // OpenTelemetry wrappers (SwarmOpenTelemetry). Also enables Macros.
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
+    branch: "main",
     traits: ["OpenTelemetry"]
 )
 ```

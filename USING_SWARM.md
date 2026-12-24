@@ -5,6 +5,17 @@ read [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) instead.
 
 Every Swift block on this page is compiled in CI.
 
+## Install
+
+```swift
+.package(url: "https://github.com/christopherkarani/Swarm.git", branch: "main")
+```
+
+This page describes 0.7.0, which isn't released yet. In the latest release, 0.6.6, a
+`@Tool` with a required `@Parameter` doesn't compile in an app.
+
+Swarm needs iOS 26, macOS 26, tvOS 26 or Linux, and Swift 6.2.
+
 ## Build a chat
 
 This is the way to build an agent that talks to a person. Create one agent, and one
