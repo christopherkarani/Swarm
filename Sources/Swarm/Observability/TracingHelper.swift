@@ -64,7 +64,7 @@ public struct TracingHelper: Sendable {
         await tracer.trace(TraceEvent(
             traceId: traceId,
             kind: .agentStart,
-            message: "LegacyAgent \(agentName) started",
+            message: "Agent \(agentName) started",
             metadata: [
                 "input_length": .int(input.count)
             ],
@@ -97,7 +97,7 @@ public struct TracingHelper: Sendable {
             traceId: traceId,
             duration: duration.timeInterval,
             kind: .agentComplete,
-            message: "LegacyAgent \(agentName) completed",
+            message: "Agent \(agentName) completed",
             metadata: {
                 var metadata: [String: SendableValue] = [
                     "iterations": .int(result.iterationCount),
@@ -128,7 +128,7 @@ public struct TracingHelper: Sendable {
             duration: duration.timeInterval,
             kind: .agentError,
             level: .error,
-            message: "LegacyAgent \(agentName) error: \(error.localizedDescription)",
+            message: "Agent \(agentName) error: \(error.localizedDescription)",
             metadata: {
                 var metadata: [String: SendableValue] = [
                     "error_type": .string(String(describing: type(of: error))),

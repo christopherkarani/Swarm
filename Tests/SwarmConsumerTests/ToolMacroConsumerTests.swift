@@ -27,6 +27,7 @@ struct EveryTypeTool {
     @Parameter("List") var tags: [String]
     @Parameter("Choice", oneOf: ["low", "high"]) var level: String
     @Parameter("Note") var note: String?
+    // swiftlint:disable:next syntactic_sugar
     @Parameter("Long-form optional") var remark: Optional<String>
     @Parameter("Limit") var limit: Int = 5
     @Parameter("Default only in the attribute", default: "celsius") var units: String

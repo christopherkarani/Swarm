@@ -46,6 +46,7 @@ let provider: OpenAICompatibleProvider = .openAICompatible(configuration, secret
 
 The same shape works for web search and MCP:
 
+<!-- continues -->
 ```swift
 let web = WebSearchTool(
     configuration: WebSearchTool.Configuration(apiKeyReference: reference),

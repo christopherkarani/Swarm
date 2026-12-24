@@ -15,8 +15,8 @@ The contract is appended to the brief the helper receives.
 let product = try await Job().run(
     "Write an essay about rivers",
     tasks: [
-        JobTask(name: "alpha", agent: writerA, brief: alpha, expectedOutput: "one paragraph"),
-        JobTask(name: "beta", agent: writerB, brief: beta, expectedOutput: "one paragraph"),
+        JobTask(name: "alpha", agent: writerA, brief: "Where rivers start.", expectedOutput: "one paragraph"),
+        JobTask(name: "beta", agent: writerB, brief: "Where rivers end.", expectedOutput: "one paragraph"),
     ],
     merge: .indexed
 )
@@ -24,8 +24,9 @@ let product = try await Job().run(
 
 `product.results` is keyed by trimmed task name:
 
+<!-- continues -->
 ```swift
-product.results["alpha"]?.output  // "…"
+print(product.results["alpha"]?.output ?? "no result")
 ```
 
 `product.summary` merges every helper output with the `Workflow.MergeStrategy`
@@ -45,7 +46,7 @@ let product = try await Job().run(
     "Write an essay about rivers",
     tasks: tasks,
     merge: .indexed,
-    observer: loggingObserver
+    observer: LoggingObserver()
 )
 ```
 

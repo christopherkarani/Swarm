@@ -1,6 +1,10 @@
 # API Reference
 
-The current API reference covers the supported public surface for Swarm 0.6.6. Prefer the front-facing API page for user-facing examples and the API catalog for source-derived symbol lookup.
+This reference covers the `main` branch, which will become 0.7.0. Some of it isn't in
+0.6.6, the latest release. The [migration guide](/migration/0.7.0) lists what changed.
+For the docs of 0.6.6, open the `0.6.6` tag on GitHub.
+
+Prefer the front-facing API page for user-facing examples and the API catalog for source-derived symbol lookup.
 
 ## By Topic
 

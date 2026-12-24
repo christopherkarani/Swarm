@@ -67,7 +67,7 @@ struct JobAsProductMain {
             }
             print("delegated summary:\n\(delegated.summary)")
         } catch {
-            fputs("JobAsProduct error: \(error)\n", stderr)
+            printError("JobAsProduct error: \(error)\n")
             exit(1)
         }
     }
@@ -116,4 +116,9 @@ struct PrintObserver: AgentObserver {
     func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
         print("[end] \(result.output.prefix(60))")
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

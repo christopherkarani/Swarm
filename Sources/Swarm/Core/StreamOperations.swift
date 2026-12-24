@@ -269,7 +269,7 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
     /// Example:
     /// ```swift
     /// for try await thought in stream.mapToThoughts() {
-    ///     print("LegacyAgent thinking: \(thought)")
+    ///     print("Agent thinking: \(thought)")
     /// }
     /// ```
     func mapToThoughts() -> AsyncThrowingStream<String, Error> {
