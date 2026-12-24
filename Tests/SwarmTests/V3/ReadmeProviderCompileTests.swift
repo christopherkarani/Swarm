@@ -16,7 +16,7 @@ private struct PublicCompileTool: Tool {
 
 @Tool("Looks up a canned stock price")
 private struct DocSnippetPriceTool {
-    @Parameter("Ticker symbol") var ticker: String = "AAPL"
+    @Parameter("Ticker symbol") var ticker: String
 
     func execute() async throws -> String { "182.50" }
 }

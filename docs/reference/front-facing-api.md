@@ -1371,7 +1371,6 @@ See the [Voice guide](/guide/voice).
 |-------|-----------|--------|
 | `@Tool("description")` | `struct` | Synthesizes `Tool` and `Sendable` conformance, typed `Input`/`Output`, argument decoding, and JSON schema from `@Parameter` properties |
 | `@Parameter("description")` | `var` inside `@Tool` struct | Marks property as a schema parameter with description |
-| `@Traceable` | `struct` conforming to `AnyJSONTool` | Injects tracing around `execute()` |
 | `#Prompt(...)` | call site | Type-safe interpolated prompt string |
 | `#Tool("name", "description")` | call site | Creates an inline `Tool` from a closure with labeled parameters |
 | `@Builder` | `struct` | Generates fluent setters for stored `var` properties |

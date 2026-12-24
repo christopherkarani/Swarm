@@ -13,7 +13,6 @@ struct SwarmMacrosPlugin: CompilerPlugin {
         ToolMacro.self,
         ParameterMacro.self,
         AgentMacro.self,
-        TraceableMacro.self,
         PromptMacro.self,
         BuilderMacro.self,
         InlineToolMacro.self,

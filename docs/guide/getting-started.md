@@ -60,7 +60,9 @@ all platforms with Integrations. Linux uses portable CPU scoring/compression
 engines, the brute-force vector index, hash embeddings, and
 passthrough/in-memory Membrane backends, so `Agent.makeDefaultMemory()` still
 returns `DefaultAgentMemory` (ContextCore + Wax) there. Apple builds
-accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS.
+accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS. On Linux,
+Integrations also needs the lz4 and zlib headers (`apt-get install liblz4-dev
+zlib1g-dev` on Ubuntu) because Wax compiles a small C compression shim.
 
 **Embeddings:** the CoreML MiniLM model is not bundled with Swarm. Call
 `SemanticEmbeddingAvailability.ensureModelAvailable()` to download it on
@@ -76,7 +78,7 @@ retry. Simulator uses CoreML CPU inference; it is not a special-case fallback.
 ### Disabling the Macros trait
 
 The **`Macros`** SwiftPM trait is **on by default**. It pulls `swift-syntax` so
-`@Tool`, `@Parameter`, `#Prompt`, and `@Traceable` work. Specifying traits on
+`@Tool`, `@Parameter`, `#Tool`, and `#Prompt` work. Specifying traits on
 the package dependency replaces defaults, so `traits: ["Integrations"]` still
 keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 
@@ -88,7 +90,7 @@ keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 )
 ```
 
-You lose `@Tool`, `@Parameter`, `#Prompt`, and `@Traceable`. Everything else
+You lose `@Tool`, `@Parameter`, `#Tool`, and `#Prompt`. Everything else
 stays: agents, workflows, memory, and ``FunctionTool``.
 
 ```swift
@@ -254,6 +256,32 @@ struct WebSearchTool {
 ```
 
 Supported parameter types are `String`, `Int`, `Double`/`Float`, `Bool`, arrays of those, and `Optional` thereof. Dictionaries and other types are compile errors — use `FunctionTool` for `.any` or object schemas.
+
+#### Tools that need something from your app
+
+A stored property without `@Parameter` is a dependency. Declare it with `let` and
+no default, and pass it when you create the tool. The model never sees it:
+
+```swift
+@Tool("Saves a note")
+struct SaveNoteTool {
+    let store: NoteStore
+
+    @Parameter("The note's text")
+    var text: String
+
+    func execute() async throws -> String {
+        try await store.add(text)
+        return "Saved."
+    }
+}
+
+let agent = try Agent("Help me keep notes.") {
+    SaveNoteTool(store: store)
+}
+```
+
+The dependency has to be `Sendable`. An actor is the usual choice.
 
 ### `FunctionTool` (one-off closures)
 
