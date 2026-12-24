@@ -6,6 +6,7 @@ Most agent frameworks are Python-first, stringly-typed, and assume every workflo
 
 Swift 6.2's `StrictConcurrency` is enabled across every Swarm target — agents, memory, workflows, macros, and tests. Non-`Sendable` types crossing actor boundaries is a **build failure**, not a runtime crash.
 
+<!-- not compiled: shows an error -->
 ```swift
 // ❌ Compile error — caught before it ships
 struct BrokenAgent: AgentRuntime {

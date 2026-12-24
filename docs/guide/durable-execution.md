@@ -61,6 +61,7 @@ is derived from:
 `#fileID` and `#line` are **not** part of identity. Editing source so a builder
 moves to a different line does not break resume.
 
+<!-- not compiled: one step of a workflow -->
 ```swift
 // Same signature at any line number:
 .route { input in input.contains("risk") ? riskAgent : summaryAgent }
@@ -195,7 +196,8 @@ holds the paused step cursor. There is no timeout on the wait.
 
 ```swift
 do {
-    return try await durable.execute("Tear down staging")
+    let result = try await durable.execute("Tear down staging")
+    print(result.output)
 } catch let required as WorkflowApprovalRequired {
     print("Approve \(required.toolName) at step \(required.stepCursor)")
 }

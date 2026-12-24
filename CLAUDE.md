@@ -2,7 +2,7 @@
 
 Guidance for AI coding assistants (Claude Code, Cursor, etc.) working in this
 repository. This file is the canonical, in-repo briefing — read it before making
-changes.
+changes. To build an app with Swarm, read [USING_SWARM.md](USING_SWARM.md) instead.
 
 ## What is Swarm?
 
@@ -35,6 +35,7 @@ The package uses Swift 6.2 with `StrictConcurrency` enabled across all targets.
 Swarm/
 ├── Package.swift                  # SPM manifest (Swift 6.2, products)
 ├── README.md                      # User-facing overview
+├── USING_SWARM.md                 # One-page guide for apps and their coding agents
 ├── Sources/
 │   ├── Swarm/                     # Main library (~270 .swift files)
 │   │   ├── Agents/                # Agent struct, workspace integration
@@ -99,6 +100,8 @@ from the repo root.
 ```bash
 swift package resolve         # Resolve dependencies (lean pins without Integrations)
 bash scripts/ci/lean-build-test.sh   # Cold lean resolve + product build + lean tests
+bash scripts/ci/check-doc-snippets.sh # Compile the Swift blocks in the docs (needs a debug build)
+bash scripts/ci/check-examples.sh     # Build the examples and run their demos
 swift build --traits Integrations
 swift test --no-parallel --traits Integrations,MCP,OpenTelemetry
 swift test --no-parallel --traits Integrations,MCP,OpenTelemetry --filter HiveSwarmTests

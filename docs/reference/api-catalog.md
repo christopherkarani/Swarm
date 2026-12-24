@@ -6,7 +6,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
 - Source files scanned: 282 (289 including `Internal/GraphRuntime/`)
-- Public/open symbols cataloged: 2489
+- Public/open symbols cataloged: 2463
 
 ## 1. Swarm (entry point)
 
@@ -532,13 +532,13 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 51 | func | public | Conversation.stream(_:) | `public nonisolated func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, any Error>` |
 | 57 | func | public | Conversation.streamText(_:) | `public @discardableResult func streamText(_ input: String) async throws -> String` |
 
-### Core/Environment.swift
+### Core/AgentEnvironmentValue.swift
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 12 | struct | public | Environment | `public @propertyWrapper struct Environment<Value> where Value : Sendable` |
-| 15 | func | public | Environment.init(_:) | `public init(_ keyPath: KeyPath<AgentEnvironment, Value>)` |
-| 19 | var | public | Environment.wrappedValue | `public var wrappedValue: Value { get }` |
+| 23 | struct | public | AgentEnvironmentValue | `public @propertyWrapper struct AgentEnvironmentValue<Value> where Value : Sendable` |
+| 26 | func | public | AgentEnvironmentValue.init(_:) | `public init(_ keyPath: KeyPath<AgentEnvironment, Value>)` |
+| 30 | var | public | AgentEnvironmentValue.wrappedValue | `public var wrappedValue: Value { get }` |
 
 ### Core/EnvironmentAgent.swift
 
@@ -883,33 +883,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 25 | var | public | PartialToolCallUpdate.argumentsFragment | `public let argumentsFragment: String` |
 | 27 | func | public | PartialToolCallUpdate.init(providerCallId:toolName:index:argumentsFragment:) | `public init(providerCallId: String, toolName: String, index: Int, argumentsFragment: String)` |
 
-### Core/ResponseTracker.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-| 15 | struct | public | SessionMetadata | `public struct SessionMetadata` |
-| 17 | var | public | SessionMetadata.sessionId | `public let sessionId: String` |
-| 20 | var | public | SessionMetadata.lastAccessTime | `public let lastAccessTime: Date` |
-| 23 | var | public | SessionMetadata.responseCount | `public let responseCount: Int` |
-| 31 | func | public | SessionMetadata.init(sessionId:lastAccessTime:responseCount:) | `public init(sessionId: String, lastAccessTime: Date, responseCount: Int)` |
-| 106 | class | public | ResponseTracker | `public actor ResponseTracker` |
-| 115 | var | public | ResponseTracker.maxHistorySize | `public nonisolated let maxHistorySize: Int` |
-| 125 | var | public | ResponseTracker.maxSessions | `public nonisolated let maxSessions: Int?` |
-| 156 | func | public | ResponseTracker.init(maxHistorySize:maxSessions:now:) | `public init(maxHistorySize: Int = 100, maxSessions: Int? = 1000, now: @escaping @Sendable () -> Date = { TurnEnvironment.live.now() })` |
-| 194 | func | public | ResponseTracker.recordResponse(_:sessionId:) | `public func recordResponse(_ response: AgentResponse, sessionId: String)` |
-| 248 | func | public | ResponseTracker.getLatestResponseId(for:) | `public func getLatestResponseId(for sessionId: String) -> String?` |
-| 272 | func | public | ResponseTracker.getResponse(responseId:sessionId:) | `public func getResponse(responseId: String, sessionId: String) -> AgentResponse?` |
-| 303 | func | public | ResponseTracker.getHistory(for:limit:) | `public func getHistory(for sessionId: String, limit: Int? = nil) -> [AgentResponse]` |
-| 333 | func | public | ResponseTracker.clearHistory(for:) | `public func clearHistory(for sessionId: String)` |
-| 352 | func | public | ResponseTracker.clearAllHistory() | `public func clearAllHistory()` |
-| 370 | func | public | ResponseTracker.getCount(for:) | `public func getCount(for sessionId: String) -> Int` |
-| 391 | func | public | ResponseTracker.getAllSessionIds() | `public func getAllSessionIds() -> [String]` |
-| 405 | func | public | ResponseTracker.getTotalResponseCount() | `public func getTotalResponseCount() -> Int` |
-| 438 | func | public | ResponseTracker.removeSessions(lastAccessedBefore:) | `public @discardableResult func removeSessions(lastAccessedBefore date: Date) -> Int` |
-| 468 | func | public | ResponseTracker.removeSessions(notAccessedWithin:) | `public @discardableResult func removeSessions(notAccessedWithin interval: TimeInterval) -> Int` |
-| 496 | func | public | ResponseTracker.getSessionMetadata(for:) | `public func getSessionMetadata(for sessionId: String) -> SessionMetadata?` |
-| 534 | func | public | ResponseTracker.getAllSessionMetadata() | `public func getAllSessionMetadata() -> [SessionMetadata]` |
-
 ### Core/RunHooks.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -1112,20 +1085,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 51 | var | public | TokenUsage.description | `public var description: String { get }` |
 
 ## 3. Agents
-
-### Core/ToolCallLoopDetector.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-| 9 | struct | public | ToolCallLoop | `public struct ToolCallLoop` |
-| 11 | var | public | ToolCallLoop.toolNames | `public let toolNames: [String]` |
-| 14 | var | public | ToolCallLoop.repetitions | `public let repetitions: Int` |
-| 17 | func | public | ToolCallLoop.init(toolNames:repetitions:) | `public init(toolNames: [String], repetitions: Int)` |
-| 47 | struct | public | ToolCallLoopDetector | `public struct ToolCallLoopDetector` |
-| 52 | var | public | ToolCallLoopDetector.maxConsecutiveRepeats | `public var maxConsecutiveRepeats: Int` |
-| 57 | func | public | ToolCallLoopDetector.init(maxConsecutiveRepeats:) | `public init(maxConsecutiveRepeats: Int = 3)` |
-| 67 | func | public | ToolCallLoopDetector.observe(_:) | `public mutating func observe(_ calls: [InferenceResponse.ParsedToolCall]) -> ToolCallLoop?` |
-| 86 | func | public | ToolCallLoopDetector.reset() | `public mutating func reset()` |
 
 ### Agents/Agent.swift
 
@@ -3554,7 +3513,6 @@ Without it this product is a hollow module exposing ``OpenTelemetryTrait``.
 | 7 | var | public | OpenTelemetryTrait.isEnabled | `public static var isEnabled: Bool { get }` |
 | 21 | func | public | OpenTelemetryTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String = "SwarmOpenTelemetry") -> String` |
 
-
 #### Sources/SwarmOpenTelemetry/OpenTelemetryInferenceProvider.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -3626,7 +3584,6 @@ is a hollow module exposing ``MCPTrait``.
 | 7 | enum | public | MCPTrait | `public enum MCPTrait` |
 | 9 | var | public | MCPTrait.isEnabled | `public static var isEnabled: Bool { get }` |
 | 21 | func | public | MCPTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String = "SwarmMCP") -> String` |
-
 
 #### Sources/SwarmMCP/SwarmMCPServerService.swift
 

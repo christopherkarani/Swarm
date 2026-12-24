@@ -134,7 +134,7 @@ public protocol AgentRuntime: Sendable {
     ) async throws -> AgentResult
 }
 
-// MARK: - LegacyAgent Protocol Extensions
+// MARK: - Agent Protocol Extensions
 
 public extension AgentRuntime {
     /// Default name derived from configuration.
@@ -203,7 +203,7 @@ public extension AgentRuntime {
     }
 }
 
-// MARK: - LegacyAgent runWithResponse Extensions
+// MARK: - Agent runWithResponse Extensions
 
 public extension AgentRuntime {
     /// Default implementation of `runWithResponse` using `run()`.

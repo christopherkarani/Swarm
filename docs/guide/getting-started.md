@@ -186,6 +186,7 @@ The system model can be missing: the device may not support Apple Intelligence, 
 user may have turned it off, or the model may still be downloading. Check before you
 create the agent:
 
+<!-- not compiled on Linux -->
 ```swift
 if let problem = FoundationModelsInferenceProvider.unavailability {
     // .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady or .unknown
@@ -283,7 +284,7 @@ struct SaveNoteTool {
 }
 
 let agent = try Agent("Help me keep notes.") {
-    SaveNoteTool(store: store)
+    SaveNoteTool(store: noteStore)
 }
 ```
 
@@ -579,23 +580,40 @@ file-store pruning (keep-latest-16 per run by default).
 
 ## Choosing a Provider
 
-Built-in inference is **Apple Foundation Models only**. Pass a provider via the
-`inferenceProvider:` init parameter, or implement ``InferenceProvider`` for a
-custom backend:
+Swarm has two built-in providers: Apple Foundation Models, and
+``OpenAICompatibleProvider`` for servers that speak the OpenAI Chat Completions
+format. Pass one as `inferenceProvider:`, or implement ``InferenceProvider`` for
+another backend:
 
 ```swift
 // On-device Apple Foundation Models (private, native tool calling)
-let agent = try Agent("You are helpful.", inferenceProvider: .foundationModels())
+let onDevice = try Agent("You are helpful.", inferenceProvider: .foundationModels())
 
-// OS 27: pass any Apple LanguageModel, including PrivateCloudComputeLanguageModel.
-// ifAvailable(model:) returns nil when that model is off — no on-device fallback.
-let pccAgent = try Agent(
+// A local or remote server
+let remote = try Agent(
+    "You are helpful.",
+    inferenceProvider: .openAICompatible(.ollama(model: "llama3.2"))
+)
+
+// Your own backend
+let custom = try Agent("You are helpful.", inferenceProvider: myCustomProvider)
+```
+
+On OS 27, pass any Apple `LanguageModel`. `ifAvailable(model:)` returns `nil` when
+that model is off, and doesn't fall back to the on-device model:
+
+<!-- not compiled: needs the OS 27 SDK -->
+```swift
+let agent = try Agent(
     "You are helpful.",
     inferenceProvider: .foundationModels(model: PrivateCloudComputeLanguageModel())
 )
+```
 
-// Swarm DynamicProfile (not Apple's LanguageModelSession.DynamicProfile):
-// switch instructions/tools/history per capture turn.
+Swarm's ``DynamicProfile`` switches instructions, tools and history for each capture
+turn. It isn't Apple's `LanguageModelSession.DynamicProfile`:
+
+```swift
 enum Phase { case brainstorm, review }
 let mode = ProfileMode(Phase.brainstorm)
 let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
@@ -610,8 +628,8 @@ let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
         Profile(
             id: "review",
             instructions: "Be precise and concise.",
-            history: .dropToolTranscriptAndKeepLast(count: 12),
-            generation: .init(temperature: 0.2)
+            generation: .init(temperature: 0.2),
+            history: .dropToolTranscriptAndKeepLast(count: 12)
         )
     }
 }
@@ -620,9 +638,6 @@ let profiled = try Agent(
     inferenceProvider: .foundationModels(profile: profile)
 )
 // Later, from a handoff tool or UI: mode.current = .review
-
-// Custom backend
-let agent = try Agent("You are helpful.", inferenceProvider: myCustomProvider)
 ```
 
 Or using the `.environment()` modifier on any `AgentRuntime`:

@@ -25,8 +25,7 @@ You can also register a user-authored `FoundationModels.Tool` next to `@Tool`
 macros and `FunctionTool` values:
 
 ```swift
-let agent = try Agent("Be helpful.", configuration: config,
-    inferenceProvider: .foundationModels()) {
+let agent = try Agent("Be helpful.", inferenceProvider: .foundationModels()) {
     WeatherTool()
     LookupTool() // FoundationModels.Tool — wrapped automatically
 }

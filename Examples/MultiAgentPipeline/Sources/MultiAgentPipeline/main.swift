@@ -21,7 +21,7 @@ struct MultiAgentPipelineMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("MultiAgentPipeline error: \(error)\n", stderr)
+            printError("MultiAgentPipeline error: \(error)\n")
             exit(1)
         }
     }
@@ -71,9 +71,8 @@ private func run(arguments: [String]) async throws {
         #if canImport(FoundationModels)
             if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
                 guard let fm = FoundationModelsInferenceProvider.ifAvailable() else {
-                    fputs(
-                        "Foundation Models unavailable. Re-run with --demo.\n",
-                        stderr
+                    printError(
+                        "Foundation Models unavailable. Re-run with --demo.\n"
                     )
                     exit(2)
                 }
@@ -93,11 +92,11 @@ private func run(arguments: [String]) async throws {
                 )
                 modeLabel = "foundation-models (live)"
             } else {
-                fputs("OS below Foundation Models availability. Use --demo.\n", stderr)
+                printError("OS below Foundation Models availability. Use --demo.\n")
                 exit(2)
             }
         #else
-            fputs("FoundationModels not importable. Use --demo.\n", stderr)
+            printError("FoundationModels not importable. Use --demo.\n")
             exit(2)
         #endif
     }
@@ -233,4 +232,9 @@ private enum PipelineError: Error, CustomStringConvertible {
         case let .unexpected(message): message
         }
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

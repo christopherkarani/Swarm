@@ -12,6 +12,7 @@ Build for iOS, macOS, and Linux with the same agent loop.
 [![SPM](https://img.shields.io/badge/SPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
 
 [Get started](docs/guide/getting-started.md) · [Browse examples](Examples) ·
+[For coding agents](USING_SWARM.md) ·
 [⭐ Star on GitHub](https://github.com/christopherkarani/Swarm)
 
 ```swift
@@ -190,6 +191,7 @@ keys or Apple Intelligence:
 | [`MultiAgentPipeline`](Examples/MultiAgentPipeline) | Sequential and parallel workflows plus checkpoint/resume |
 | [`WaxChat`](Examples/WaxChat) | Durable memory and web search with Integrations |
 | [`CodeReviewer`](Examples/CodeReviewer) | A small CLI built on Swarm |
+| [`ChatScreen`](Examples/ChatScreen) | A SwiftUI chat for iOS and macOS, with Stop, Try again and history |
 
 ```bash
 cd Examples/OnDeviceChat
@@ -203,7 +205,7 @@ swift run OnDeviceChat --demo
 | Conversation and memory | Preserve multi-turn state with `Conversation`; choose conversation, sliding-window, vector, summary, or hybrid memory. Sessions snapshot to portable JSON or `FileSession` files. |
 | Resilience | Retry with backoff and `Retry-After`, circuit breakers, rate limits, `FailoverProvider` chains, and tool-loop detection. |
 | Guardrails | Validate inputs, outputs, and tool arguments before they reach your application. |
-| Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. |
+| Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. With Apple Foundation Models, an agent that has tools gets its answer in one piece. |
 | Resilience | Retry provider inference (`maxAttempts` counts total attempts, minimum 1), circuit breakers, rate limits, fallback chains. |
 | Durable execution | Checkpoint workflow progress and resume after a process restart when the `Integrations` trait is enabled. Approval-required tools pause for human review. |
 | Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
@@ -236,6 +238,7 @@ await Swarm.configure(provider: myProvider)
 
 | Guide | Covers |
 |---|---|
+| [Using Swarm in an app](USING_SWARM.md) | One page for developers and coding agents: a chat, a tool, a test and common mistakes |
 | [Getting Started](docs/guide/getting-started.md) | Installation and first agent |
 | [Why Swarm?](docs/guide/why-swarm.md) | Design choices and architecture |
 | [Remote Providers](docs/guide/remote-providers.md) | OpenAI, Azure, OpenRouter, Ollama, and LM Studio |
