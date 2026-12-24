@@ -16,7 +16,7 @@ private struct PublicCompileTool: Tool {
 
 @Tool("Looks up a canned stock price")
 private struct DocSnippetPriceTool {
-    @Parameter("Ticker symbol") var ticker: String = "AAPL"
+    @Parameter("Ticker symbol") var ticker: String
 
     func execute() async throws -> String { "182.50" }
 }
@@ -231,8 +231,12 @@ struct ReadmeProviderCompileTests {
 
         _ = Workflow()
             .step(monitor)
-            .durable.checkpoint(id: "monitor-v1", policy: .everyStep)
-            .durable.checkpointing(.fileSystem(directory: checkpointsURL))
+            .durable
+            .configured(
+                id: WorkflowCheckpointID("monitor-v1"),
+                store: .fileSystem(directory: checkpointsURL),
+                policy: .everyStep
+            )
     }
 
     @Test("README Provider selection sample compiles")

@@ -191,7 +191,7 @@ public struct HandoffConfiguration<Target: AgentRuntime>: Sendable {
     /// Optional custom tool name for this handoff.
     ///
     /// When set, this overrides the default tool name generated from
-    /// the target agent's type name. Use this to provide more descriptive
+    /// the target agent's name. Use this to provide more descriptive
     /// or context-specific names for handoff tools.
     public let toolNameOverride: String?
 
@@ -258,31 +258,6 @@ public struct HandoffConfiguration<Target: AgentRuntime>: Sendable {
         self.when = when
         self.history = history
     }
-
-    /// Creates a new handoff configuration using a boolean history flag.
-    ///
-    /// - Parameters:
-    ///   - nestHandoffHistory: When `true`, maps to ``HandoffHistory/nested``; otherwise ``HandoffHistory/none``.
-    @available(*, deprecated, message: "Use history: HandoffHistory instead")
-    public init(
-        targetAgent: Target,
-        toolNameOverride: String? = nil,
-        toolDescription: String? = nil,
-        onTransfer: OnTransferCallback? = nil,
-        transform: TransformCallback? = nil,
-        when: WhenCallback? = nil,
-        nestHandoffHistory: Bool
-    ) {
-        self.init(
-            targetAgent: targetAgent,
-            toolNameOverride: toolNameOverride,
-            toolDescription: toolDescription,
-            onTransfer: onTransfer,
-            transform: transform,
-            when: when,
-            history: nestHandoffHistory ? .nested : .none
-        )
-    }
 }
 
 // MARK: - HandoffConfiguration + Computed Properties
@@ -290,22 +265,22 @@ public struct HandoffConfiguration<Target: AgentRuntime>: Sendable {
 public extension HandoffConfiguration {
     /// The effective tool name for this handoff.
     ///
-    /// Returns `toolNameOverride` if set, otherwise generates a name
-    /// from the target agent's type using snake_case convention.
+    /// Returns `toolNameOverride` if set. Otherwise the name comes from the
+    /// target's configured name, such as `handoff_to_billing_support`, or from
+    /// its type when it has no name.
     var effectiveToolName: String {
         HandoffToolName(derivedFrom: targetAgent, override: toolNameOverride).rawValue
     }
 
     /// The effective description for this handoff tool.
     ///
-    /// Returns `toolDescription` if set, otherwise generates a default
-    /// description based on the target agent's type.
+    /// Returns `toolDescription` if set, otherwise a description with the
+    /// target's configured name, or its type when it has no name.
     var effectiveToolDescription: String {
         if let description = toolDescription {
             return description
         }
-        let typeName = String(describing: type(of: targetAgent))
-        return "Hand off execution to \(typeName)"
+        return HandoffToolName.defaultDescription(for: targetAgent)
     }
 }
 

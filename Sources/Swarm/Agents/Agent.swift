@@ -110,9 +110,12 @@ public struct Agent: AgentRuntime, Sendable {
     /// - **Memory**: Provides additional context (RAG, summaries) - not for conversation storage
     /// - **Session**: Stores the actual conversation history and is the source of truth for transcripts
     ///
-    /// If no explicit memory is set, Swarm uses ``makeDefaultMemory()``
-    /// internally: ContextCore + Wax ``DefaultAgentMemory`` when the Integrations
-    /// trait is enabled, otherwise ``SlidingWindowMemory``.
+    /// The model gets recalled text as a separate message, never as part of the
+    /// agent's instructions.
+    ///
+    /// If no explicit memory is set, Swarm uses an in-process one from
+    /// ``makeDefaultMemory(waxStoreURL:)``. With a session, that memory only
+    /// supplies turns that no longer fit in the prompt window.
     /// This property only reflects an explicit override.
     ///
     /// ## Setting Memory
@@ -246,7 +249,7 @@ public struct Agent: AgentRuntime, Sendable {
     ///   - tools: Tools available to the agent. Default: []
     ///   - instructions: System instructions defining agent behavior. Default: ""
     ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: nil
     ///   - tracer: Optional tracer for observability. Default: nil
     ///   - inputGuardrails: Input validation guardrails. Default: []
@@ -354,7 +357,7 @@ public struct Agent: AgentRuntime, Sendable {
     /// - Parameters:
     ///   - instructions: System instructions defining agent behavior.
     ///   - configuration: Agent configuration settings. Default: `.default`
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - inferenceProvider: Optional custom inference provider. Default: `nil`
     ///   - tracer: Optional tracer for observability. Default: `nil`
     ///   - inputGuardrails: Input validation guardrails. Default: `[]`
@@ -396,6 +399,7 @@ public struct Agent: AgentRuntime, Sendable {
     // MARK: Private
 
     private(set) var _handoffs: [AnyHandoffConfiguration]
+    private(set) var toolApprovalHandler: ToolApprovalHandler?
 
     // MARK: - Internal State
 
@@ -425,6 +429,9 @@ public struct Agent: AgentRuntime, Sendable {
 
     static let responseIDMetadataKey = "response.id"
     static let transcriptSchemaVersionMetadataKey = "swarm.transcript.schema_version"
+    /// Result metadata key holding the SHA-256 of the transcript items this
+    /// turn appended to the session (the user message plus this turn's
+    /// transcript), not of the full session history.
     static let transcriptHashMetadataKey = "swarm.transcript.hash"
     static let structuredOutputJSONMetadataKey = "structured_output.raw_json"
     static let structuredOutputSourceMetadataKey = "structured_output.source"
@@ -444,6 +451,9 @@ public struct Agent: AgentRuntime, Sendable {
     struct FinalAssistantResponse: Sendable {
         let content: String
         let structuredOutput: StructuredOutputResult?
+        var usage: TokenUsage?
+        /// `nil` when the provider only returned text.
+        var finishReason: InferenceResponse.FinishReason?
     }
 
     // MARK: - Turn Dependency Resolution
@@ -480,6 +490,9 @@ public struct Agent: AgentRuntime, Sendable {
             globalWebSearch: await runEnvironment.webConfiguration(),
             foundationModelsProvider: needsFoundationModels
                 ? DefaultInferenceProviderFactory.makeFoundationModelsProviderIfAvailable()
+                : nil,
+            foundationModelsUnavailability: needsFoundationModels
+                ? DefaultInferenceProviderFactory.foundationModelsUnavailability()
                 : nil
         )
         return try AgentTurnDependencyResolver.resolve(query)
@@ -522,11 +535,41 @@ public extension Agent {
         return copy
     }
 
+    /// Asks the app before a tool that needs approval runs.
+    ///
+    /// The handler is called for tools whose ``ToolExecutionSemantics`` have
+    /// ``ToolApprovalRequirement/always``. The run waits for its answer, and the
+    /// wait doesn't count against ``AgentConfiguration/timeout``.
+    ///
+    /// ```swift
+    /// let agent = try Agent("Manage my calendar.") { DeleteEventTool() }
+    ///     .withToolApproval { request in
+    ///         await dialogs.confirm("Allow \(request.call.toolName)?")
+    ///             ? .approve
+    ///             : .deny()
+    ///     }
+    /// ```
+    ///
+    /// One run asks one question at a time. Agents that this agent calls as
+    /// tools use the same handler unless they have their own. When the run is
+    /// cancelled, so is the task that runs the handler.
+    ///
+    /// Without a handler, a call to such a tool ends the run with
+    /// ``AgentError/toolApprovalUnavailable(toolName:)``. In a durable workflow
+    /// the handler isn't used: the workflow pauses with
+    /// ``WorkflowApprovalRequired``.
+    @discardableResult
+    func withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent {
+        var copy = self
+        copy.toolApprovalHandler = handler
+        return copy
+    }
+
     /// Sets handoff agents for multi-agent orchestration.
     ///
-    /// Two ``Agent`` values without overrides share `handoff_to_agent` and throw.
-    /// Build the parent with ``AnyHandoffConfiguration`` overrides when targets
-    /// share a runtime type.
+    /// The model sees each target by its ``AgentConfiguration/name``, as
+    /// `handoff_to_billing` for "Billing". Two ``Agent`` values without a name
+    /// share `handoff_to_agent` and throw.
     ///
     /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two agents share
     ///   an effective handoff tool name.

@@ -61,6 +61,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.expression = ""
                     }
 
                     public struct Input: Codable, Sendable {
@@ -76,7 +77,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension CalculatorTool: Tool, Sendable {
+                extension CalculatorTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -132,6 +133,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.location = ""
                     }
 
                     public struct Input: Codable, Sendable {
@@ -149,7 +151,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension WeatherTool: Tool, Sendable {
+                extension WeatherTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -195,6 +197,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.format = ""
                     }
 
                     public struct Input: Codable, Sendable {
@@ -210,7 +213,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension FormatTool: Tool, Sendable {
+                extension FormatTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -256,6 +259,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.query = ""
                     }
 
                     public struct Input: Codable, Sendable {
@@ -271,7 +275,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension SearchTool: Tool, Sendable {
+                extension SearchTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -317,6 +321,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.mood = ""
                     }
 
                     public struct Input: Codable, Sendable {
@@ -332,7 +337,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension EmojiTool: Tool, Sendable {
+                extension EmojiTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -378,6 +383,7 @@ final class ToolMacroTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.count = 0
                     }
 
                     public struct Input: Codable, Sendable {
@@ -393,7 +399,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension CountTool: Tool, Sendable {
+                extension CountTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -454,7 +460,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension ToggleTool: Tool, Sendable {
+                extension ToggleTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -561,7 +567,7 @@ final class ToolMacroTests: XCTestCase {
                     }
                 }
 
-                extension MyAwesomeTool: Tool, Sendable {
+                extension MyAwesomeTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()

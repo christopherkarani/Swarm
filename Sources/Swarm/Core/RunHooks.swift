@@ -14,10 +14,8 @@ import Foundation
 /// All methods have default no-op implementations, so implementers only need to
 /// override the callbacks they care about.
 ///
-/// `onLLMStart` has two overloads. `[InferenceMessage]` is the source of truth
-/// for the transcript the provider receives. The `[MemoryMessage]` overload is
-/// deprecated and will be removed in 0.7; Swarm still invokes it so existing
-/// observers keep receiving LLM-start callbacks.
+/// `onLLMStart` receives `[InferenceMessage]`, the source of truth for the
+/// transcript the provider receives.
 ///
 /// Use cases:
 /// - Logging and observability
@@ -30,7 +28,7 @@ import Foundation
 /// ```swift
 /// struct MyObserver: AgentObserver {
 ///     func onAgentStart(context: AgentContext?, agent: any AgentRuntime, input: String) async {
-///         print("LegacyAgent started with: \(input)")
+///         print("Agent started with: \(input)")
 ///     }
 ///
 ///     func onToolStart(context: AgentContext?, agent: any AgentRuntime, tool: any Tool, arguments: [String: SendableValue])
@@ -49,7 +47,7 @@ public protocol AgentObserver: Sendable {
     /// Called when an agent begins execution.
     ///
     /// - Parameters:
-    ///   - context: LegacyAgent context for orchestration scenarios. `nil` when the agent is run standalone
+    ///   - context: Agent context for orchestration scenarios. `nil` when the agent is run standalone
     ///     (directly via `agent.run()` rather than through an orchestrator like `SupervisorAgent`).
     ///   - agent: The agent that is starting.
     ///   - input: The input string passed to the agent.
@@ -116,6 +114,18 @@ public protocol AgentObserver: Sendable {
     ///     ``ToolResult/callId``.
     func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async
 
+    /// Called when a tool call needs approval.
+    ///
+    /// The tool has not executed. Fires before the handler of
+    /// ``Agent/withToolApproval(_:)`` is asked, and ``onToolStart(context:agent:call:)``
+    /// follows with the answer. A durable run pauses instead, so nothing follows.
+    ///
+    /// - Parameters:
+    ///   - context: Optional agent context for orchestration scenarios.
+    ///   - agent: The agent that requested the tool.
+    ///   - call: The paused tool call.
+    func onToolApprovalRequested(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async
+
     /// Called when an LLM inference begins.
     ///
     /// `[InferenceMessage]` is the source of truth for the transcript the
@@ -127,22 +137,6 @@ public protocol AgentObserver: Sendable {
     ///   - systemPrompt: The system prompt, if any.
     ///   - inputMessages: The role-tagged messages sent to the provider for this turn.
     func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [InferenceMessage]) async
-
-    /// Called when an LLM inference begins, with messages encoded as ``MemoryMessage``.
-    ///
-    /// Swarm dual-dispatches this requirement alongside the `[InferenceMessage]`
-    /// overload so existing observers keep receiving LLM-start callbacks.
-    ///
-    /// - Important: Implement ``onLLMStart(context:agent:systemPrompt:inputMessages:)``
-    ///   with `[InferenceMessage]` instead. This requirement will be removed in 0.7.
-    ///
-    /// - Parameters:
-    ///   - context: Optional agent context for orchestration scenarios.
-    ///   - agent: The agent making the LLM call.
-    ///   - systemPrompt: The system prompt, if any.
-    ///   - inputMessages: The provider transcript encoded as ``MemoryMessage`` values.
-    @available(*, deprecated, message: "Use onLLMStart(context:agent:systemPrompt:inputMessages:) with [InferenceMessage]. InferenceMessage is the source of truth; this MemoryMessage requirement will be removed in 0.7.")
-    func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [MemoryMessage]) async
 
     /// Called when an LLM inference completes.
     ///
@@ -245,12 +239,11 @@ public extension AgentObserver {
         await onToolEnd(context: context, agent: agent, result: invocation.result)
     }
 
+    /// Default no-op implementation for tool approval requests.
+    func onToolApprovalRequested(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall) async {}
+
     /// Default no-op implementation for LLM start.
     func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [InferenceMessage]) async {}
-
-    /// Default no-op implementation for the deprecated MemoryMessage LLM-start overload.
-    @available(*, deprecated, message: "Use onLLMStart(context:agent:systemPrompt:inputMessages:) with [InferenceMessage]. InferenceMessage is the source of truth; this MemoryMessage requirement will be removed in 0.7.")
-    func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [MemoryMessage]) async {}
 
     /// Default no-op implementation for LLM end.
     func onLLMEnd(context _: AgentContext?, agent _: any AgentRuntime, response _: String, usage _: TokenUsage?) async {}
@@ -278,8 +271,7 @@ public extension AgentObserver {
 }
 
 extension AgentObserver {
-    /// Dual-dispatch LLM-start to the `[InferenceMessage]` requirement and the
-    /// deprecated `[MemoryMessage]` overload so pre-upgrade witnesses keep firing.
+    /// Dispatches LLM-start to the `[InferenceMessage]` requirement.
     func notifyLLMStart(
         context: AgentContext?,
         agent: any AgentRuntime,
@@ -291,15 +283,6 @@ extension AgentObserver {
             agent: agent,
             systemPrompt: systemPrompt,
             inputMessages: inputMessages
-        )
-        // Dual-dispatch the deprecated MemoryMessage requirement until 0.7
-        // so existing witnesses keep firing.
-        let encoded = inputMessages.map(SwarmTranscriptCodec.encode)
-        await onLLMStart(
-            context: context,
-            agent: agent,
-            systemPrompt: systemPrompt,
-            inputMessages: encoded
         )
     }
 }
@@ -427,18 +410,17 @@ package struct CompositeObserver: AgentObserver {
         }
     }
 
-    package func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [InferenceMessage]) async {
+    package func onToolApprovalRequested(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async {
         await withTaskGroup(of: Void.self) { group in
             for hook in observers {
                 group.addTask {
-                    await hook.onLLMStart(context: context, agent: agent, systemPrompt: systemPrompt, inputMessages: inputMessages)
+                    await hook.onToolApprovalRequested(context: context, agent: agent, call: call)
                 }
             }
         }
     }
 
-    @available(*, deprecated, message: "Use onLLMStart(context:agent:systemPrompt:inputMessages:) with [InferenceMessage]. InferenceMessage is the source of truth; this MemoryMessage requirement will be removed in 0.7.")
-    package func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [MemoryMessage]) async {
+    package func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [InferenceMessage]) async {
         await withTaskGroup(of: Void.self) { group in
             for hook in observers {
                 group.addTask {
@@ -543,9 +525,16 @@ package struct CompositeObserver: AgentObserver {
 /// observability, and understanding agent execution flow.
 ///
 /// Log levels:
-/// - `.info`: LegacyAgent start/end, tool start/end, LLM start/end, handoff
+/// - `.info`: Agent start/end, tool start/end, LLM start/end, handoff
 /// - `.warning`: Guardrail triggered
 /// - `.error`: Error events
+///
+/// ## Content redaction
+///
+/// User input, model thinking, and output tokens are user data. By default
+/// they are logged only as a character count, and output tokens only at
+/// `.trace`. Pass `logsContent: true` to log input and thinking (truncated to
+/// 100 characters) and each output token at `.debug`, for local debugging.
 ///
 /// Example:
 /// ```swift
@@ -558,10 +547,18 @@ package struct CompositeObserver: AgentObserver {
 public struct LoggingObserver: AgentObserver {
     // MARK: Public
 
+    /// Whether user and model content is written to the log.
+    public let logsContent: Bool
+
     // MARK: - Initialization
 
     /// Creates a new logging hook.
-    public init() {}
+    ///
+    /// - Parameter logsContent: Log input, thinking, and output-token text
+    ///   instead of only their length. Default: `false`.
+    public init(logsContent: Bool = false) {
+        self.logsContent = logsContent
+    }
 
     // MARK: - AgentObserver Implementation
 
@@ -571,8 +568,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        let truncatedInput = input.count > 100 ? String(input.prefix(100)) + "..." : input
-        Log.agents.info("LegacyAgent started\(contextId) - input: \"\(truncatedInput)\"")
+        Log.agents.info("Agent started\(contextId) - input: \(contentDescription(input))")
     }
 
     public func onAgentEnd(context: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
@@ -581,7 +577,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
+        Log.agents.info("Agent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
     }
 
     public func onError(context: AgentContext?, agent _: any AgentRuntime, error: Error) async {
@@ -590,7 +586,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.error("LegacyAgent error\(contextId) - \(error.localizedDescription)")
+        Log.agents.error("Agent error\(contextId) - \(error.localizedDescription)")
     }
 
     public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async {
@@ -601,7 +597,7 @@ public struct LoggingObserver: AgentObserver {
         }
         let fromName = agentDisplayName(fromAgent)
         let toName = agentDisplayName(toAgent)
-        Log.agents.info("LegacyAgent handoff\(contextId) - from: \(fromName) to: \(toName)")
+        Log.agents.info("Agent handoff\(contextId) - from: \(fromName) to: \(toName)")
     }
 
     public func onToolStart(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async {
@@ -635,6 +631,15 @@ public struct LoggingObserver: AgentObserver {
         Log.agents.info(
             "Tool execution \(status)\(contextId) - name: \(invocation.call.toolName), duration: \(invocation.result.duration)"
         )
+    }
+
+    public func onToolApprovalRequested(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async {
+        let contextId = if let context {
+            " [context: \(context.executionId)]"
+        } else {
+            ""
+        }
+        Log.agents.info("Tool approval requested\(contextId) - name: \(call.toolName)")
     }
 
     public func onLLMStart(context: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages: [InferenceMessage]) async {
@@ -681,8 +686,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        let truncatedThought = thought.count > 100 ? String(thought.prefix(100)) + "..." : thought
-        Log.agents.info("LegacyAgent thinking\(contextId): \"\(truncatedThought)\"")
+        Log.agents.info("Agent thinking\(contextId): \(contentDescription(thought))")
     }
 
     public func onOutputToken(context: AgentContext?, agent _: any AgentRuntime, token: String) async {
@@ -691,7 +695,11 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.debug("LegacyAgent output token\(contextId): \"\(token)\"")
+        if logsContent {
+            Log.agents.debug("Agent output token\(contextId): \"\(token)\"")
+        } else {
+            Log.agents.trace("Agent output token\(contextId): \(token.count) chars")
+        }
     }
 
     public func onIterationStart(context: AgentContext?, agent _: any AgentRuntime, number: Int) async {
@@ -717,6 +725,16 @@ public struct LoggingObserver: AgentObserver {
     // MARK: Private
 
     // MARK: - Private Helpers
+
+    /// Log text for user or model content: quoted and truncated to 100
+    /// characters when ``logsContent`` is on, otherwise only its length.
+    func contentDescription(_ text: String) -> String {
+        guard logsContent else {
+            return "<redacted, \(text.count) chars>"
+        }
+        let truncated = text.count > 100 ? String(text.prefix(100)) + "..." : text
+        return "\"\(truncated)\""
+    }
 
     /// Returns a display name for an agent, falling back to type name if configuration name is empty.
     private func agentDisplayName(_ agent: any AgentRuntime) -> String {

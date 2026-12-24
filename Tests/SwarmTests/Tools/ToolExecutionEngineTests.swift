@@ -83,7 +83,7 @@ struct ToolExecutionSemanticsEngineTests {
         #expect(outcome.result.isSuccess == true)
     }
 
-    @Test("always approval still executes on the Engine host path")
+    @Test("calls the app makes itself run without asking for approval")
     func alwaysApprovalStillExecutesOnTheEngineHostPath() async throws {
         let engine = ToolExecutionEngine()
         let registry = ToolRegistry()

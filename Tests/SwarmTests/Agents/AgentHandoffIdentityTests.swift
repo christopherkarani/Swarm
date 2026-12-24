@@ -90,6 +90,20 @@ struct AgentHandoffIdentityTests {
         }
     }
 
+    @Test("A target's configured name becomes the tool name and description")
+    func configuredNameNamesTheHandoff() throws {
+        func handoff(named name: String) throws -> AnyHandoffConfiguration {
+            let target = try Agent("Help.", configuration: AgentConfiguration.default.name(name))
+            return AnyHandoffConfiguration(targetAgent: target)
+        }
+
+        #expect(try handoff(named: "Billing Support").effectiveToolName == "handoff_to_billing_support")
+        #expect(try handoff(named: "Billing Support").effectiveToolDescription == "Hand off execution to Billing Support")
+        #expect(try handoff(named: "refundDesk (EU)").effectiveToolName == "handoff_to_refund_desk_eu")
+        #expect(try handoff(named: "支付").effectiveToolName == "handoff_to_agent")
+        #expect(try handoff(named: String(repeating: "a", count: 90)).effectiveToolName.count == 64)
+    }
+
     @Test("Typed and erased effectiveToolName project HandoffToolName")
     func effectiveToolNamesProjectHandoffToolName() throws {
         let target = try Agent("support")
@@ -142,16 +156,6 @@ struct AgentHandoffIdentityTests {
 
         #expect(throws: AgentError.handoffToolNameCollidesWithTool(name: "search")) {
             _ = try parent.withTools([SearchCollisionTool()])
-        }
-    }
-
-    @Test("Builder assignment of two Agent targets throws duplicateHandoffToolName")
-    func builderAssignmentOfTwoAgentsThrows() throws {
-        let billing = try Agent("billing")
-        let support = try Agent("support")
-
-        #expect(throws: AgentError.duplicateHandoffToolName(name: "handoff_to_agent")) {
-            _ = try Agent.Builder().handoffs(billing, support)
         }
     }
 

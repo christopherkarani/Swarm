@@ -2,11 +2,12 @@
 
 This document describes the V3 public API surface of Swarm.
 
-## Integrations trait
+## Durable and Integrations traits
 
-Default package consumption is **lean** (Integrations off): core Swarm + Apple
-Foundation Models. Opt in for durable Hive workflows, ContextCore+Wax default
-memory, Membrane adapters, and web helpers:
+Default package consumption is **lean** (both off): core Swarm + Apple
+Foundation Models. `Durable` adds checkpoint and resume, with swift-crypto and
+swift-mutex. `Integrations` adds ContextCore and Wax memory, Membrane adapters and
+web helpers, and includes `Durable`:
 
 ```swift
 .package(
@@ -18,8 +19,8 @@ memory, Membrane adapters, and web helpers:
 
 | Surface | Lean default | With Integrations |
 |---------|--------------|-------------------|
-| `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `DefaultAgentMemory` (ContextCore + Wax) |
-| Durable execute with checkpoint / `resumeFrom` | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine |
+| `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `ContextCoreMemory` (in process). Pass `waxStoreURL:` for `DefaultAgentMemory` (ContextCore + Wax) |
+| `DurableWorkflow` execute / resume | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine (also with `Durable` alone) |
 | Membrane / web helpers | Unavailable or no-op; `WebSearchTool` warns at init and throws on execute | Linked and active |
 | Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until `SemanticEmbeddingAvailability.ensureModelAvailable()` (or a bundled/cached MiniLM)
 
@@ -45,6 +46,7 @@ MiniLM is not cached or bundled, logs a once-per-process warning naming
 
 ## 1) Entry point and global configuration
 
+<!-- not compiled: signatures only -->
 ```swift
 import Swarm
 
@@ -91,6 +93,7 @@ public protocol AgentRuntime: Sendable {
 
 Convenience extensions:
 
+<!-- not compiled: signatures only -->
 ```swift
 run(_ input: String, observer: (any AgentObserver)? = nil)
 stream(_ input: String, observer: (any AgentObserver)? = nil)
@@ -102,6 +105,7 @@ environment(_ keyPath:, _ value:) -> EnvironmentAgent
 
 The concrete agent type. Creates an immutable configuration; execution state lives in `run()`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct Agent: AgentRuntime
 ```
@@ -111,10 +115,11 @@ public struct Agent: AgentRuntime
 
 ### Advanced initializer (runtime tool lists)
 
-Use this when tools come from a runtime collection of `any AnyJSONTool` values,
-for example tools bridged from an MCP server or a registry. For typed `Tool`
-values or `[any Tool]` arrays, use the canonical init's `@ToolBuilder` closure.
+Use this when you already have the tools in an `[any AnyJSONTool]` array, for
+example from an MCP server or a registry. To combine such an array with other
+tools, use the canonical init's `@ToolBuilder` closure, which accepts both.
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     tools: [any AnyJSONTool] = [],
@@ -134,12 +139,13 @@ Removed in 0.7.0: `Agent(_ provider:)`, `Agent(tools: [some Tool])`,
 `Agent(name:...)`, `handoffAgents:`, and `Agent(_:provider:tools:)`. See
 `docs/migration/0.7.0.md`.
 
-Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values passed as `handoffs: [a.asHandoff(), b.asHandoff()]` without overrides collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs`, `withTools`, and `Agent.Builder` handoff setters. Give each handoff a distinct name (`asHandoff { $0.name("...") }`) when targets share a runtime type.
+Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values without a configured name, passed as `handoffs: [a.asHandoff(), b.asHandoff()]`, collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each target its own `AgentConfiguration.name`, or each handoff a distinct name with `asHandoff { $0.name("...") }`.
 
 ## 4) Agent (V3 canonical init with @ToolBuilder)
 
 The recommended path for creating agents in V3. Takes an unlabeled instructions string and a `@ToolBuilder` trailing closure for tools. All other parameters are init arguments, not modifier methods.
 
+<!-- not compiled: signatures only -->
 ```swift
 try Agent(
     _ instructions: String,
@@ -172,7 +178,7 @@ let agent = try Agent(
     configuration: .default.name("Assistant"),
     memory: .conversation(maxMessages: 50),
     inferenceProvider: .foundationModels(),
-    inputGuardrails: [MaxInputLengthGuardrail(maxLength: 5000)],
+    inputGuardrails: [InputGuard.maxLength(5000)],
     handoffs: [AnyHandoffConfiguration(targetAgent: supportAgent)]
 ) {
     WeatherTool()
@@ -253,6 +259,7 @@ agent.observed(by: myObserver)                          // returns some AgentRun
 `StructuredAgentResult` is unchanged. Pass an `Output.Type` to decode
 `structuredOutput.rawJSON` once inside Swarm:
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct StructuredAgentResult: Sendable, Equatable {
     public let agentResult: AgentResult
@@ -333,18 +340,50 @@ approval-free and parallel-eligible. `ParallelToolExecutor` serializes each
 explicit `externalMutation` so it does not overlap another call; consecutive
 parallel-eligible tools still run concurrently.
 
+### Tool approval
+
+<!-- not compiled: signatures only -->
+```swift
+agent.withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent
+
+public typealias ToolApprovalHandler =
+    @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision
+
+public enum ToolApprovalDecision { case approve, deny(reason: String? = nil) }
+
+public struct ToolApprovalRequest {
+    public let call: ToolCall
+    public let toolDescription: String
+    public let sideEffectLevel: ToolSideEffectLevel
+    public let agentName: String
+}
+```
+
+The agent asks the handler before it runs a tool with
+`approvalRequirement: .always`. `call` has the arguments the tool will get, with
+defaults filled in. One run asks one question at a time, and the waiting time
+doesn't count against `AgentConfiguration.timeout`. Agents used as tools and
+handoff targets use the same handler unless they have their own.
+
+After `.deny`, the call's result tells the model that the user declined, with
+your reason, and the run goes on even with `stopOnToolError`. Without a handler,
+the run throws `AgentError.toolApprovalUnavailable(toolName:)` and the tool
+doesn't run. In a durable workflow the run pauses instead, see
+[Durable tool approvals](#durable-tool-approvals). Calls your app makes itself
+through `ToolRegistry` or `ParallelToolExecutor` are not gated.
+
 ### `@ToolBuilder` result builder
 
 Used as the trailing closure in the canonical `Agent` init. No brackets, no commas:
 
 ```swift
-Agent("instructions") {
+let agent = try Agent("Answer questions.") {
     PriceTool()
-    greet
+    WeatherTool()
 }
 ```
 
-The builder produces an opaque `ToolCollection`; callers supply concrete `Tool` values or `[any Tool]`, and Swarm handles the internal type erasure.
+The builder produces an opaque `ToolCollection`; callers supply `Tool` or `AnyJSONTool` values, one at a time or as arrays, and Swarm handles the internal type erasure.
 
 ### `AnyJSONTool` (advanced interoperability seam)
 
@@ -354,6 +393,7 @@ wire-shaped capability. It is the type-erased tool value exchanged by `Agent`,
 application-authored tools; conform directly when a tool is created at runtime,
 comes from MCP, or cannot be represented by the typed protocol.
 
+<!-- not compiled: signatures only -->
 ```swift
 public protocol AnyJSONTool: Sendable {
     var name: String { get }
@@ -361,7 +401,9 @@ public protocol AnyJSONTool: Sendable {
     var parameters: [ToolParameter] { get }
     func execute(arguments: [String: SendableValue]) async throws -> SendableValue
 }
+```
 
+```swift
 let dynamicTool: any AnyJSONTool = FunctionTool(
     name: "greet",
     description: "Greets a person",
@@ -381,6 +423,7 @@ and `execute` throws with the rebuild remedy.
 
 Stateful multi-turn conversation wrapper.
 
+<!-- not compiled: signatures only -->
 ```swift
 public actor Conversation {
     public struct Message: Sendable, Equatable {
@@ -404,9 +447,11 @@ public actor Conversation {
 }
 ```
 
-`send(_:)` appends the user message and final assistant result to the transcript.
-`stream(_:)` exposes raw events and does not mutate transcript history; use
-`streamText(_:)` when you want streamed text collected and appended. `branch()`
+`send(_:)`, `stream(_:)` and `streamText(_:)` all append the user message and the
+final assistant output to the transcript, and they run one at a time in call
+order. `stream(_:)` gives you the events; `streamText(_:)` returns the final text.
+Without a `session:`, the conversation creates its own `InMemorySession`, so
+several conversations can share one agent. `branch()`
 creates an isolated conversation with the current transcript and, when supported
 by the runtime or session, branched execution state.
 
@@ -414,13 +459,13 @@ by the runtime or session, branched execution state.
 
 Fluent multi-agent pipeline composition.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct Workflow: Sendable {
     public enum MergeStrategy: Sendable {
         case structured
         case indexed
         case firstCompleted
-        case first // deprecated, renamed: firstCompleted
         case custom(@Sendable ([AgentResult]) -> String)
     }
 
@@ -475,20 +520,18 @@ public struct Workflow: Sendable {
 
 ### Durable namespace
 
-Requires the **`Integrations`** SwiftPM trait (`traits: ["Integrations"]` or
-`--traits Integrations`) for real checkpoint/resume at **execute** time.
+Requires the **`Durable`** SwiftPM trait (`traits: ["Durable"]` or
+`--traits Durable`; `Integrations` includes it) for real checkpoint/resume at **execute** time.
 
-With checkpoint/resume configured (or `resumeFrom` set), lean builds warn at
-`WorkflowCheckpointing.inMemory()` / `.fileSystem(directory:)`,
-`.durable.configured(id:store:)`, and `.durable.checkpoint` / `.checkpointing`,
-then throw `WorkflowError.durableRuntimeUnavailable` with the rebuild remedy.
+Lean builds warn at `WorkflowCheckpointing.inMemory()` /
+`.fileSystem(directory:)` and `.durable.configured(id:store:)`.
 `DurableWorkflow.execute` / `resume` / `inspect` / fork-`resume` always throw
-that error on lean builds because both identity and store are required.
-Without deprecated checkpoint
-configuration, bare `Workflow.Durable.execute` still runs as a non-durable
-workflow. Query `WorkflowCheckpointing.isAvailable` or
-`Workflow.Durable.isAvailable` before opting in.
+`WorkflowError.durableRuntimeUnavailable` with the rebuild remedy on lean
+builds because both identity and store are required. A plain `Workflow.run`
+still runs as a non-durable workflow. Query `WorkflowCheckpointing.isAvailable`
+or `Workflow.Durable.isAvailable` before opting in.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct WorkflowCheckpointID: Hashable, Sendable, RawRepresentable, Codable {
     public let rawValue: String
@@ -538,15 +581,6 @@ public extension Workflow {
             store: WorkflowCheckpointing,
             policy: CheckpointPolicy = .onCompletion
         ) -> DurableWorkflow
-
-        @available(*, deprecated, message: "Use configured(id:store:policy:).")
-        func checkpoint(id: String, policy: CheckpointPolicy = .onCompletion) -> Workflow
-        @available(*, deprecated, message: "Use configured(id:store:policy:).")
-        func checkpointing(_ checkpointing: WorkflowCheckpointing) -> Workflow
-        @available(*, deprecated, message: "Use Workflow.fallback(primary:to:retries:).")
-        func fallback(primary: some AgentRuntime, to backup: some AgentRuntime, retries: Int = 0) -> Workflow
-        @available(*, deprecated, message: "Use DurableWorkflow.execute(_:) or resume(_:from:).")
-        func execute(_ input: String, resumeFrom checkpointID: String? = nil) async throws -> AgentResult
     }
 
     func fallback(
@@ -557,11 +591,51 @@ public extension Workflow {
 }
 
 // Configuration-only in lean builds; factories warn immediately.
-// Durable engine requires Integrations at execute.
+// Durable engine requires the Durable trait at execute.
 WorkflowCheckpointing.isAvailable
 WorkflowCheckpointing.inMemory()
 WorkflowCheckpointing.fileSystem(directory: URL, retention: WorkflowCheckpointRetention = .default)
 WorkflowCheckpointRetention.default // keep-latest 16 per run
+```
+
+### Durable tool approvals
+
+A tool with `ToolExecutionSemantics(approvalRequirement: .always)` pauses a
+durable run instead of executing. `execute` throws `WorkflowApprovalRequired`;
+`resume(decision:from:)` continues from the same or a fresh process sharing the
+checkpoint store. `.approve` replays the paused step and lets the approved call
+through when the replay regenerates the same call (otherwise it pauses again
+with the new call); `.reject` checkpoints a terminal rejection and fails with
+`WorkflowError.humanApprovalRejected` without executing. Within one resumed
+execution each approval covers one matching call. Concurrent resumes of one checkpoint (same process
+or another process sharing the store) execute once; the loser throws
+`WorkflowResumeConflict`. The resumed step replays from its start, but tool
+calls the step already executed return their journaled result instead of running
+again, and their memory writes are not repeated. A replay that keeps diverging
+from the approved call throws `WorkflowApprovalReplayDiverged` after
+`WorkflowApprovalReplayDiverged.maxAttempts` approve-resumes. No edited-arguments
+resume, no approval timeout. Pauses surface on the `AgentEvent` stream as
+`AgentEvent.Tool.approvalRequested` via
+`AgentObserver.onToolApprovalRequested`.
+
+<!-- not compiled: signatures only -->
+```swift
+public struct WorkflowApprovalRequired: Error, Sendable, Equatable {
+    public let toolName: String
+    public let arguments: [String: SendableValue]
+    public let stepCursor: Int
+    public let checkpointID: WorkflowCheckpointID
+    public let interruptID: String
+}
+
+public enum WorkflowApprovalDecision: String, Sendable, Equatable, Codable {
+    case approve
+    case reject
+}
+
+public struct DurableWorkflow: Sendable {
+    public func resume(decision: WorkflowApprovalDecision, from checkpointID: WorkflowCheckpointID) async throws -> AgentResult
+}
 ```
 
 File-backed stores prune to keep-latest-N per run and load through a directory
@@ -588,6 +662,7 @@ last-answer chain.
 | Last agent's answer becomes the next agent's input | `Workflow` |
 | Shared notes, different briefs, N decided after a step | `Job` |
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct JobRecord: Sendable, Equatable {
     public let kind: String
@@ -653,10 +728,68 @@ match. `JobSession.window` always renders from `store.records()` with a
 case-insensitive substring of kind or text; the store does not implement
 `window`.
 
+### Job as product (JobTask, JobProduct, delegation)
+
+Tasks add an expected-output contract to the brief; the product convenience
+returns results keyed by task name plus a summary merged with
+`Workflow.MergeStrategy`. `fanOut` and both conveniences forward an optional
+`AgentObserver` to every child `agent.run`.
+
+<!-- not compiled: signatures only -->
+```swift
+public struct JobTask: Sendable {
+    public let name: String
+    public let agent: any AgentRuntime
+    public let brief: String
+    public let expectedOutput: String
+    public init(name: String, agent: some AgentRuntime, brief: String, expectedOutput: String = "")
+}
+
+public struct JobProduct: Sendable, Equatable {
+    public let results: [String: AgentResult]
+    public let summary: String
+    public init(results: [String: AgentResult], summary: String)
+}
+
+public struct JobAssignment: Sendable {
+    public let name: String
+    public let agent: any AgentRuntime
+    public let notesQuery: String
+    public let expectedOutput: String
+    public init(name: String, agent: some AgentRuntime, notesQuery: String, expectedOutput: String = "")
+}
+
+public extension Job {
+    func run(
+        _ input: String,
+        tasks: [JobTask],
+        merge: Workflow.MergeStrategy = .structured,
+        observer: (any AgentObserver)? = nil
+    ) async throws -> JobProduct
+    func delegate(
+        _ input: String,
+        manager: some AgentRuntime,
+        assignments: [JobAssignment],
+        merge: Workflow.MergeStrategy = .structured,
+        observer: (any AgentObserver)? = nil,
+        tokenLimit: Int = 4000,
+        prepare: @Sendable (JobSession) async throws -> Void = { _ in }
+    ) async throws -> JobProduct
+}
+```
+
+`Job.delegate` is the manager-delegation recipe: the manager drafts one
+brief per assignment from the shared notes, then a single fan-out runs every
+helper. The one-fan-out gate still holds per run; for multi-round work,
+reuse the same `Job` or store so rounds share the notes box, and decide each
+round's N after seeing the previous round's product. See
+[Job as Product](/guide/job-as-product).
+
 ## 8) InputGuard and OutputGuard
 
 Concrete guardrails with static factories. Used as init parameters on `Agent`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct InputGuard: InputGuardrail, Sendable {
     public static func maxLength(_ maxLength: Int, name: String = "MaxLengthGuardrail") -> InputGuard
@@ -686,17 +819,12 @@ public protocol OutputGuardrail: Sendable {
 
 `AgentContext` orchestration slots (`originalInput`, `previousOutput`,
 `currentAgentName`, `executionPath`, `startTime`) are typed `ContextKey`
-statics. Prefer `set(.originalInput, "…")` / `get(.originalInput)` over the
-deprecated `AgentContextKey` get/set. Typed `ContextKey` writes stay in the
-slot store introduced with the unified context; `snapshot` still projects
-those names. The deprecated `AgentContextProviding` protocol remains
-functional for compatibility: conformers provide a `contextKey`, then use
-`setTyped(_:)`, `typed(_:)`, `removeTyped(_:)`, and `hasTyped(_:)`. These
-type-indexed methods use a separate legacy namespace and do not appear in
-string-keyed snapshots. Migrate new code to ``ContextKey`` (`ContextKey<Value>`) and the
-`setTyped(_:value:)` / `getTyped(_:)` accessors. The deprecated
-`AgentContextKey` overloads of `get(_:)` and `set(_:value:)` remain available
-for existing string-keyed callers until the 0.7.0 breaking boundary.
+statics. Use `set(.originalInput, "…")` / `get(.originalInput)`. Typed
+`ContextKey` writes live in the slot store introduced with the unified
+context; `snapshot` still projects those names. Store custom values with
+``ContextKey`` (`ContextKey<Value>`) and the `setTyped(_:value:)` /
+`getTyped(_:)` accessors. `AgentContextKey` and `AgentContextProviding` were
+removed in 0.7.0.
 
 ## 9) Memory factories
 
@@ -710,14 +838,32 @@ concrete memory actor type. Do not call these as static members on the
 When an agent is created without an explicit `memory:` argument, Swarm uses
 `Agent.makeDefaultMemory()`:
 
+<!-- not compiled: signatures only -->
 ```swift
 // Trait-aware package default (prefer over constructing integration types yourself)
-public static func makeDefaultMemory() throws -> any Memory
-// Integrations on  → DefaultAgentMemory (ContextCore + Wax), all platforms
+public static func makeDefaultMemory(waxStoreURL: URL? = nil) throws -> any Memory
+// Integrations on  → ContextCoreMemory, or DefaultAgentMemory at waxStoreURL
 // Integrations off → SlidingWindowMemory
-// Query DefaultAgentMemory.isSemanticMemoryAvailable when using the Integrations default.
+// Query DefaultAgentMemory.isSemanticMemoryAvailable when using that memory.
 // Call SemanticEmbeddingAvailability.ensureModelAvailable() to download MiniLM.
 // downloadsEmbeddingModelAutomatically (default false) logs and continues on failure.
+```
+
+The default memory lives in the process and nothing is written to disk. With a
+session it only supplies turns that are too old for the prompt window
+(`AgentConfiguration.sessionHistoryLimit`).
+
+A memory you pass to an agent is yours: Swarm copies a session's older turns into
+it only when it starts out empty, and then only for that one session. Recalled
+text reaches the model as a separate message, not as instructions.
+
+To recall past conversations after a restart, opt in to a store and give each
+person their own:
+
+<!-- not compiled: needs the Integrations trait -->
+```swift
+let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: storeURL))
+let agent = try Agent("You are a health coach.", memory: memory)
 ```
 
 Pass an explicit factory when you want a fixed backend regardless of traits:
@@ -737,7 +883,7 @@ let persistent: PersistentMemory = .persistent(
     maxMessages: 0
 )
 let vector: VectorMemory = .vector(
-    embeddingProvider: embedder,
+    embeddingProvider: myEmbeddingProvider,
     similarityThreshold: 0.7,
     maxResults: 10
 )
@@ -772,39 +918,33 @@ public protocol Memory: Actor, Sendable {
     // Automatic seeding policy (default: true)
     nonisolated var allowsAutomaticSessionSeeding: Bool { get }
 
+    // Store every finished turn here (default: false)
+    nonisolated var recordsConversationTurns: Bool { get }
+
     // Prompt labels for retrieved context (default: nil)
     nonisolated var memoryPromptMetadata: MemoryPromptMetadata? { get }
 }
 ```
 
-`MemoryPromptMetadata(title:guidance:priority:)` labels memory context in
-system prompts; `nil` renders under the generic "Relevant Context from Memory"
-heading with no guidance text.
+`MemoryPromptMetadata(title:guidance:priority:)` labels memory context; `nil`
+renders under the generic "Relevant Context from Memory" heading with no guidance
+text. The title and the recalled text go into their own user message. Only the
+guidance, which your app wrote, is added to the system message.
 
 Memory lifecycle, retrieval, seeding, and prompt metadata are direct
-requirements on `Memory`; implement them on the memory type itself.
-
-The former marker protocols remain public and deprecated so existing conformances
-continue to compile: `MemorySessionLifecycle`, `MemorySessionReplayAware`,
-`MemoryRetrievalPolicyAware`, `MemorySessionImportPolicy`, and
-`MemoryPromptDescriptor`. Their corresponding `Memory` requirements are
-`beginMemorySession()` / `endMemorySession()`, `importSessionHistory(_:)`,
-`context(for: MemoryQuery)`, `allowsAutomaticSessionSeeding`, and
-`memoryPromptMetadata`.
-
-`MemoryPromptDescriptor` is bridged to `Memory.memoryPromptMetadata`: its title,
-guidance, and priority are combined into `MemoryPromptMetadata`, preserving
-prompt labels for existing conformers without source changes. New conformers
-should implement the direct `Memory` requirements; the runtime does not probe
-the legacy marker protocols.
+requirements on `Memory` with defaults; implement them on the memory type
+itself: `beginMemorySession()` / `endMemorySession()`,
+`importSessionHistory(_:)`, `context(for: MemoryQuery)`,
+`allowsAutomaticSessionSeeding`, and `memoryPromptMetadata`. The 0.6 marker
+protocols that mirrored these requirements were removed in 0.7.0.
 
 ## 10) HandoffTool
 
 Agents passed via the `handoffs` init parameter (for example `[billing.asHandoff()]`) are automatically wrapped as tool calls. The LLM can invoke them to delegate control.
 
-Default names come from the target runtime type (`handoff_to_` + snake_case of `type(of:)`). `Agent` initialization, `withHandoffs`, `withTools`, and `Agent.Builder` handoff setters reject duplicate effective names (`AgentError.duplicateHandoffToolName`) and names that collide with a registered tool (`AgentError.handoffToolNameCollidesWithTool`), including disabled tools. After that check, the in-loop handoff map keeps the first entry if a name were ever repeated.
+Default names come from the target's `AgentConfiguration.name`: "Billing Support" becomes `handoff_to_billing_support`. A target without a name uses its type, so an unnamed `Agent` is `handoff_to_agent`. `Agent` initialization, `withHandoffs`, and `withTools` reject duplicate effective names (`AgentError.duplicateHandoffToolName`) and names that collide with a registered tool (`AgentError.handoffToolNameCollidesWithTool`), including disabled tools. After that check, the in-loop handoff map keeps the first entry if a name were ever repeated.
 
-`AnyHandoffConfiguration` and `HandoffConfiguration` store a ``HandoffHistory`` value (`none`, `nested`, or `summarized(maxTokens:)`) so history strategy survives type erasure. ``nestHandoffHistory`` remains available as a derived boolean for source compatibility.
+`AnyHandoffConfiguration` and `HandoffConfiguration` store a ``HandoffHistory`` value (`none`, `nested`, or `summarized(maxTokens:)`) so history strategy survives type erasure. ``nestHandoffHistory`` is a read-only boolean projection of `history`.
 
 ```swift
 // Via V3 canonical init
@@ -812,7 +952,7 @@ let agent = try Agent("Route requests to the right specialist.") {
     // tools
 }
 
-// Distinct overrides when targets share a runtime type
+// Or choose the tool names yourself
 let triage = try Agent(
     "Route requests.",
     handoffs: [
@@ -822,15 +962,15 @@ let triage = try Agent(
     ]
 )
 
-// Typed options preserve summarized history after erasure
+// Carry over the newest 600 tokens of the conversation
 let specialist = supportAgent.asHandoff {
     $0.policy(.strict) // .summarized(maxTokens: 600) by default for strict
 }
 ```
 
-Use ``HandoffOptions/history(_:)`` or ``HandoffConfiguration``'s `history:` parameter instead of the deprecated `nestHandoffHistory:` boolean initializers.
+Use ``HandoffOptions/history(_:)`` or ``HandoffConfiguration``'s `history:` parameter to choose the history strategy. `nested` passes the conversation without the source agent's instructions. `summarized(maxTokens:)` passes only the newest part that fits the budget: it drops older turns and shortens long tool results. No model writes a summary.
 
-Coordinator and in-loop dispatch always call ``AgentRuntime/handleHandoff(_:context:session:observer:)``. The default implementation filters reserved request-context prefixes (`auth`, `user_id`, `authorization`, `session`, `internal.`), writes `handoff_source` and optional `handoff_reason`, records execution, and runs the target with the supplied session and observer. `HandoffHistory.nested` and `.summarized` pass a nested session; `.none` passes `nil`. Override `handleHandoff` on any `AgentRuntime` — `as? HandoffReceiver` is gone. `HandoffReceiver` remains as a deprecated empty refinement.
+Coordinator and in-loop dispatch always call ``AgentRuntime/handleHandoff(_:context:session:observer:)``. The default implementation filters reserved request-context prefixes (`auth`, `user_id`, `authorization`, `session`, `internal.`), writes `handoff_source` and optional `handoff_reason`, records execution, and runs the target with the supplied session and observer. `HandoffHistory.nested` and `.summarized` pass a nested session; `.none` passes `nil`. Override `handleHandoff` on any `AgentRuntime`.
 
 ## 11) Inference providers
 
@@ -886,6 +1026,7 @@ public protocol InferenceProvider: Sendable {
 
 ### InferenceMessage
 
+<!-- not compiled: signatures only -->
 ```swift
 public struct InferenceMessage: Sendable, Equatable {
     public enum Role: String, Sendable, Codable {
@@ -920,15 +1061,6 @@ public struct InferenceMessage: Sendable, Equatable {
 
     public init(body: Body)
 
-    @available(*, deprecated, message: "Use init(body:) or the role factories.")
-    public init(
-        role: Role,
-        content: String,
-        name: String? = nil,
-        toolCallID: String? = nil,
-        toolCalls: [ToolCall] = []
-    )
-
     public static func system(_ content: String) -> InferenceMessage
     public static func user(_ content: String) -> InferenceMessage
     public static func assistant(_ content: String, toolCalls: [ToolCall] = []) -> InferenceMessage
@@ -936,21 +1068,14 @@ public struct InferenceMessage: Sendable, Equatable {
 }
 ```
 
-Prefer `InferenceMessage(body:)` or the role factories (`system`, `user`, `assistant`, `tool`). The payload is a closed `Body`: a user or system message cannot store tool calls, and a tool result always has a name. Historical `role`, `content`, `name`, `toolCallID`, and `toolCalls` remain as computed projections of `body`. Assistant `toolCalls` are `InferenceMessage.ToolCall` values, not host `ToolCall` records.
-
-The deprecated memberwise `init(role:content:name:toolCallID:toolCalls:)` maps `.system` → `.system(content)`, `.user` → `.user(content)`, `.assistant` → `.assistant(content, toolCalls:)`, and `.tool` → `.tool(name: name ?? "tool", content: content, toolCallID:)`. Extra fields for that role are dropped.
+Use `InferenceMessage(body:)` or the role factories (`system`, `user`, `assistant`, `tool`). The payload is a closed `Body`: a user or system message cannot store tool calls, and a tool result always has a name. Historical `role`, `content`, `name`, `toolCallID`, and `toolCalls` remain as computed projections of `body`. Assistant `toolCalls` are `InferenceMessage.ToolCall` values, not host `ToolCall` records.
 
 Agent reads ``InferenceProviderCapabilities`` and ``InferenceProvider/promptTokenCounter``
-directly from ``InferenceProvider``. Deprecated marker protocols remain available
-for source compatibility, but capability bits and the structured-message methods
-are the single provider integration seam. Agent does not dispatch through marker
-protocol identities.
+directly from ``InferenceProvider``. Capability bits and the structured-message
+methods are the single provider integration seam.
 
 Use ``InferenceProviderCapabilities/resolved(for:)`` for canonical capability
-resolution. The deprecated ``InferenceProviderCapabilities/inferred(from:)``
-helper remains available as a forwarding compatibility shim until a future
-breaking boundary is explicitly documented; it has the same capability
-semantics as ``resolved(for:)``.
+resolution.
 
 ### Provider factories (dot-syntax)
 
@@ -962,10 +1087,9 @@ Built-in inference is Apple Foundation Models (on-device) and
 Prompt-string methods remain for one minor so existing backends compile. Agent
 and tests call the messages methods only. Prompt-string methods default to
 wrapping `prompt` as a user message. Capability bits and the structured-message
-methods are the live dispatch surface. Deprecated marker protocols remain
-available for source compatibility: `PromptTokenCountingInferenceProvider`,
-`StructuredOutputInferenceProvider`, and `ToolCallStreamingInferenceProvider`.
+methods are the live dispatch surface.
 
+<!-- not compiled: signatures only -->
 ```swift
 .foundationModels()                 // On-device first-class provider
 .foundationModels(model: .default)  // Apple SystemLanguageModel (not Swarm Profile)
@@ -989,13 +1113,14 @@ available for source compatibility: `PromptTokenCountingInferenceProvider`,
 | `.textOnly(_:)` | `TextOnlyConversationInferenceProviderAdapter` | Wraps a ``TextOnlyBackend``; only flatten site |
 | Custom `InferenceProvider` | your type | Implement the protocol for other backends |
 
+`FoundationModelsInferenceProvider.unavailability` says why the on-device model can't be used, or is `nil` when it can.
+
 Opt in to a provider-owned tool loop with
 ``InferenceProvider/foundationModelsOwningToolLoop()``. Agent reads
 ``InferenceProviderCapabilities/providerOwnedToolLoop`` and always calls
 ``InferenceProvider/generateWithToolCalls(messages:tools:options:toolExecutor:)``
-(or the streaming counterpart). It never type-casts the adapter.
-``AgentConfiguration/foundationModelsExecution`` is ignored. Choose the loop
-by constructing ``InferenceProvider/foundationModelsOwningToolLoop()``.
+(or the streaming counterpart). It never type-casts the adapter. Choose the
+loop by constructing ``InferenceProvider/foundationModelsOwningToolLoop()``.
 Capture remains the default. Structured outputs use guided generation when
 the JSON Schema maps; otherwise prompt+parse.
 OS 27 owned-loop can set ``FoundationModelsProviderConfiguration/reasoningLevel``
@@ -1050,7 +1175,10 @@ let configuration = OpenAICompatibleProviderConfiguration(
     apiKeyReference: reference,
     model: "gpt-4o"
 )
-let provider: OpenAICompatibleProvider = .openAICompatible(configuration, secretStore: store)
+let provider: OpenAICompatibleProvider = .openAICompatible(
+    configuration,
+    secretStore: EnvironmentSecretStore() // KeychainSecretStore() on Apple platforms
+)
 ```
 
 The same `apiKeyReference` + store shape wires into
@@ -1067,6 +1195,7 @@ permissions); migrate a pre-existing checkpoint directory with
 
 ## 12) Events and results
 
+<!-- not compiled: signatures only -->
 ```swift
 public enum AgentEvent: Sendable {
     case lifecycle(Lifecycle)
@@ -1174,15 +1303,6 @@ public struct ToolResult: Sendable {
     public var isSuccess: Bool { get }
     public var output: SendableValue { get }       // `.null` on failure
     public var errorMessage: String? { get }      // `nil` on success
-
-    @available(*, deprecated, message: "Use ToolResult.success(...) or .failure(callId:error:duration:)")
-    public init(
-        callId: UUID,
-        isSuccess: Bool,
-        output: SendableValue,
-        duration: Duration,
-        errorMessage: String? = nil
-    )
 }
 
 public struct ToolCallRecord: Sendable {
@@ -1203,7 +1323,7 @@ public struct ToolCallRecord: Sendable {
 }
 ```
 
-Prefer `ToolResult.success` / `.failure` and `ToolCallRecord.success` / `.failure`. The deprecated `ToolResult.init(callId:isSuccess:output:duration:errorMessage:)` and `ToolCallRecord` compatibility initializer remain available until the documented breaking boundary. They map independently supplied fields to the closed outcome using the historical rules: success ignores `errorMessage`, failure ignores `output`, and a nil failure message becomes `"Tool execution failed"`. Codable still decodes the historical boolean + optional JSON shape and encodes those same keys from the closed outcome.
+Construct values with `ToolResult.success` / `.failure` and `ToolCallRecord.success` / `.failure`. Codable still decodes the historical boolean + optional JSON shape and encodes those same keys from the closed outcome.
 
 `AgentEvent.Tool.completed(_ invocation:)` yields `.completed(call:result:)` from a paired `ToolInvocation`. The enum associated values stay `call` and `result`.
 
@@ -1215,16 +1335,17 @@ Tool failures surface as `AgentError.toolFailure(toolName:message:cause:)`, whic
 original error instance reachable through `cause` (`nil` for failures synthesized from
 strings alone, such as trait-gate or configuration errors):
 
+<!-- not compiled: signatures only -->
 ```swift
 public case toolFailure(toolName: String, message: String?, cause: (any Error)?)
 ```
 
-The previous `AgentError.toolExecutionFailed(toolName:underlyingError:)` case is deprecated
-but remains fully constructible and matchable; `message` carries the same flattened string
-that `underlyingError` used to.
+The 0.6 `AgentError.toolExecutionFailed(toolName:underlyingError:)` case was removed in
+0.7.0; match `toolFailure` and read `message` for the flattened string.
 
 Handoff identity failures are thrown from `Agent` initialization, not from the tool loop:
 
+<!-- not compiled: signatures only -->
 ```swift
 public case duplicateHandoffToolName(name: String)
 public case handoffToolNameCollidesWithTool(name: String)
@@ -1235,6 +1356,7 @@ Both cases are `Equatable`, surface the colliding name in `errorDescription`, an
 Typed structured-output decode failures keep the original error through
 `underlying`, compared in `==` like `toolFailure` `cause`:
 
+<!-- not compiled: signatures only -->
 ```swift
 public case structuredOutputDecodingFailed(reason: String, underlying: (any Error)?)
 ```
@@ -1243,9 +1365,10 @@ public case structuredOutputDecodingFailed(reason: String, underlying: (any Erro
 
 `VoiceSession` is a turn-based actor around `any AgentRuntime`. VoiceSession
 sends text to `Agent.stream`; audio attachments are opt-in and
-capability-gated. Inject `SpeechToText` and `TextToSpeech`. Barge-in is opt-in
+capability-gated, and they go through the agent with the text. Inject `SpeechToText` and `TextToSpeech`. Barge-in is opt-in
 via `bargeInEnabled`.
 
+<!-- not compiled: signatures only -->
 ```swift
 public protocol SpeechToText: Sendable {
     func start() -> AsyncThrowingStream<SpeechTranscript, Error>
@@ -1310,7 +1433,6 @@ See the [Voice guide](/guide/voice).
 |-------|-----------|--------|
 | `@Tool("description")` | `struct` | Synthesizes `Tool` and `Sendable` conformance, typed `Input`/`Output`, argument decoding, and JSON schema from `@Parameter` properties |
 | `@Parameter("description")` | `var` inside `@Tool` struct | Marks property as a schema parameter with description |
-| `@Traceable` | `struct` conforming to `AnyJSONTool` | Injects tracing around `execute()` |
 | `#Prompt(...)` | call site | Type-safe interpolated prompt string |
 | `#Tool("name", "description")` | call site | Creates an inline `Tool` from a closure with labeled parameters |
 | `@Builder` | `struct` | Generates fluent setters for stored `var` properties |
@@ -1325,13 +1447,12 @@ let greet = #Tool("greet", "Greets a person") { (name: String) in
 
 ## 14) Companion products
 
-The package exports four public library products:
+The package exports three public library products:
 
 | Product | Source surface | Public entry points |
 |---------|----------------|---------------------|
 | `Swarm` | `Sources/Swarm` | Agents, tools, workflows, memory, guardrails, providers, MCP client/bridge, workspace, resilience, observability, macros, voice coordinator |
 | `SwarmOpenTelemetry` | `Sources/SwarmOpenTelemetry` | Requires `traits: ["OpenTelemetry"]`. `OpenTelemetryInferenceProvider`, `InferenceProvider.instrumentedWithOpenTelemetry(...)`, `AgentRuntime.instrumentedWithOpenTelemetry(...)`, `OTLPHTTPTraceExporter`, `OpenTelemetryTracing`, `OpenTelemetryTracePropagation`, and `SwarmRuntimeTracer` |
-| `SwarmMembrane` | `Sources/SwarmMembrane` | **Deprecated.** Hollow re-export (`@_exported import Swarm`). Import `Swarm` and use `MembraneEnvironment`, `MembraneFeatureConfiguration`, `MembraneAgentAdapter`, and `DefaultMembraneAgentAdapter` under `Sources/Swarm/Integration/Membrane/`. The product will be removed in 0.7.0. |
 | `SwarmMCP` | `Sources/SwarmMCP` | Requires `traits: ["MCP"]`. `SwarmMCPServerService`, `SwarmMCPToolCatalog`, `SwarmMCPToolExecutor`, `SwarmMCPToolExecutionError`, and `SwarmMCPToolRegistryAdapter`. Swarm's MCP *client* stays in the `Swarm` product and does not need this trait. |
 
 ### OpenTelemetry wrappers
@@ -1369,8 +1490,7 @@ requests inject W3C `traceparent` from the current span. See
 ### MCP server adapter
 
 The core `Swarm` product includes MCP client-side primitives. The client
-connection protocol is `MCPServerConnection` (`MCPServer` remains as a
-deprecated typealias). Built-in transports are streamable HTTP and stdio:
+connection protocol is `MCPServerConnection`. Built-in transports are streamable HTTP and stdio:
 
 ```swift
 let http = try HTTPMCPServer(
@@ -1404,7 +1524,10 @@ is enforced when `initialize()` launches the child), and must stay inside
 `allowedWorkingDirectoryRoot` when that sandbox root is set.
 `callTool` unwraps MCP content blocks; `callToolRaw` returns the envelope.
 Swarm does not implement prompts or sampling — those capability flags stay
-`false` on connections. `MCPClient` aggregates multiple connections and
+`false` on connections. Lists are read page by page until the server has no
+`nextCursor` left. When two servers offer a tool with the same name,
+`MCPClient` puts the server's name in front (`github_search`), and it replaces
+characters that model providers reject with `_`. `MCPClient` aggregates multiple connections and
 `MCPToolBridge` exposes remote MCP tools as Swarm JSON tools.
 
 `SwarmMCPServerService` requires the **MCP** SwiftPM trait
@@ -1439,49 +1562,11 @@ restart after `stop()`.
 - `Workflow` is the last-answer chain. `Job` is the shared-notes job with per-helper briefs.
 - No legacy types: `AgentBuilder`, `AnyAgent`, `AnyTool`, `ClosureInputGuardrail`, `ClosureOutputGuardrail`, `AgentBlueprint`, `AgentLoop`.
 
-## 16) Deprecation sunset schedule
+## 16) Removed in 0.7.0
 
-Deprecated API keeps working until its removal boundary; nothing below is
-silently broken. Migrate at your pace, starting with the 0.7.0 group.
-
-| Deprecated API | Use instead | Removal |
-|---|---|---|
-| `Agent.Builder` compatibility shim | `Agent` initializers or `withTools(_:)` | 0.7.0 |
-| `SwarmMembrane` product | `import Swarm` | 0.7.0 |
-| `AgentContextProviding` protocol | `ContextKey<Value>` with `setTyped(_:value:)` / `getTyped(_:)` | 0.7.0 |
-| `AgentContext` `AgentContextProviding` overloads (`setTyped(_:)`, `typed(_:)`, `removeTyped(_:)`, `hasTyped(_:)`) | `ContextKey<Value>` overloads | 0.7.0 |
-| `RunHooks.onLLMStart` `[MemoryMessage]` overload | `[InferenceMessage]` overload | 0.7 |
-| No-backend `persistent()` factory overload | Explicit backend (`SwiftDataBackend.persistent()` on Apple, or `InMemoryBackend()`) | 0.7.0 |
-| `AgentContextKey` get/set | Typed `ContextKey` accessors such as `get(.originalInput)` | Later minor |
-| `HandoffReceiver` | Override `handleHandoff` on any `AgentRuntime` | Later minor |
-| `nestHandoffHistory:` boolean initializers | `history: HandoffHistory` | Later minor |
-| `ToolResult.init(callId:isSuccess:output:duration:errorMessage:)` | `ToolResult.success` / `.failure` | Documented breaking boundary (§12) |
-| `ToolCallRecord` compatibility initializer | `ToolCallRecord.success` / `.failure` | Documented breaking boundary (§12) |
-| `AgentError.toolExecutionFailed` | `toolFailure(toolName:message:cause:)` | Later minor |
-| `GuardrailResult` compatibility initializer | `passed` / `tripwire` | Later minor |
-| `AgentResponse` compatibility initializer | `ToolCallRecord.success` / `.failure` | Later minor |
-| `InferenceMessage` memberwise `init(role:content:name:toolCallID:toolCalls:)` | `init(body:)` or the role factories | Later minor |
-| `PromptTokenCountingInferenceProvider` | `promptTokenCounter` on `InferenceProvider` | Later minor |
-| `StructuredOutputInferenceProvider` | `InferenceProviderCapabilities.structuredOutputs` + `generateStructured` | Later minor |
-| `ToolCallStreamingInferenceProvider` | `streamingToolCalls` + `streamWithToolCalls` | Later minor |
-| `ConversationInferenceProvider` and its `Streaming` / `ToolCallStreaming` / `StructuredOutput` refinements | `InferenceProvider` | Later minor |
-| `CapabilityReportingInferenceProvider` | Capabilities declared on `InferenceProvider` | Later minor |
-| `InferenceProviderCapabilities.inferred(from:)` | `resolved(for:)` | Later minor |
-| `FoundationModelsExecutionMode` / `foundationModelsExecution` (ignored flag) | Provider-owned tool-loop adapters | Later minor |
-| `MemorySessionLifecycle` | `beginMemorySession()` / `endMemorySession()` on `Memory` | Later minor |
-| `MemorySessionReplayAware` | `importSessionHistory(_:)` on `Memory` | Later minor |
-| `MemoryRetrievalPolicyAware` | `context(for: MemoryQuery)` on `Memory` | Later minor |
-| `MemorySessionImportPolicy` | `allowsAutomaticSessionSeeding` on `Memory` | Later minor |
-| `MemoryPromptDescriptor` (and the `memoryPromptTitle` / `memoryPromptGuidance` / `memoryPriority` members) | `memoryPromptMetadata` on `Memory` | Later minor |
-| `WaxIntegration` | `IntegrationsTrait.isEnabled`, `WaxMemory`, or `WaxEmbeddingProviderAdapter` | Later minor |
-| `MCPServer` | `MCPServerConnection` | Later minor |
-| `Retry` | `RetryPolicy` | Later minor |
-| `Fallback` | `FallbackChain` | Later minor |
-| `Workflow` `checkpoint(id:)` / `checkpointing(_:)` builders | `configured(id:store:policy:)` | Later minor |
-| `Workflow` legacy `fallback(...)` builder | `Workflow.fallback(primary:to:retries:)` | Later minor |
-| `Workflow.run(_:resumeFrom:)` | `execute(_:resumeFrom:)` | Later minor |
-| Legacy `Workflow.execute(_:resumeFrom:)` | `DurableWorkflow.execute(_:)` or `resume(_:from:)` | Later minor |
-| `Workflow.first` | `firstCompleted` | Later minor |
+Every API deprecated during 0.5–0.6 was removed in 0.7.0, along with the
+hollow `SwarmMembrane` product. See the
+[0.7.0 migration guide](../migration/0.7.0.md) for the full before/after table.
 
 ## 16b) Public-log redaction
 

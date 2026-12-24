@@ -6,7 +6,7 @@ Publish a `Swarm` GitHub tag that downstream users can resolve and build without
 
 ## Agent-Owned Steps
 
-1. Update release notes and changelog content.
+1. Update release notes and `CHANGELOG.md`: move the `Unreleased` entries under the new version heading and add its compare link.
 2. Verify `Package.swift` uses the intended published dependency graph for remote consumers.
 3. Run local parity verification:
    - `swift build`
@@ -106,12 +106,6 @@ swift run SwarmCapabilityShowcase smoke  # requires Foundation Models on host
 | `SWARM_RUN_SWIFTDATA_TESTS=1` | SwiftData memory/session tests | SwiftData-backed persistence checks | Apple-platform focused; default tests may skip based on environment. |
 | `TAVILY_API_KEY` | Built-in web search tool | Live Tavily search | Not required for deterministic tests. |
 | `AISTACK_USE_LOCAL_DEPS=0` | Release verification script | Remote dependency graph proof | Ensures sibling checkouts are not required. |
-
-## Planned removals in 0.7.0
-
-- Remove the `SwarmMembrane` library product and `Sources/SwarmMembrane`
-  target. It is a hollow `@_exported import Swarm` re-export; import `Swarm`
-  and use the Membrane types on that product.
 
 ## API catalog refresh
 

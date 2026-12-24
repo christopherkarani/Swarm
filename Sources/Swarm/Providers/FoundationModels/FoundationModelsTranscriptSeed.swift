@@ -7,7 +7,7 @@ import FoundationModels
 /// Maps ``InferenceMessage`` history onto transcript-shaped entries so Apple
 /// sees roles natively.
 ///
-/// Both the capture turn (``FoundationModelsInferenceProvider/makeCaptureTurn(tools:messages:flattenTools:instructions:options:)``)
+/// Both the capture turn (``FoundationModelsInferenceProvider/makeCaptureTurn(tools:messages:flattenTools:options:)``)
 /// and the owned-loop session (`makeOwnedLoopSession`) seed from this one
 /// module. Flattening remains the fallback when a message cannot be
 /// represented (assistant tool-call metadata, extra system text). This is not

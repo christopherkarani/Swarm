@@ -65,11 +65,9 @@ enum FoundationModelsSchemaConversion {
         case let .bool(value):
             return .bool(value)
         case let .number(value):
-            if value.rounded() == value,
-               value >= Double(Int.min),
-               value <= Double(Int.max)
-            {
-                return .int(Int(value))
+            // `Int(exactly:)` rejects 2^63, which `Double(Int.max)` rounds up to.
+            if let integer = Int(exactly: value) {
+                return .int(integer)
             }
             return .double(value)
         case let .string(value):

@@ -1,4 +1,4 @@
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 // GraphAgent.swift
 // HiveSwarm
 //
@@ -59,7 +59,7 @@ struct GraphAgent: AgentRuntime, Sendable {
     /// - Parameters:
     ///   - runtime: The `GraphRuntimeAdapter` to delegate execution to.
     ///   - name: Display name for this agent in Swarm orchestrations.
-    ///   - instructions: LegacyAgent instructions (for display/logging; the actual
+    ///   - instructions: Agent instructions (for display/logging; the actual
     ///     system prompt is managed by the Hive graph's `preModel` node).
     ///   - threadID: The Hive thread to run on. Default: a new UUID-based thread.
     ///   - runOptions: Hive run options. Default: 20 max steps, checkpointing disabled.
@@ -163,7 +163,7 @@ struct GraphAgent: AgentRuntime, Sendable {
         session: (any Session)? = nil,
         observer: (any AgentObserver)? = nil
     ) -> AsyncThrowingStream<AgentEvent, Error> {
-        StreamHelper.makeTrackedStream { [self] continuation in
+        StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { [self] continuation in
             actor FinishGate {
                 private var finished = false
 

@@ -15,10 +15,38 @@ extension Agent {
     /// - Returns: The result of the agent's execution.
     /// - Throws: `AgentError` if execution fails, or `GuardrailError` if guardrails trigger.
     public func run(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult {
+        try await run(input, attachments: [], session: session, observer: observer)
+    }
+
+    /// Executes the agent with the given input and images or audio.
+    ///
+    /// The model gets the attachments with the input, for this run only. A
+    /// session keeps the text of the input, not the attachments.
+    ///
+    /// - Parameters:
+    ///   - input: The user's input/query. It can't be empty.
+    ///   - attachments: Images or audio that belong to the input.
+    ///   - session: Optional session for conversation history management.
+    ///   - observer: Optional run observer for observing agent execution events.
+    /// - Returns: The result of the agent's execution.
+    /// - Throws: ``AgentError/invalidInput(reason:)`` if the provider can't read
+    ///   one of the attachments, and the errors of ``run(_:session:observer:)``.
+    public func run(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)? = nil,
+        observer: (any AgentObserver)? = nil
+    ) async throws -> AgentResult {
         let runID = UUID()
         await activeRuns.reserve(runID)
         let task = Task { [self] in
-            try await runInternal(input, session: session, observer: observer, structuredOutputRequest: nil)
+            try await runInternal(
+                input,
+                attachments: attachments,
+                session: session,
+                observer: observer,
+                structuredOutputRequest: nil
+            )
         }
         await activeRuns.attach(runID) { [task] in
             task.cancel()
@@ -106,11 +134,57 @@ extension Agent {
         return try DecodedStructuredAgentResult<Output>.decoding(result, as: type)
     }
 
+    /// Executes the agent and streams its events.
+    ///
+    /// ## Output guardrails and token streaming
+    ///
+    /// Output guardrails can only judge the finished output. When this agent
+    /// has ``outputGuardrails``, `.output(.token)` events are therefore held
+    /// until the guardrails pass, then released just before
+    /// `.lifecycle(.completed)`. If a guardrail trips, the held tokens are
+    /// discarded and the stream ends with `.lifecycle(.failed)`, so blocked
+    /// text never reaches the consumer. To keep event order, any event that
+    /// arrives after the first held token waits with it.
+    ///
+    /// The trade-off: with output guardrails there is no incremental token
+    /// display. Without output guardrails, tokens stream live as before.
+    /// A user-supplied `observer` always receives tokens live.
+    ///
+    /// - Parameters:
+    ///   - input: The user's input/query.
+    ///   - session: Optional session for conversation history management.
+    ///   - observer: Optional observer that also receives every callback.
+    /// - Returns: A stream of ``AgentEvent`` values that ends after the
+    ///   terminal lifecycle event, or throws the run's error.
     public func stream(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, Error> {
+        stream(input, attachments: [], session: session, observer: observer)
+    }
+
+    /// Executes the agent with images or audio and streams its events.
+    ///
+    /// Attachments work as in ``run(_:attachments:session:observer:)``, and
+    /// events as in ``stream(_:session:observer:)``.
+    ///
+    /// - Parameters:
+    ///   - input: The user's input/query. It can't be empty.
+    ///   - attachments: Images or audio that belong to the input.
+    ///   - session: Optional session for conversation history management.
+    ///   - observer: Optional observer that also receives every callback.
+    /// - Returns: A stream of ``AgentEvent`` values that ends after the
+    ///   terminal lifecycle event, or throws the run's error.
+    public func stream(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)? = nil,
+        observer: (any AgentObserver)? = nil
+    ) -> AsyncThrowingStream<AgentEvent, Error> {
         let agent = self
         return StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { continuation in
             // Create event bridge observer
-            let streamObserver = EventStreamObserver(continuation: continuation)
+            let streamObserver = EventStreamObserver(
+                continuation: continuation,
+                holdsOutputTokens: !agent.outputGuardrails.isEmpty
+            )
 
             // Combine with user-provided observer
             let combinedObserver: any AgentObserver = if let userObserver = observer {
@@ -120,7 +194,12 @@ extension Agent {
             }
 
             do {
-                _ = try await agent.run(input, session: session, observer: combinedObserver)
+                _ = try await agent.run(
+                    input,
+                    attachments: attachments,
+                    session: session,
+                    observer: combinedObserver
+                )
                 continuation.finish()
             } catch {
                 // Error is handled by EventStreamObserver.onError
@@ -139,8 +218,28 @@ extension Agent {
         return makeResponse(from: result, responseID: responseID)
     }
 
+    /// Fails before anything is sent when the provider would skip an attachment.
+    private func checkAttachments(
+        _ attachments: [InferenceMessage.Attachment],
+        provider: any InferenceProvider
+    ) throws {
+        let capabilities = InferenceProviderCapabilities.resolved(for: provider)
+        for attachment in attachments {
+            let readable = switch attachment.kind {
+            case .audio: capabilities.contains(.multimodalAudio)
+            case .image: capabilities.contains(.multimodalImages)
+            }
+            guard readable else {
+                throw AgentError.invalidInput(
+                    reason: "The inference provider can't read \(attachment.kind.rawValue) attachments"
+                )
+            }
+        }
+    }
+
     func runInternal(
         _ input: String,
+        attachments: [InferenceMessage.Attachment] = [],
         session: (any Session)? = nil,
         observer: (any AgentObserver)? = nil,
         structuredOutputRequest: StructuredOutputRequest?
@@ -149,24 +248,14 @@ extension Agent {
             throw AgentError.invalidInput(reason: "Input cannot be empty")
         }
 
-        let dependencies = try await resolveTurnDependencies()
-        let activeTracer = dependencies.tracer
-        let activeMemory = dependencies.memory
-        let memoryHooks = dependencies.memoryHooks
-        var defaultMemoryRunKey: ObjectIdentifier?
-
-        if let session,
-           let trackedSessionMemory = dependencies.trackedSessionMemory
-        {
-            let memoryKey = memoryObjectIdentifier(trackedSessionMemory)
-            defaultMemoryRunKey = memoryKey
-            if try await runEnvironment.defaultMemorySessionTracker.beginRun(for: memoryKey, sessionID: session.sessionId) {
-                await trackedSessionMemory.clear()
-            }
-        }
+        let resolvedDependencies = try await resolveTurnDependencies()
+        try checkAttachments(attachments, provider: resolvedDependencies.provider)
+        // Set once memory is attached, and released on every exit below.
+        var memoryHooks = MemoryHooks.empty
+        var trackedMemoryKey: ObjectIdentifier?
 
         let tracing = TracingHelper(
-            tracer: activeTracer,
+            tracer: resolvedDependencies.tracer,
             agentName: configuration.name.isEmpty ? "Agent" : configuration.name
         )
         await tracing.traceStart(input: input)
@@ -174,11 +263,18 @@ extension Agent {
         // Notify observer of agent start
         await observer?.onAgentStart(context: nil, agent: self, input: input)
 
-        if let beginMemorySession = memoryHooks.beginMemorySession {
-            await beginMemorySession()
-        }
-
         do {
+            let sessionWindow: SessionHistoryWindow = if let session {
+                try await SessionHistoryWindow.load(from: session, limit: configuration.sessionHistoryLimit)
+            } else {
+                .empty
+            }
+            let attachedMemory = try await attachMemory(resolvedDependencies, session: session, window: sessionWindow)
+            let dependencies = attachedMemory.dependencies
+            trackedMemoryKey = attachedMemory.trackedMemoryKey
+            memoryHooks = dependencies.memoryHooks
+            await memoryHooks.beginMemorySession?()
+
             // Run input guardrails (with observer for event emission)
             let runner = GuardrailRunner(configuration: guardrailRunnerConfiguration, observer: observer)
             _ = try await runner.runInputGuardrails(inputGuardrails, input: input, context: nil)
@@ -195,19 +291,9 @@ extension Agent {
                 )
             }
 
-            // Load conversation history from session (limit to recent messages)
-            var sessionHistory: [MemoryMessage] = []
-            if let session {
-                sessionHistory = try await session.getItems(limit: configuration.sessionHistoryLimit)
-            }
-
+            let sessionHistory = sessionWindow.messages
             let replayTranscript = SwarmTranscript(memoryMessages: sessionHistory)
             try replayTranscript.validateReplayCompatibility()
-
-            // Seed memory with session history once when the memory is eligible.
-            if let activeMemory, session != nil {
-                await activeMemory.seedSessionHistoryIfNeeded(sessionHistory)
-            }
 
             // Create user message for this turn
             let userMessage = SwarmTranscriptCodec.encodeMessage(role: .user, content: input)
@@ -219,12 +305,12 @@ extension Agent {
             let ownsToolLoop = provider.capabilities.contains(.providerOwnedToolLoop)
             let executionGate = ownsToolLoop ? ProviderOwnedLoopGate() : nil
             let pendingHandoff = OwnedLoopPendingHandoff()
-            configuration.warnIfDeprecatedNativeSessionFlag()
             let toolLoopOutcome = try await AgentEnvironmentValues.$current.withValue(runtimeEnvironment) {
                 var turnRunner = AgentTurnRunner(
                     agent: self,
                     request: AgentTurnRequest(
                         input: input,
+                        attachments: attachments,
                         dependencies: dependencies,
                         sessionHistory: sessionHistory,
                         session: session,
@@ -237,44 +323,73 @@ extension Agent {
                         pendingHandoff: pendingHandoff
                     )
                 )
-                return try await turnRunner.run()
+                do {
+                    let approval = ToolApprovalScope.current.entering(handler: toolApprovalHandler)
+                    return try await ToolApprovalScope.$current.withValue(approval) {
+                        try await turnRunner.run()
+                    }
+                } catch {
+                    await recordInterruptedTurn(
+                        userMessage: userMessage,
+                        transcriptMessages: turnRunner.turnTranscript.memoryMessages,
+                        resultBuilder: resultBuilder,
+                        session: session,
+                        dependencies: dependencies
+                    )
+                    throw error
+                }
             }
 
             _ = resultBuilder.setOutput(toolLoopOutcome.output)
             applyStructuredOutputMetadata(toolLoopOutcome.structuredOutput, to: resultBuilder)
 
             // Run output guardrails BEFORE storing in session/memory
-            _ = try await runner.runOutputGuardrails(
-                outputGuardrails,
-                output: toolLoopOutcome.output,
-                agent: self,
-                context: nil
-            )
+            do {
+                _ = try await runner.runOutputGuardrails(
+                    outputGuardrails,
+                    output: toolLoopOutcome.output,
+                    agent: self,
+                    context: nil
+                )
+            } catch {
+                // Keep the record of tools that ran, without the blocked reply.
+                var allowedMessages = toolLoopOutcome.transcriptMessages
+                if allowedMessages.last?.role == .assistant {
+                    allowedMessages.removeLast()
+                }
+                await recordInterruptedTurn(
+                    userMessage: userMessage,
+                    transcriptMessages: allowedMessages,
+                    resultBuilder: resultBuilder,
+                    session: session,
+                    dependencies: dependencies
+                )
+                throw error
+            }
 
             // Store turn in session for conversation persistence
             // Session is the source of truth for conversation history
+            let turnItems = [userMessage] + toolLoopOutcome.transcriptMessages
             if let session {
-                try await session.addItems([userMessage] + toolLoopOutcome.transcriptMessages)
+                // Describe only this turn's items instead of re-reading the whole
+                // session every run. The turn transcript is always built at the
+                // current schema version, so the validation below is a defensive
+                // invariant check that runs before the write; it does not detect
+                // incompatible items already stored in the session.
+                // `swarm.transcript.hash` is the hash of the items this turn appended.
+                let turnTranscript = SwarmTranscript(memoryMessages: turnItems)
+                try turnTranscript.validateReplayCompatibility()
+                try await session.addItems(turnItems)
 
-                let persistedTranscript = SwarmTranscript(memoryMessages: try await session.getAllItems())
-                try persistedTranscript.validateReplayCompatibility()
                 _ = resultBuilder.setMetadata(
                     Self.transcriptSchemaVersionMetadataKey,
-                    .string(persistedTranscript.schemaVersion.rawValue)
+                    .string(turnTranscript.schemaVersion.rawValue)
                 )
-                if let transcriptHash = try? persistedTranscript.transcriptHash() {
+                if let transcriptHash = try? turnTranscript.transcriptHash() {
                     _ = resultBuilder.setMetadata(Self.transcriptHashMetadataKey, .string(transcriptHash))
                 }
-            } else if let activeMemory, dependencies.shouldPersistNoSessionTurnToDefaultMemory {
-                await persistNoSessionTurn(
-                    userMessage: userMessage,
-                    transcriptMessages: toolLoopOutcome.transcriptMessages,
-                    to: activeMemory
-                )
             }
-
-            // Session remains the transcript source of truth. When no session is supplied,
-            // the default memory keeps user/assistant turns available for subsequent runs.
+            await recordTurnInMemory(turnItems, session: session, dependencies: dependencies)
 
             _ = resultBuilder.setMetadata(RuntimeMetadata.runtimeEngineKey, .string(RuntimeMetadata.nativeRuntimeEngineName))
             let result = resultBuilder.build()
@@ -287,11 +402,9 @@ extension Agent {
             // Notify observer of agent completion
             await observer?.onAgentEnd(context: nil, agent: self, result: result)
 
-            if let endMemorySession = memoryHooks.endMemorySession {
-                await endMemorySession()
-            }
-            if let defaultMemoryRunKey {
-                await runEnvironment.defaultMemorySessionTracker.endRun(for: defaultMemoryRunKey)
+            await memoryHooks.endMemorySession?()
+            if let trackedMemoryKey {
+                await runEnvironment.defaultMemorySessionTracker.endRun(for: trackedMemoryKey)
             }
             return InternalRunResult(agentResult: result, structuredOutput: toolLoopOutcome.structuredOutput)
         } catch {
@@ -299,11 +412,9 @@ extension Agent {
             // Notify observer of error
             await observer?.onError(context: nil, agent: self, error: normalizedError)
             await tracing.traceError(normalizedError)
-            if let endMemorySession = memoryHooks.endMemorySession {
-                await endMemorySession()
-            }
-            if let defaultMemoryRunKey {
-                await runEnvironment.defaultMemorySessionTracker.endRun(for: defaultMemoryRunKey)
+            await memoryHooks.endMemorySession?()
+            if let trackedMemoryKey {
+                await runEnvironment.defaultMemorySessionTracker.endRun(for: trackedMemoryKey)
             }
             throw normalizedError
         }
@@ -330,3 +441,15 @@ extension Agent {
         )
     }
 }
+
+/// A runtime that can pass images and audio to its model with the input.
+protocol AttachmentRuntime: AgentRuntime {
+    func stream(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)?,
+        observer: (any AgentObserver)?
+    ) -> AsyncThrowingStream<AgentEvent, Error>
+}
+
+extension Agent: AttachmentRuntime {}

@@ -440,6 +440,24 @@ extension AgentConfiguration {
         return copy
     }
 
+    /// Sets the maximum number of tool calls that run at the same time.
+    ///
+    /// ## Example
+    /// ```swift
+    /// let config = AgentConfiguration.default
+    ///     .parallelToolCalls(true)
+    ///     .maxConcurrentToolCalls(4)
+    /// ```
+    ///
+    /// - Parameter value: The cap. Values below 1 are coerced to 1.
+    /// - Returns: A new configuration with the updated cap.
+    /// - SeeAlso: ``maxConcurrentToolCalls``
+    @discardableResult public func maxConcurrentToolCalls(_ value: Int) -> AgentConfiguration {
+        var copy = self
+        copy.maxConcurrentToolCalls = value
+        return copy
+    }
+
     // MARK: Response Tracking Settings
 
     /// Sets the previous response ID for conversation continuation.
@@ -528,21 +546,6 @@ extension AgentConfiguration {
     @discardableResult public func autoAttachMetricsCollector(_ value: Bool) -> AgentConfiguration {
         var copy = self
         copy.autoAttachMetricsCollector = value
-        return copy
-    }
-
-    // MARK: Foundation Models Execution
-
-    /// Ignored. Construct a provider-owned tool loop adapter instead of setting this flag.
-    ///
-    /// - Parameter value: Previously selected the Foundation Models tool loop. Ignored.
-    /// - Returns: A new configuration with the stored (ignored) flag.
-    @available(*, deprecated, message: "Choose a provider-owned tool loop by constructing the InferenceProvider adapter. This flag is ignored.")
-    @discardableResult public func foundationModelsExecution(
-        _ value: FoundationModelsExecutionMode
-    ) -> AgentConfiguration {
-        var copy = self
-        copy.foundationModelsExecution = value
         return copy
     }
 

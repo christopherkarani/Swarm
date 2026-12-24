@@ -18,17 +18,16 @@ import Foundation
 ///
 /// Example:
 /// ```swift
-/// let researcher = LegacyAgent(
-///     name: "researcher",
-///     instructions: "You research topics thoroughly.",
-///     tools: [searchTool]
-/// )
+/// let researcher = try Agent(
+///     "You research topics thoroughly.",
+///     configuration: .default.name("researcher")
+/// ) {
+///     searchTool
+/// }
 ///
-/// let writer = LegacyAgent(
-///     name: "writer",
-///     instructions: "Use the researcher for facts, then write clearly.",
-///     tools: [researcher.asTool()]
-/// )
+/// let writer = try Agent("Use the researcher for facts, then write clearly.") {
+///     researcher.asTool()
+/// }
 ///
 /// let result = try await writer.run("Write about quantum computing")
 /// ```
@@ -72,7 +71,7 @@ public extension AgentTool {
     ) {
         self.agent = agent
         let agentName = agent.name
-        self.name = name ?? (agentName.isEmpty ? "agent_tool" : agentName.camelCaseToSnakeCase())
+        self.name = name ?? agentName.toolNameIdentifier() ?? "agent_tool"
         self.description = description ?? "Delegates to the \(agentName.isEmpty ? "agent" : agentName) agent for processing"
         parameters = [
             ToolParameter(
@@ -100,7 +99,7 @@ public extension AgentRuntime {
     ///
     /// Example:
     /// ```swift
-    /// let researcher = LegacyAgent(name: "researcher", instructions: "Research topics")
+    /// let researcher = try Agent("Research topics", configuration: .default.name("researcher"))
     /// let tool = researcher.asTool(description: "Research a topic")
     /// ```
     func asTool(name: String? = nil, description: String? = nil) -> AgentTool {

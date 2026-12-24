@@ -334,19 +334,17 @@ public struct ToolBuilder {
         ToolCollection(storage: [expression])
     }
 
-    /// Wraps an internal `AnyJSONTool` value into a `ToolCollection`.
+    /// Wraps any ``AnyJSONTool`` into a `ToolCollection`.
     ///
-    /// Used by framework-internal code that already holds `any AnyJSONTool`
-    /// (e.g. built-in tool registries). Not part of the public V3 API surface.
-    internal static func buildExpression(_ expression: any AnyJSONTool) -> ToolCollection {
+    /// Accepts tools whose schema is only known at runtime: `agent.asTool()`,
+    /// ``WebSearchTool``, tools bridged from an MCP server, and custom
+    /// ``AnyJSONTool`` conformers.
+    public static func buildExpression(_ expression: any AnyJSONTool) -> ToolCollection {
         ToolCollection(storage: [expression])
     }
 
-    /// Wraps an internal `[any AnyJSONTool]` array into a `ToolCollection`.
-    ///
-    /// Used by framework-internal code that already holds a typed tool array.
-    /// Not part of the public V3 API surface.
-    internal static func buildExpression(_ expression: [any AnyJSONTool]) -> ToolCollection {
+    /// Wraps an array of ``AnyJSONTool`` values, such as the tools an MCP server lists.
+    public static func buildExpression(_ expression: [any AnyJSONTool]) -> ToolCollection {
         ToolCollection(storage: expression)
     }
 

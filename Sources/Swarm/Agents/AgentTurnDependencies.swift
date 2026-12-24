@@ -37,13 +37,13 @@ struct AgentTurnDependencies: Sendable {
     let providerSource: ResolutionSource
 
     /// Memory for this turn. `nil` remains legal (stateless turn).
-    let memory: (any Memory)?
+    private(set) var memory: (any Memory)?
 
     /// Which channel won memory resolution (`.none` when stateless).
     let memorySource: ResolutionSource
 
     /// Optional memory behavior derived from ``memory``.
-    let memoryHooks: MemoryHooks
+    private(set) var memoryHooks: MemoryHooks
 
     /// Memory layer that owns session isolation for this turn: the agent's
     /// default memory when the resolved memory is that instance, otherwise the
@@ -77,6 +77,14 @@ struct AgentTurnDependencies: Sendable {
     /// Nested execution re-binds it (with provider-derived token counters) via
     /// the existing TaskLocal propagation.
     let environmentSnapshot: AgentEnvironment
+
+    /// The same dependencies for a run that must not read or write memory.
+    func withoutMemory() -> AgentTurnDependencies {
+        var copy = self
+        copy.memory = nil
+        copy.memoryHooks = .empty
+        return copy
+    }
 }
 
 /// Direct inputs to collaborator resolution for one agent turn.
@@ -98,6 +106,8 @@ struct AgentTurnDependencyQuery {
     var globalProvider: (any InferenceProvider)?
     var globalWebSearch: WebSearchTool.Configuration?
     var foundationModelsProvider: (any InferenceProvider)?
+    /// Why the on-device model can't be used, for the "no provider" errors.
+    var foundationModelsUnavailability: FoundationModelsUnavailability?
 
     init(
         configuration: AgentConfiguration,
@@ -110,7 +120,8 @@ struct AgentTurnDependencyQuery {
         environment: AgentEnvironment = AgentEnvironment(),
         globalProvider: (any InferenceProvider)? = nil,
         globalWebSearch: WebSearchTool.Configuration? = nil,
-        foundationModelsProvider: (any InferenceProvider)? = nil
+        foundationModelsProvider: (any InferenceProvider)? = nil,
+        foundationModelsUnavailability: FoundationModelsUnavailability? = nil
     ) {
         self.configuration = configuration
         self.explicitProvider = explicitProvider
@@ -123,6 +134,7 @@ struct AgentTurnDependencyQuery {
         self.globalProvider = globalProvider
         self.globalWebSearch = globalWebSearch
         self.foundationModelsProvider = foundationModelsProvider
+        self.foundationModelsUnavailability = foundationModelsUnavailability
     }
 }
 
@@ -190,7 +202,7 @@ enum AgentTurnDependencyResolver {
 
             throw AgentError.inferenceProviderUnavailable(
                 reason: """
-                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.
+                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.\(appleReason(query))
 
                 Use Apple Foundation Models on a supported device, or configure a provider that reports \
                 InferenceProviderCapabilities.privateInference via `await Swarm.configure(provider: ...)`.
@@ -215,12 +227,16 @@ enum AgentTurnDependencyResolver {
 
         throw AgentError.inferenceProviderUnavailable(
             reason: """
-            No inference provider configured and Apple Foundation Models are unavailable.
+            No inference provider configured and Apple Foundation Models are unavailable.\(appleReason(query))
 
             Configure a provider globally via `await Swarm.configure(provider: ...)` \
             or pass one explicitly to Agent(...).
             """
         )
+    }
+
+    private static func appleReason(_ query: AgentTurnDependencyQuery) -> String {
+        query.foundationModelsUnavailability.map { " \($0.message)" } ?? ""
     }
 
     private static func isPrivateInference(_ provider: any InferenceProvider) -> Bool {

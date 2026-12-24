@@ -159,4 +159,55 @@ struct FailoverProviderTests {
 
         #expect(provider.capabilities == [.conversationMessages, .structuredOutputs])
     }
+
+    // MARK: - Privacy
+
+    private static let onDevice = ScriptedCapabilities([.conversationMessages, .nativeToolCalling, .privateInference])
+    private static let cloud = ScriptedCapabilities([.conversationMessages, .nativeToolCalling])
+
+    @Test("A chain is private only when every provider is")
+    func privateOnlyWhenEveryProviderIs() {
+        #expect(FailoverProvider(primary: Self.onDevice, fallbacks: [Self.onDevice]).capabilities.contains(.privateInference))
+        let mixed = FailoverProvider(primary: Self.onDevice, fallbacks: [Self.onDevice, Self.cloud])
+        #expect(!mixed.capabilities.contains(.privateInference))
+        #expect(mixed.capabilities.contains(.nativeToolCalling))
+        #expect(!FailoverProvider(primary: Self.cloud, fallbacks: [Self.onDevice]).capabilities.contains(.privateInference))
+    }
+
+    @Test("privacyRequired refuses an on-device provider with a cloud fallback")
+    func privacyRequiredRefusesCloudFallback() {
+        // Asks the resolver directly: an agent run on a Mac with Apple
+        // Intelligence would use the on-device model and never reach the chain.
+        let query = AgentTurnDependencyQuery(
+            configuration: .default.inferencePolicy(InferencePolicy(privacyRequired: true)),
+            explicitProvider: FailoverProvider(primary: Self.onDevice, fallbacks: [Self.cloud]),
+            foundationModelsProvider: nil
+        )
+        #expect(throws: AgentError.self) {
+            try AgentTurnDependencyResolver.resolve(query)
+        }
+    }
+
+    @Test("MultiProvider reports privacy for the provider it will use")
+    func multiProviderReportsSelectedProvider() async throws {
+        let provider = MultiProvider(defaultProvider: Self.onDevice)
+        try await provider.register(prefix: "cloud", provider: Self.cloud)
+        #expect(provider.capabilities.contains(.privateInference))
+        await provider.setModel("cloud/large")
+        #expect(!provider.capabilities.contains(.privateInference))
+        await provider.setModel("local")
+        #expect(provider.capabilities.contains(.privateInference))
+    }
+}
+
+private struct ScriptedCapabilities: InferenceProvider {
+    let capabilities: InferenceProviderCapabilities
+
+    init(_ capabilities: InferenceProviderCapabilities) {
+        self.capabilities = capabilities
+    }
+
+    func generate(messages _: [InferenceMessage], options _: InferenceOptions) async throws -> String {
+        "sent"
+    }
 }

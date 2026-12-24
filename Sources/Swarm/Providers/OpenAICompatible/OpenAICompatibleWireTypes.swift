@@ -230,6 +230,8 @@ enum OpenAICompatibleWire: Sendable {
         var messages: [RequestMessage]
         var temperature: Double
         var maxTokens: Int?
+        /// Set instead of `maxTokens` for hosts that require it.
+        var maxCompletionTokens: Int?
         /// Set only when non-empty.
         var stop: [String]?
         var topP: Double?
@@ -247,12 +249,16 @@ enum OpenAICompatibleWire: Sendable {
         var streamOptions: StreamOptions?
         /// Set only for native structured turns without tools.
         var responseFormat: ResponseFormat?
+        /// Qualitative reasoning level (`low`, `medium`, …). Set only when
+        /// configured — hosts that reject unknown fields must never see it.
+        var reasoningEffort: String?
 
         private enum CodingKeys: String, CodingKey {
             case model
             case messages
             case temperature
             case maxTokens = "max_tokens"
+            case maxCompletionTokens = "max_completion_tokens"
             case stop
             case topP = "top_p"
             case presencePenalty = "presence_penalty"
@@ -264,6 +270,7 @@ enum OpenAICompatibleWire: Sendable {
             case stream
             case streamOptions = "stream_options"
             case responseFormat = "response_format"
+            case reasoningEffort = "reasoning_effort"
         }
     }
 
