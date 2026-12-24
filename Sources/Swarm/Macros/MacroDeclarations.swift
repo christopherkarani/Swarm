@@ -262,37 +262,6 @@ public macro AgentActor(
 @attached(extension, conformances: AgentRuntime)
 public macro AgentActor(_ instructions: String) = #externalMacro(module: "SwarmMacros", type: "AgentMacro")
 
-// MARK: - @Traceable Macro
-
-/// A macro that adds automatic tracing/observability to tools.
-///
-/// When applied to a Tool struct, `@Traceable` generates a `executeWithTracing`
-/// method that wraps execution with trace events for observability.
-///
-/// ## Usage
-///
-/// ```swift
-/// @Traceable
-/// struct WeatherTool: Tool {
-///     // ... normal Tool implementation
-/// }
-///
-/// // Then use with a tracer:
-/// let result = try await tool.executeWithTracing(
-///     arguments: args,
-///     tracer: myTracer
-/// )
-/// ```
-///
-/// ## Generated Code
-///
-/// Generates `executeWithTracing(arguments:tracer:)` that:
-/// - Records TraceEvent at start (type: .toolCall)
-/// - Records duration and result on success (type: .toolResult)
-/// - Records error information on failure (type: .error)
-@attached(peer, names: named(executeWithTracing))
-public macro Traceable() = #externalMacro(module: "SwarmMacros", type: "TraceableMacro")
-
 // MARK: - #Prompt Macro
 
 /// A freestanding macro for type-safe prompt string building.
@@ -406,11 +375,18 @@ public struct PromptString: Sendable, ExpressibleByStringLiteral, ExpressibleByS
 /// `#Tool` is the freestanding expression macro for inline, anonymous tools.
 /// They share the name `Tool` but are distinguished by sigil (`@` vs `#`) and
 /// parameter count (one string vs two strings), so Swift resolves them unambiguously.
+///
+/// ## Limitations
+///
+/// Annotate every closure parameter with its type and return a `String`. The body
+/// moves into a generated struct, so it can't capture local variables. Use
+/// ``FunctionTool`` when a tool needs surrounding state.
 @freestanding(expression)
-public macro Tool(
+public macro Tool<each Input>(
     _ name: String,
-    _ description: String
-) = #externalMacro(module: "SwarmMacros", type: "InlineToolMacro")
+    _ description: String,
+    _ execute: (repeat each Input) async throws -> String
+) -> any Tool = #externalMacro(module: "SwarmMacros", type: "InlineToolMacro")
 
 // MARK: - @Builder Macro
 

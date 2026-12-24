@@ -13,7 +13,7 @@ import Testing
 @Tool("Echoes a greeting")
 struct GreetingTool {
     @Parameter("Who to greet")
-    var person: String = ""
+    var person: String
 
     @Parameter("Greeting word", default: "Hello")
     var greeting: String = "Hello"
@@ -34,7 +34,7 @@ struct Forecast: Codable, Sendable {
 @Tool("Returns a structured forecast")
 struct ForecastTool {
     @Parameter("City")
-    var city: String = ""
+    var city: String
 
     @Parameter("Scale factor")
     var scale: Float = 1
@@ -47,7 +47,7 @@ struct ForecastTool {
 @Tool("Counts list items")
 struct CountTool {
     @Parameter("Items")
-    var items: [String] = []
+    var items: [String]
 
     @Parameter("Optional label")
     var label: String?

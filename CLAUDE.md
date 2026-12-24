@@ -71,7 +71,7 @@ Swarm/
 │   ├── ContextCoreEngine/         # In-tree ContextCore engine (Integrations)
 │   ├── ContextCore/               # In-tree ContextCore façade (Integrations)
 │   ├── SwarmMacros/               # Compiler plugin (@Tool, @Parameter,
-│   │                              #   @Traceable, #Prompt, builders)
+│   │                              #   #Tool, #Prompt, builders)
 │   ├── SwarmMCP/                  # MCP server adapter product (MCP trait)
 │   ├── SwarmOpenTelemetry/        # OTel tracing + OTLP/HTTP export product
 │   │                              #   (OpenTelemetry trait)

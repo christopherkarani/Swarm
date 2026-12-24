@@ -116,7 +116,7 @@ public struct InlineToolMacro: ExpressionMacro {
         let generated: ExprSyntax = """
         {
             struct \(raw: inputStructName): Codable, Sendable {\(raw: inputBody)}
-            struct \(raw: toolStructName): Tool, Sendable {
+            struct \(raw: toolStructName): SwarmTool {
                 typealias Input = \(raw: inputStructName)
                 typealias Output = String
                 let name = \(literal: toolName)

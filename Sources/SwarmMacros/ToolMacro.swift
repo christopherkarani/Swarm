@@ -88,9 +88,7 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
 
         // 4. Generate init if not present
         if !hasInit(in: declaration) {
-            members.append("""
-                public init() {}
-                """)
+            members.append(generateInit(for: structDecl, parameters: parameters))
         }
 
         // 5. Generate Tool protocol members: Input struct, Output typealias, typed execute
@@ -125,8 +123,10 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         guard diagnostics.isEmpty else {
             return []
         }
-        // Add Tool and Sendable conformance (AnyJSONTool bridging is handled by AnyJSONToolAdapter)
-        let toolExtension = try ExtensionDeclSyntax("extension \(type): Tool, Sendable {}")
+        // Add Tool and Sendable conformance (AnyJSONTool bridging is handled by AnyJSONToolAdapter).
+        // `SwarmTool` rather than `Tool`, which is ambiguous when the file also
+        // imports FoundationModels.
+        let toolExtension = try ExtensionDeclSyntax("extension \(type): SwarmTool, Sendable {}")
         return [toolExtension]
     }
 
@@ -230,10 +230,10 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
                         isOptional: mapped.isTypeOptional || defaultValue != nil,
                         typeIsOptional: mapped.isTypeOptional,
                         defaultValue: defaultValue,
+                        hasPropertyInitializer: binding.initializer != nil,
                         sendableDefaultLiteral: sendableDefault,
                         schemaLiteral: mapped.schemaLiteral,
-                        oneOfOptions: oneOfOptions,
-                        hasExplicitDefault: paramDefault != nil
+                        oneOfOptions: oneOfOptions
                     ))
 
                 case let .diagnostic(diagnostic):
@@ -295,6 +295,117 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
             return true
         }
         return false
+    }
+
+    /// Generates the tool's initializer.
+    ///
+    /// Two kinds of stored property have no value yet and must be set here:
+    /// - Required `@Parameter` properties get a placeholder. `execute(_:)`
+    ///   overwrites every parameter from the decoded arguments before the
+    ///   user's `execute()` runs, so the placeholder is never observed.
+    /// - Dependencies (stored properties without `@Parameter` or a default,
+    ///   such as `let store: NoteStore`) become initializer arguments.
+    private static func generateInit(
+        for declaration: StructDeclSyntax,
+        parameters: [ParameterInfo]
+    ) -> DeclSyntax {
+        let dependencies = extractDependencies(from: declaration)
+        let placeholders = parameters
+            .filter { !$0.hasPropertyInitializer && !$0.swiftType.hasSuffix("?") }
+            .map { param in
+                let value = param.defaultValue
+                    ?? (param.typeIsOptional ? "nil" : placeholderValue(for: param.swiftType))
+                return "self.\(param.name) = \(value)"
+            }
+
+        guard !dependencies.isEmpty || !placeholders.isEmpty else {
+            return "public init() {}"
+        }
+
+        // A public initializer can't mention a non-public type, so only claim
+        // `public` when every dependency is itself declared public.
+        let isPublic = dependencies.allSatisfy(\.isPublic)
+        let arguments = dependencies.map(\.initializerArgument).joined(separator: ", ")
+        let assignments = (dependencies.map { "self.\($0.name) = \($0.name)" } + placeholders)
+            .joined(separator: "\n    ")
+        return """
+            \(raw: isPublic ? "public " : "")init(\(raw: arguments)) {
+                \(raw: assignments)
+            }
+            """
+    }
+
+    /// A stored property the caller must supply when creating the tool.
+    struct Dependency {
+        let name: String
+        let type: TypeSyntax
+        let isPublic: Bool
+
+        var initializerArgument: String {
+            let isFunction = type.is(FunctionTypeSyntax.self)
+                || type.as(AttributedTypeSyntax.self)?.baseType.is(FunctionTypeSyntax.self) == true
+            return "\(name): \(isFunction ? "@escaping " : "")\(type.trimmedDescription)"
+        }
+    }
+
+    /// Finds stored properties that have neither `@Parameter` nor a value.
+    ///
+    /// Internal (not private) so ``IntentToolMacro`` can reject tools it can't
+    /// build with `init()`.
+    static func extractDependencies(from declaration: StructDeclSyntax) -> [Dependency] {
+        declaration.memberBlock.members.flatMap { member -> [Dependency] in
+            guard let varDecl = member.decl.as(VariableDeclSyntax.self),
+                  varDecl.attributes.isEmpty,
+                  !varDecl.modifiers.contains(where: { ["static", "lazy"].contains($0.name.text) })
+            else {
+                return []
+            }
+            let isLet = varDecl.bindingSpecifier.tokenKind == .keyword(.let)
+            let isPublic = varDecl.modifiers.contains { $0.name.text == "public" }
+
+            // `let a, b: T` annotates only the last binding, so carry it back.
+            var trailingType: TypeSyntax?
+            return varDecl.bindings.reversed().compactMap { binding -> Dependency? in
+                trailingType = binding.typeAnnotation?.type ?? trailingType
+                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+                      let type = trailingType,
+                      binding.initializer == nil,
+                      isStored(binding),
+                      isLet || !isOptional(type)
+                else {
+                    return nil
+                }
+                return Dependency(name: name, type: type, isPublic: isPublic)
+            }.reversed()
+        }
+    }
+
+    /// Whether the binding has storage: no accessors, or only observers.
+    private static func isStored(_ binding: PatternBindingSyntax) -> Bool {
+        guard let accessorBlock = binding.accessorBlock else { return true }
+        guard case let .accessors(accessors) = accessorBlock.accessors else { return false }
+        return accessors.allSatisfy { ["willSet", "didSet"].contains($0.accessorSpecifier.text) }
+    }
+
+    private static func isOptional(_ type: TypeSyntax) -> Bool {
+        type.is(OptionalTypeSyntax.self)
+            || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
+            || type.as(IdentifierTypeSyntax.self)?.name.text == "Optional"
+    }
+
+    /// A value of `swiftType` for a required parameter that hasn't been decoded yet.
+    ///
+    /// Covers exactly the types `ParameterTypeMapping` accepts; anything else is
+    /// already a compile error.
+    private static func placeholderValue(for swiftType: String) -> String {
+        if swiftType.hasPrefix("[") || swiftType.hasPrefix("Array<") || swiftType.hasPrefix("Swift.Array<") {
+            return "[]"
+        }
+        switch swiftType.replacingOccurrences(of: "Swift.", with: "") {
+        case "String": return "\"\""
+        case "Bool": return "false"
+        default: return "0"
+        }
     }
 
     /// Generates the parameters array code.
@@ -532,13 +643,13 @@ struct ParameterInfo {
     let isOptional: Bool
     let typeIsOptional: Bool
     let defaultValue: String?
+    /// Whether the property itself is declared with `= value`. A default given
+    /// only as `@Parameter(default:)` doesn't initialize the property.
+    let hasPropertyInitializer: Bool
     let sendableDefaultLiteral: String?
     let schemaLiteral: String
     /// Allowed values from `@Parameter(oneOf:)`, if any.
     var oneOfOptions: [String]?
-    /// True when the default came from `@Parameter(default:)` rather than the
-    /// property initializer.
-    var hasExplicitDefault = false
 }
 
 // MARK: - MacroError

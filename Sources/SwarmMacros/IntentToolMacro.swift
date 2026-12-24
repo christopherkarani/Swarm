@@ -60,6 +60,15 @@ public struct IntentToolMacro: MemberMacro {
             ])
         }
 
+        // The intent builds the tool with `init()`, so a tool that needs
+        // dependencies passed to its initializer can't be bridged.
+        let dependencies = ToolMacro.extractDependencies(from: structDecl)
+        if !dependencies.isEmpty {
+            throw DiagnosticsError(diagnostics: [
+                IntentMacroDiagnostic.toolHasDependencies(names: dependencies.map(\.name)).diagnostic(at: node),
+            ])
+        }
+
         let typeName = structDecl.name.text
         let arguments = IntentMacroArguments(node)
         let title = arguments.string(at: 0, label: nil) ?? deriveTitle(fromTypeName: typeName)
@@ -296,19 +305,12 @@ struct IntentParameterSpec {
             return .failure(.unsupportedIntentParameter(name: parameter.name, type: parameter.swiftType))
         }
 
-        // `@Tool` structs need an initial value on every stored property, so
-        // `var city: String = ""` is usually a placeholder rather than a real
-        // default. Treat empty string/array *initializers* as "no default" so
-        // Siri asks for the value instead of silently running with "". An
-        // explicit `@Parameter(default: "")` is kept.
-        let defaultExpression: String?
-        let value = parameter.defaultValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let value, value != "nil",
-           parameter.hasExplicitDefault || !["\"\"", "[]"].contains(value) {
-            defaultExpression = value
-        } else {
-            defaultExpression = nil
-        }
+        // A parameter with no default (`@Parameter var city: String`) stays
+        // required, so Siri asks for it. Any default the tool declares,
+        // including `""`, carries over unchanged.
+        let defaultExpression = parameter.defaultValue
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0 == "nil" ? nil : $0 }
 
         return .success(IntentParameterSpec(
             name: parameter.name,
@@ -370,6 +372,7 @@ enum IntentMacroDiagnostic: DiagnosticMessage {
     case genericToolUnsupported
     case missingToolAttribute
     case unsupportedIntentParameter(name: String, type: String)
+    case toolHasDependencies(names: [String])
     case agentIntentRequiresStruct
     case missingTitle
     case missingMakeAgent
@@ -382,6 +385,7 @@ enum IntentMacroDiagnostic: DiagnosticMessage {
         case .genericToolUnsupported: "genericToolUnsupported"
         case .missingToolAttribute: "missingToolAttribute"
         case .unsupportedIntentParameter: "unsupportedIntentParameter"
+        case .toolHasDependencies: "toolHasDependencies"
         case .agentIntentRequiresStruct: "agentIntentRequiresStruct"
         case .missingTitle: "missingTitle"
         case .missingMakeAgent: "missingMakeAgent"
@@ -401,6 +405,11 @@ enum IntentMacroDiagnostic: DiagnosticMessage {
             """
             Parameter '\(name)' has type '\(type)', which App Intents cannot represent. \
             @IntentTool supports String, Int, Double, Float, Bool, arrays of those, and Optional of those.
+            """
+        case let .toolHasDependencies(names):
+            """
+            @IntentTool builds the tool with init(), but it needs \(names.map { "'\($0)'" }.joined(separator: ", ")) \
+            passed to its initializer. Give each a default value or bridge the tool with SwarmIntentBridge.run(_:arguments:).
             """
         case .agentIntentRequiresStruct:
             "@AgentIntent can only be applied to a struct"

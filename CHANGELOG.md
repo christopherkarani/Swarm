@@ -21,16 +21,34 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   registered in `SwarmAgentDirectory` as App Entities. Bridged tools run
   through `ToolRegistry`, so guardrails still apply. See
   `docs/guide/app-intents.md`.
+- `SwarmTool`, another name for the `Tool` protocol. Use it in files that also
+  import Apple's `FoundationModels`, where `Tool` alone is ambiguous.
+- `@Tool` structs can hold dependencies: a stored property without `@Parameter`
+  and without a default becomes an argument of the generated initializer.
+- `@ToolBuilder` accepts any `AnyJSONTool`, one or an array, so
+  `agent.asTool()`, `WebSearchTool`, MCP tools and custom dynamic tools work in
+  the `Agent` initializer.
 
 ### Changed
 
 - Conversation history rendering goes through one unified renderer (#266).
 
+### Removed
+
+- `@Traceable`. It never compiled as documented. Agents already trace every tool
+  call through the agent's `tracer`.
+
 ### Fixed
 
-- `WorkflowDurableApprovalConcurrencyTests` imports `HiveCore` only under
-  `SWARM_INTEGRATIONS`, so lean (`SWARM_OMIT_INTEGRATION_TARGETS=1`) test
-  builds compile again.
+- `@Tool` with a required `@Parameter` compiles outside Swarm's own tests. The
+  generated initializer left required properties unset.
+- `@Tool` compiles in files that import Apple's `FoundationModels`.
+- `#Tool` accepts its closure argument. Before, no use of it compiled.
+- `stop()` on the HTTP and ElevenLabs voice adapters no longer deadlocks on
+  Linux when it races a response that is finishing, and streamed ElevenLabs
+  synthesis now ends with `VoiceError.cancelled` on Linux instead of
+  completing normally. Already-cancelled callers now fail with
+  `VoiceError.cancelled` before any request is sent.
 
 ## [0.6.6] - 2026-09-26
 

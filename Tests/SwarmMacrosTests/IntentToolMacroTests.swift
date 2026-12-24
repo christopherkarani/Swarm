@@ -28,7 +28,7 @@ final class IntentToolMacroTests: XCTestCase {
                 @IntentTool("Get Weather")
                 struct WeatherTool {
                     @Parameter("City name")
-                    var city: String = ""
+                    var city: String
 
                     @Parameter("Temperature units", oneOf: ["celsius", "fahrenheit"])
                     var units: String = "celsius"
@@ -40,9 +40,9 @@ final class IntentToolMacroTests: XCTestCase {
                     var scale: Float?
 
                     @Parameter("Tags")
-                    var tags: [String] = []
+                    var tags: [String]
 
-                    @Parameter("Note", default: "")
+                    @Parameter("Note")
                     var note: String = ""
 
                     func execute() async throws -> String { "" }
@@ -52,7 +52,7 @@ final class IntentToolMacroTests: XCTestCase {
                 @Tool("Gets the weather for a city")
                 struct WeatherTool {
                     @Parameter("City name")
-                    var city: String = ""
+                    var city: String
 
                     @Parameter("Temperature units", oneOf: ["celsius", "fahrenheit"])
                     var units: String = "celsius"
@@ -64,9 +64,9 @@ final class IntentToolMacroTests: XCTestCase {
                     var scale: Float?
 
                     @Parameter("Tags")
-                    var tags: [String] = []
+                    var tags: [String]
 
-                    @Parameter("Note", default: "")
+                    @Parameter("Note")
                     var note: String = ""
 
                     func execute() async throws -> String { "" }
@@ -219,6 +219,45 @@ final class IntentToolMacroTests: XCTestCase {
                     DiagnosticSpec(
                         message: "@IntentTool cannot be applied to a generic struct; App Intents must be concrete types",
                         line: 7,
+                        column: 1
+                    ),
+                ],
+                macros: intentMacros
+            )
+        #else
+            throw XCTSkip("macros are only supported when running tests for the host platform")
+        #endif
+    }
+
+    func testRejectsToolsThatNeedDependencies() throws {
+        #if canImport(SwarmMacros)
+            assertMacroExpansion(
+                """
+                @Tool("Saves a note")
+                @IntentTool
+                struct SaveNoteTool {
+                    let store: NoteStore
+
+                    @Parameter("Text")
+                    var text: String
+                }
+                """,
+                expandedSource: """
+                @Tool("Saves a note")
+                struct SaveNoteTool {
+                    let store: NoteStore
+
+                    @Parameter("Text")
+                    var text: String
+                }
+                """,
+                diagnostics: [
+                    DiagnosticSpec(
+                        message: """
+                        @IntentTool builds the tool with init(), but it needs 'store' \
+                        passed to its initializer. Give each a default value or bridge the tool with SwarmIntentBridge.run(_:arguments:).
+                        """,
+                        line: 2,
                         column: 1
                     ),
                 ],

@@ -26,7 +26,7 @@ Add `@IntentTool` next to `@Tool`:
 @IntentTool("Get Weather")
 struct WeatherTool {
     @Parameter("City name")
-    var city: String = ""
+    var city: String
 
     @Parameter("Temperature units", oneOf: ["celsius", "fahrenheit"])
     var units: String = "celsius"
@@ -80,10 +80,13 @@ let agent = try Agent("You help plan trips.") { WeatherTool() }
 | `@Parameter(oneOf:)` | `String` with a `DynamicOptionsProvider` |
 | `@Parameter(default: x)` or `= x` | `default: x` |
 
-`@Tool` needs an initial value on every stored property, so an empty
-placeholder (`= ""` or `= []`) is treated as "no default". Siri asks for
-that value instead of running the tool with an empty string. Use
-`@Parameter("…", default: "")` if you really want an empty default.
+A parameter without a default (`@Parameter("City") var city: String`) is
+required, so Siri asks for it. A default such as `= ""` carries over as-is.
+
+`@IntentTool` creates the tool with `init()`, so a tool with dependencies
+(stored properties without `@Parameter` or a default, such as
+`let store: NoteStore`) is a compile error. Give each dependency a default,
+or write the intent by hand and call `SwarmIntentBridge.run(_:arguments:)`.
 
 Nested arrays, arrays of optionals, and anything `@Tool` itself rejects are
 compile errors.
