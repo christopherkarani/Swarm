@@ -155,13 +155,17 @@ struct AgentWorkspaceTests {
 
         let session = InMemorySession(sessionId: "workspace-seed")
         try await session.addItems([
-            .user("Session history includes the violet-signal marker.")
+            .user("Session history includes the violet-signal marker."),
+            .assistant("Noted."),
+            .user("A newer question that fills the history window."),
+            .assistant("A newer answer.")
         ])
 
         let agent = try Agent.onDevice(
             "Local agent instructions.",
             workspace: workspace,
-            configuration: AgentConfiguration(name: "workspace-seed", defaultTracingEnabled: false),
+            configuration: AgentConfiguration(name: "workspace-seed", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
             inferenceProvider: MockInferenceProvider(responses: ["ok"])
         )
 
@@ -203,11 +207,12 @@ struct AgentWorkspaceTests {
             .user("Second session includes the cobalt-session marker.")
         ])
 
+        let provider = MockInferenceProvider(responses: ["first", "second"])
         let agent = try Agent.onDevice(
             "Local agent instructions.",
             workspace: workspace,
             configuration: AgentConfiguration(name: "workspace-switch", defaultTracingEnabled: false),
-            inferenceProvider: MockInferenceProvider(responses: ["first", "second"])
+            inferenceProvider: provider
         )
 
         _ = try await agent.run("First turn.", session: firstSession)
@@ -218,9 +223,13 @@ struct AgentWorkspaceTests {
             return
         }
 
+        // The session's own messages reach the model as history, not through memory.
+        let secondPrompt = try #require(await provider.generateMessageCalls.last).messages.map(\.content)
+        #expect(secondPrompt.contains("Second session includes the cobalt-session marker."))
+        #expect(!secondPrompt.contains { $0.contains("amber-session marker") })
+
         let context = await memory.context(for: "amber cobalt silver branch", tokenLimit: 800)
         #expect(context.contains("silver-branch marker"))
-        #expect(context.contains("cobalt-session marker"))
         #expect(!context.contains("amber-session marker"))
     }
     #endif

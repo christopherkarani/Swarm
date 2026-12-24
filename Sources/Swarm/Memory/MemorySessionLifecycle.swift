@@ -27,6 +27,9 @@ public extension Memory {
 
     /// Default policy: automatic session seeding is allowed.
     nonisolated var allowsAutomaticSessionSeeding: Bool { true }
+
+    /// Default policy: conversation turns stay in the session.
+    nonisolated var recordsConversationTurns: Bool { false }
 }
 
 public extension Memory {

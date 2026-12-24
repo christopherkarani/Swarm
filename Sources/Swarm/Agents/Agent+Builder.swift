@@ -24,7 +24,7 @@ public extension Agent {
     ///   - instructions: System instructions defining agent behavior. Default: ""
     ///   - tools: Tools available to the agent. Default: []
     ///   - inferenceProvider: Optional custom inference provider. Default: nil
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - tracer: Optional tracer for observability. Default: nil
     ///   - configuration: Additional agent configuration settings. Default: .default
     ///   - inputGuardrails: Input validation guardrails. Default: []
@@ -88,7 +88,7 @@ public extension Agent {
     ///   - instructions: System instructions. Default: ""
     ///   - tools: Tools available to the agent. Default: []
     ///   - inferenceProvider: Optional inference provider. Default: nil
-    ///   - memory: Optional explicit memory override. Default: ContextCore+Wax `DefaultAgentMemory` when Integrations is enabled; otherwise `SlidingWindowMemory`
+    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
     ///   - tracer: Optional tracer. Default: nil
     ///   - configuration: Additional configuration. Default: .default
     ///   - inputGuardrails: Input guardrails. Default: []

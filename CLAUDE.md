@@ -117,7 +117,7 @@ swift test --filter SwarmTests.WorkflowTests   # Run a single suite
 ### Integrations trait (off by default)
 
 Default consumers get lean Swarm (core + Foundation Models). Enable the
-`Integrations` trait for durable Hive workflows, ContextCore+Wax default
+`Integrations` trait for durable Hive workflows, ContextCore and Wax
 memory, Membrane adapters, and web helpers.
 
 HiveCore, Membrane (`MembraneCore` / `Membrane` / `MembraneContextCore`), and

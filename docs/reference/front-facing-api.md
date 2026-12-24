@@ -5,7 +5,7 @@ This document describes the V3 public API surface of Swarm.
 ## Integrations trait
 
 Default package consumption is **lean** (Integrations off): core Swarm + Apple
-Foundation Models. Opt in for durable Hive workflows, ContextCore+Wax default
+Foundation Models. Opt in for durable Hive workflows, ContextCore and Wax
 memory, Membrane adapters, and web helpers:
 
 ```swift
@@ -18,7 +18,7 @@ memory, Membrane adapters, and web helpers:
 
 | Surface | Lean default | With Integrations |
 |---------|--------------|-------------------|
-| `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `DefaultAgentMemory` (ContextCore + Wax) |
+| `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `ContextCoreMemory` (in process). Pass `waxStoreURL:` for `DefaultAgentMemory` (ContextCore + Wax) |
 | `DurableWorkflow` execute / resume | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine |
 | Membrane / web helpers | Unavailable or no-op; `WebSearchTool` warns at init and throws on execute | Linked and active |
 | Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until `SemanticEmbeddingAvailability.ensureModelAvailable()` (or a bundled/cached MiniLM)
@@ -427,9 +427,11 @@ public actor Conversation {
 }
 ```
 
-`send(_:)` appends the user message and final assistant result to the transcript.
-`stream(_:)` exposes raw events and does not mutate transcript history; use
-`streamText(_:)` when you want streamed text collected and appended. `branch()`
+`send(_:)`, `stream(_:)` and `streamText(_:)` all append the user message and the
+final assistant output to the transcript, and they run one at a time in call
+order. `stream(_:)` gives you the events; `streamText(_:)` returns the final text.
+Without a `session:`, the conversation creates its own `InMemorySession`, so
+several conversations can share one agent. `branch()`
 creates an isolated conversation with the current transcript and, when supported
 by the runtime or session, branched execution state.
 
@@ -812,12 +814,28 @@ When an agent is created without an explicit `memory:` argument, Swarm uses
 
 ```swift
 // Trait-aware package default (prefer over constructing integration types yourself)
-public static func makeDefaultMemory() throws -> any Memory
-// Integrations on  → DefaultAgentMemory (ContextCore + Wax), all platforms
+public static func makeDefaultMemory(waxStoreURL: URL? = nil) throws -> any Memory
+// Integrations on  → ContextCoreMemory, or DefaultAgentMemory at waxStoreURL
 // Integrations off → SlidingWindowMemory
-// Query DefaultAgentMemory.isSemanticMemoryAvailable when using the Integrations default.
+// Query DefaultAgentMemory.isSemanticMemoryAvailable when using that memory.
 // Call SemanticEmbeddingAvailability.ensureModelAvailable() to download MiniLM.
 // downloadsEmbeddingModelAutomatically (default false) logs and continues on failure.
+```
+
+The default memory lives in the process and nothing is written to disk. With a
+session it only supplies turns that are too old for the prompt window
+(`AgentConfiguration.sessionHistoryLimit`).
+
+A memory you pass to an agent is yours: Swarm copies a session's older turns into
+it only when it starts out empty, and then only for that one session. Recalled
+text reaches the model as a separate message, not as instructions.
+
+To recall past conversations after a restart, opt in to a store and give each
+person their own:
+
+```swift
+let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: storeURL))
+let agent = try Agent("You are a health coach.", memory: memory)
 ```
 
 Pass an explicit factory when you want a fixed backend regardless of traits:
@@ -872,14 +890,18 @@ public protocol Memory: Actor, Sendable {
     // Automatic seeding policy (default: true)
     nonisolated var allowsAutomaticSessionSeeding: Bool { get }
 
+    // Store every finished turn here (default: false)
+    nonisolated var recordsConversationTurns: Bool { get }
+
     // Prompt labels for retrieved context (default: nil)
     nonisolated var memoryPromptMetadata: MemoryPromptMetadata? { get }
 }
 ```
 
-`MemoryPromptMetadata(title:guidance:priority:)` labels memory context in
-system prompts; `nil` renders under the generic "Relevant Context from Memory"
-heading with no guidance text.
+`MemoryPromptMetadata(title:guidance:priority:)` labels memory context; `nil`
+renders under the generic "Relevant Context from Memory" heading with no guidance
+text. The title and the recalled text go into their own user message. Only the
+guidance, which your app wrote, is added to the system message.
 
 Memory lifecycle, retrieval, seeding, and prompt metadata are direct
 requirements on `Memory` with defaults; implement them on the memory type
@@ -1385,7 +1407,7 @@ let greet = #Tool("greet", "Greets a person") { (name: String) in
 
 ## 14) Companion products
 
-The package exports four public library products:
+The package exports five public library products:
 
 | Product | Source surface | Public entry points |
 |---------|----------------|---------------------|
@@ -1393,6 +1415,7 @@ The package exports four public library products:
 | `SwarmOpenTelemetry` | `Sources/SwarmOpenTelemetry` | Requires `traits: ["OpenTelemetry"]`. `OpenTelemetryInferenceProvider`, `InferenceProvider.instrumentedWithOpenTelemetry(...)`, `AgentRuntime.instrumentedWithOpenTelemetry(...)`, `OTLPHTTPTraceExporter`, `OpenTelemetryTracing`, `OpenTelemetryTracePropagation`, and `SwarmRuntimeTracer` |
 | `SwarmMCP` | `Sources/SwarmMCP` | Requires `traits: ["MCP"]`. `SwarmMCPServerService`, `SwarmMCPToolCatalog`, `SwarmMCPToolExecutor`, `SwarmMCPToolExecutionError`, and `SwarmMCPToolRegistryAdapter`. Swarm's MCP *client* stays in the `Swarm` product and does not need this trait. |
 | `SwarmAppIntents` | `Sources/SwarmAppIntents` | No trait required. `@IntentTool` / `@AgentIntent` macros, `SwarmAgentEntity`, `SwarmAgentEntityQuery`, `AskSwarmAgentIntent`, and `SwarmAppIntentsPackage` (Apple platforms, `canImport(AppIntents)`); `SwarmIntentBridge`, `SwarmIntentError`, `SwarmIntentArgument`, and `SwarmAgentDirectory` on every platform. See [App Intents](../guide/app-intents.md). |
+| `SwarmTesting` | `Sources/SwarmTesting` | No trait required. `ScriptedProvider`, a scripted `InferenceProvider` for app test targets that returns canned replies or tool calls and records each `Request`. |
 
 ### OpenTelemetry wrappers
 

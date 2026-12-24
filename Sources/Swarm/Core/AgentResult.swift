@@ -297,6 +297,20 @@ extension AgentResult {
             return self
         }
 
+        /// Tool calls that finished, in completion order.
+        package func completedToolInvocations() -> [ToolInvocation] {
+            lock.lock()
+            defer { lock.unlock() }
+            return completedInvocations
+        }
+
+        /// Tool calls that started and have no result yet.
+        package func unfinishedToolCalls() -> [ToolCall] {
+            lock.lock()
+            defer { lock.unlock() }
+            return pendingCalls
+        }
+
         /// Gets the current output.
         package func getOutput() -> String {
             lock.lock()

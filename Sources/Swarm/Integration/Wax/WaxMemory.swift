@@ -41,6 +41,9 @@ public actor WaxMemory: Memory {
     }
 
     /// Creates a Wax-backed memory store.
+    ///
+    /// A store can be open once per process. To use it from several agents,
+    /// pass them the same `WaxMemory`.
     /// - Parameters:
     ///   - url: Location of the Wax database.
     ///   - embedder: Optional embedding provider for vector search.
@@ -50,6 +53,8 @@ public actor WaxMemory: Memory {
         embedder: (any WaxVectorSearch.EmbeddingProvider)? = nil,
         configuration: Configuration = .default
     ) async throws {
+        let reservation = try await OpenWaxStores.shared.reserve(url)
+        self.reservation = reservation
         self.url = url
         self.embedder = embedder
         self.configuration = configuration
@@ -79,6 +84,7 @@ public actor WaxMemory: Memory {
 
         self.persistedMessages = loadedMessages
         self.persistedMessageIDs = Set(loadedMessages.map(\.id))
+        await OpenWaxStores.shared.bind(self, to: reservation)
     }
 
     public func add(_ message: MemoryMessage) async {
@@ -182,6 +188,7 @@ public actor WaxMemory: Memory {
     // MARK: Private
 
     private var store: Wax.Memory
+    private let reservation: OpenWaxStores.Reservation
     private let configuration: Configuration
     private let url: URL
     private let embedder: (any WaxVectorSearch.EmbeddingProvider)?
@@ -424,7 +431,10 @@ public actor WaxMemory: Memory {
 }
 
 public extension WaxMemory {
-    /// Default persistent store location used when Swarm creates a durable Wax-backed memory automatically.
+    /// Persistent store location that ``DefaultAgentMemory`` uses when you don't pass one.
+    ///
+    /// Every memory at this location shares one store. Pass your own URL to
+    /// keep the memories of different people or features apart.
     static var defaultStoreURL: URL {
         makeDefaultStoreURL()
     }

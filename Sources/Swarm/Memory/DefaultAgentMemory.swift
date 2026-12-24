@@ -9,10 +9,19 @@
 import ContextCore
 import Foundation
 
-/// Default Swarm memory stack.
+/// Memory that recalls past conversations, also after the app restarts.
 ///
-/// ContextCore remains the primary working-memory layer for multi-turn coding
-/// context. Wax is used as the durable long-term layer for persisted recall.
+/// ContextCore keeps the working context and Wax stores every turn on disk.
+/// Agents don't use this unless you ask for it:
+///
+/// ```swift
+/// let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: storeURL))
+/// let agent = try Agent("You are a health coach.", memory: memory)
+/// ```
+///
+/// What one run stores can appear in the prompt of any later run that uses the
+/// same store, whichever session or agent it belongs to. Give each person, and
+/// each agent that shouldn't share, its own store URL.
 public actor DefaultAgentMemory: Memory {
     public struct Configuration: Sendable {
         public static var `default`: Self {
@@ -55,6 +64,9 @@ public actor DefaultAgentMemory: Memory {
     public nonisolated let memoryPromptGuidance: String?
     public nonisolated let memoryPriority: MemoryPriorityHint = .primary
     public nonisolated let allowsAutomaticSessionSeeding = true
+
+    /// `true`: this stack exists to recall earlier conversations.
+    public nonisolated let recordsConversationTurns = true
 
     public nonisolated var memoryPromptMetadata: MemoryPromptMetadata? {
         MemoryPromptMetadata(
@@ -229,6 +241,8 @@ public actor DefaultAgentMemory: Memory {
         }
         if let waxMemory {
             await waxMemory.clear()
+        } else if let openMemory = await OpenWaxStores.shared.openMemory(at: configuration.waxStoreURL) {
+            await openMemory.clear()
         } else {
             try? FileManager.default.removeItem(at: configuration.waxStoreURL)
         }
@@ -271,16 +285,14 @@ public actor DefaultAgentMemory: Memory {
             return try await waxMemoryTask.value
         }
 
-        // Memoize the in-flight construction: concurrent callers must join it
-        // instead of opening the same store twice. Wax takes an exclusive
-        // file lock per open, so a second concurrent open blocks until the
-        // first closes — which never happens while it is stored here.
+        // Memoize the in-flight construction so concurrent callers join it.
+        // `OpenWaxStores` does the same across instances that use one store.
         // Detached (with captured values) so awaiting it never re-enters
         // this actor.
         let url = configuration.waxStoreURL
         let waxConfiguration = configuration.waxConfiguration
         let task = Task.detached {
-            try await WaxMemory(url: url, configuration: waxConfiguration)
+            try await OpenWaxStores.shared.memory(at: url, configuration: waxConfiguration)
         }
         waxMemoryTask = task
         do {

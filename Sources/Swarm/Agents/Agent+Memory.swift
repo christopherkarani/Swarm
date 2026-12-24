@@ -7,43 +7,48 @@
 import Foundation
 
 extension Agent {
-    func persistNoSessionTurn(
-        userMessage: MemoryMessage,
-        transcriptMessages: [MemoryMessage],
-        to memory: any Memory
+    /// Adds a finished turn to memory when that memory keeps the conversation.
+    ///
+    /// The session is the record of a conversation, so memory only gets the turn
+    /// when it asks for it (``Memory/recordsConversationTurns``) or when the run
+    /// has no session and uses the agent's default memory. Tool results are left
+    /// out because the turn already added them as they arrived.
+    func recordTurnInMemory(
+        _ items: [MemoryMessage],
+        session: (any Session)?,
+        dependencies: AgentTurnDependencies
     ) async {
-        let messages = ([userMessage] + transcriptMessages).filter { message in
-            message.role == .user || message.role == .assistant
+        guard let memory = dependencies.memory else { return }
+
+        if !memory.recordsConversationTurns {
+            guard session == nil, dependencies.shouldPersistNoSessionTurnToDefaultMemory else { return }
+            let key = memoryObjectIdentifier(memory)
+            // A session run may have taken over the default memory meanwhile.
+            guard await runEnvironment.defaultMemorySessionTracker.belongsToSession(key) == false else { return }
         }
 
-        for message in messages {
+        for message in items where message.role == .user || message.role == .assistant {
             await memory.add(message)
         }
     }
 
     /// Creates the package default memory for agents that do not pass one explicitly.
     ///
-    /// With the Integrations trait: ContextCore+Wax ``DefaultAgentMemory`` on
-    /// all platforms (portable CPU/hash backends on Linux, Metal/CoreML
-    /// acceleration on Apple). Without Integrations (lean default):
-    /// ``SlidingWindowMemory``.
+    /// The default memory lives in the process and belongs to one agent. With the
+    /// Integrations trait it is a ``ContextCoreMemory``, otherwise a
+    /// ``SlidingWindowMemory``. Nothing is written to disk.
+    ///
     /// Prefer this over constructing integration types from macros or client code so
     /// trait gating stays inside the Swarm module.
-    /// - Parameter waxStoreURL: Explicit location of the durable Wax store.
-    ///   When `nil`, the store lands under the installed ephemeral root
-    ///   (``SwarmDefaultStoreLocation/installEphemeralRoot(_:)``) when one is
-    ///   present, and in the durable Application-Support location otherwise.
+    /// - Parameter waxStoreURL: Pass a location to get a ``DefaultAgentMemory``
+    ///   that stores every turn there and recalls it after a restart. Ignored
+    ///   without the Integrations trait.
     public static func makeDefaultMemory(waxStoreURL: URL? = nil) throws -> any Memory {
         #if SWARM_INTEGRATIONS && canImport(ContextCore)
-        let resolvedWaxStoreURL = waxStoreURL ?? SwarmDefaultStoreLocation.installedEphemeralRoot.map {
-            WaxMemory.makeEphemeralStoreURL(under: $0)
+        guard let waxStoreURL else {
+            return try ContextCoreMemory()
         }
-        guard let resolvedWaxStoreURL else {
-            return try DefaultAgentMemory()
-        }
-        return try DefaultAgentMemory(configuration: DefaultAgentMemory.Configuration(
-            waxStoreURL: resolvedWaxStoreURL
-        ))
+        return try DefaultAgentMemory(configuration: DefaultAgentMemory.Configuration(waxStoreURL: waxStoreURL))
         #else
         // Lean builds (Integrations off). ContextCore links on all platforms
         // when Integrations is on, so this branch is trait-only, not platform-gated.
