@@ -302,9 +302,9 @@ struct DocumentationFreshnessTests {
         let frontFacing = try readRepoFile("docs/reference/front-facing-api.md")
         let catalog = try readRepoFile("docs/reference/api-catalog.md")
 
-        #expect(source.contains("public macro Tool(\n    _ name: String,\n    _ description: String"))
+        #expect(source.contains("public macro Tool<each Input>(\n    _ name: String,\n    _ description: String"))
         #expect(frontFacing.contains("`#Tool(\"name\", \"description\")`"))
-        #expect(catalog.contains("Tool(_:_:)"))
+        #expect(catalog.contains("Tool(_:_:_:)"))
     }
 
     @Test("getting started uses current memory anchor")

@@ -257,6 +257,32 @@ struct WebSearchTool {
 
 Supported parameter types are `String`, `Int`, `Double`/`Float`, `Bool`, arrays of those, and `Optional` thereof. Dictionaries and other types are compile errors — use `FunctionTool` for `.any` or object schemas.
 
+#### Tools that need something from your app
+
+A stored property without `@Parameter` is a dependency. Declare it with `let` and
+no default, and pass it when you create the tool. The model never sees it:
+
+```swift
+@Tool("Saves a note")
+struct SaveNoteTool {
+    let store: NoteStore
+
+    @Parameter("The note's text")
+    var text: String
+
+    func execute() async throws -> String {
+        try await store.add(text)
+        return "Saved."
+    }
+}
+
+let agent = try Agent("Help me keep notes.") {
+    SaveNoteTool(store: store)
+}
+```
+
+The dependency has to be `Sendable`. An actor is the usual choice.
+
 ### `FunctionTool` (one-off closures)
 
 For quick inline tools that do not need a full struct:

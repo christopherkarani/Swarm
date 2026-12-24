@@ -1259,6 +1259,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
+| 405 | typealias | public | SwarmTool | `public typealias SwarmTool = Tool` |
 | 755 | protocol | public | ToolArgumentValue | `public protocol ToolArgumentValue : Sendable` _(Open lattice: built-in `String`, `Int`, `Double`, `Bool`; custom `Sendable` types conform via `extract(from:)`.)_ |
 | 760 | func | public | ToolArgumentValue.extract(from:) | `public static func extract(from value: SendableValue) -> Self?` |
 | 32 | protocol | public | AnyJSONTool | `public protocol AnyJSONTool : Sendable` |
@@ -3239,7 +3240,7 @@ Integrations links on all platforms: Linux uses the portable ContextCore/Membran
 | 338 | func | public | PromptString.init(content:interpolations:) | `public init(content: String, interpolations: [String] = [])` |
 | 344 | func | public | PromptString.init(stringLiteral:) | `public init(stringLiteral value: String)` |
 | 350 | func | public | PromptString.init(_:) | `public init(_ string: String)` |
-| 395 | macro | public | Tool(_:_:) | `public @freestanding(expression) macro Tool(_ name: String, _ description: String)` |
+| 385 | macro | public | Tool(_:_:_:) | `public @freestanding(expression) macro Tool<each Input>(_ name: String, _ description: String, _ execute: (repeat each Input) async throws -> String) -> any Tool` |
 | 465 | macro | public | Builder() | `public @attached(member, names: arbitrary) macro Builder()` |
 | 471 | struct | public | PromptString.StringInterpolation | `public struct StringInterpolation` |
 | 474 | func | public | PromptString.StringInterpolation.init(literalCapacity:interpolationCount:) | `public init(literalCapacity: Int, interpolationCount: Int)` |
