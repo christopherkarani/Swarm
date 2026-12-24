@@ -38,7 +38,7 @@ struct FoundationModelsScriptedSessionTests {
         let provider = FoundationModelsInferenceProvider(
             model: model,
             configuration: .init(instructions: "Provider rules."),
-            profile: StaticDynamicProfile(Profile(id: "p", instructions: "Profile rules."))
+            profile: StaticDynamicProfile(AgentProfile(id: "p", instructions: "Profile rules."))
         )
         _ = try await provider.generate(
             messages: [.system("Agent rules."), .user("Memory: likes tea"), .user("Hi")],

@@ -248,7 +248,7 @@ extension FoundationModelsInferenceProvider {
     ) async throws -> InferenceResponse {
         try requireAvailableModel()
 
-        // Resolve before bridging so DynamicProfile toolFilter / toolChoice.none
+        // Resolve before bridging so DynamicAgentProfile toolFilter / toolChoice.none
         // bind onto LanguageModelSession (same order as capture-mode generateWithToolCalls).
         let requestedTools = nativeExecutingToolSchemas(
             messages: messages,

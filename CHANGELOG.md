@@ -89,6 +89,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 - The `@Environment` property wrapper is now `@AgentEnvironmentValue`. The old name
   clashed with SwiftUI's in files that import both.
+- `Profile`, `DynamicProfile` and `DynamicInstructions` are now `AgentProfile`,
+  `DynamicAgentProfile` and `AgentInstructions`. The old names clashed with Apple's in
+  files that also import `FoundationModels` on OS 27.
 - Log messages and trace events say "Agent" instead of "LegacyAgent".
 
 ### Removed

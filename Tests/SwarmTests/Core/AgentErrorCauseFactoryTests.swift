@@ -72,7 +72,8 @@ struct AgentErrorCauseFactoryTests {
         ])
         #expect(delay != nil)
         #expect(delay ?? -1 > 0)
-        #expect(delay ?? 999 <= 30)
+        // DateFormatter can round the date up by a fraction of a millisecond.
+        #expect(delay ?? 999 <= 30.001)
         let past = AgentErrorCauseFactory.retryAfter(fromHeaders: [
             "Retry-After": formatter.string(from: Date().addingTimeInterval(-30)),
         ])
