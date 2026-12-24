@@ -24,6 +24,9 @@ enum FoundationModelsErrorMapping: Sendable {
     }
 
     static func map(_ error: Error) -> AgentError {
+        if let agentError = error as? AgentError {
+            return agentError
+        }
         if let cancelled = AgentErrorCauseFactory.cancelledIfApplicable(error) {
             return cancelled
         }
@@ -62,6 +65,11 @@ enum FoundationModelsErrorMapping: Sendable {
         },
     ]
 
+    /// Apple reports missing model assets without a reason of its own.
+    private static let assetsUnavailable = AgentError.inferenceProviderUnavailable(
+        reason: FoundationModelsUnavailability.modelNotReady.message
+    )
+
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     private static func mapOS27(_ error: Error) -> AgentError? {
         if let modelError = error as? LanguageModelError {
@@ -92,7 +100,7 @@ enum FoundationModelsErrorMapping: Sendable {
             }
         }
         if error is SystemLanguageModel.Error {
-            return .modelNotAvailable(model: "Apple Foundation Models")
+            return assetsUnavailable
         }
         if let pccError = error as? PrivateCloudComputeLanguageModel.Error {
             return mapPrivateCloudComputeError(pccError)
@@ -121,6 +129,14 @@ enum FoundationModelsErrorMapping: Sendable {
         switch error {
         case let .quotaLimitReached(payload):
             return AgentErrorCauseFactory.rateLimitExceeded(resetDate: payload.resetDate)
+        case let .networkFailure(payload):
+            return .generationFailed(
+                reason: "Private Cloud Compute could not be reached: \(payload.debugDescription)"
+            )
+        case let .serviceUnavailable(payload):
+            return .inferenceProviderUnavailable(
+                reason: "Private Cloud Compute is unavailable right now: \(payload.debugDescription)"
+            )
         @unknown default:
             return .generationFailed(reason: error.localizedDescription)
         }
@@ -141,7 +157,7 @@ enum FoundationModelsErrorMapping: Sendable {
         case .unsupportedLanguageOrLocale:
             return .unsupportedLanguage(language: "unknown")
         case .assetsUnavailable:
-            return .modelNotAvailable(model: "Apple Foundation Models")
+            return assetsUnavailable
         case .concurrentRequests:
             return .generationFailed(
                 reason: "Foundation Models does not allow concurrent requests on one session."

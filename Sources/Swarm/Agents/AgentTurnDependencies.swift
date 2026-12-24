@@ -106,6 +106,8 @@ struct AgentTurnDependencyQuery {
     var globalProvider: (any InferenceProvider)?
     var globalWebSearch: WebSearchTool.Configuration?
     var foundationModelsProvider: (any InferenceProvider)?
+    /// Why the on-device model can't be used, for the "no provider" errors.
+    var foundationModelsUnavailability: FoundationModelsUnavailability?
 
     init(
         configuration: AgentConfiguration,
@@ -118,7 +120,8 @@ struct AgentTurnDependencyQuery {
         environment: AgentEnvironment = AgentEnvironment(),
         globalProvider: (any InferenceProvider)? = nil,
         globalWebSearch: WebSearchTool.Configuration? = nil,
-        foundationModelsProvider: (any InferenceProvider)? = nil
+        foundationModelsProvider: (any InferenceProvider)? = nil,
+        foundationModelsUnavailability: FoundationModelsUnavailability? = nil
     ) {
         self.configuration = configuration
         self.explicitProvider = explicitProvider
@@ -131,6 +134,7 @@ struct AgentTurnDependencyQuery {
         self.globalProvider = globalProvider
         self.globalWebSearch = globalWebSearch
         self.foundationModelsProvider = foundationModelsProvider
+        self.foundationModelsUnavailability = foundationModelsUnavailability
     }
 }
 
@@ -198,7 +202,7 @@ enum AgentTurnDependencyResolver {
 
             throw AgentError.inferenceProviderUnavailable(
                 reason: """
-                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.
+                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.\(appleReason(query))
 
                 Use Apple Foundation Models on a supported device, or configure a provider that reports \
                 InferenceProviderCapabilities.privateInference via `await Swarm.configure(provider: ...)`.
@@ -223,12 +227,16 @@ enum AgentTurnDependencyResolver {
 
         throw AgentError.inferenceProviderUnavailable(
             reason: """
-            No inference provider configured and Apple Foundation Models are unavailable.
+            No inference provider configured and Apple Foundation Models are unavailable.\(appleReason(query))
 
             Configure a provider globally via `await Swarm.configure(provider: ...)` \
             or pass one explicitly to Agent(...).
             """
         )
+    }
+
+    private static func appleReason(_ query: AgentTurnDependencyQuery) -> String {
+        query.foundationModelsUnavailability.map { " \($0.message)" } ?? ""
     }
 
     private static func isPrivateInference(_ provider: any InferenceProvider) -> Bool {

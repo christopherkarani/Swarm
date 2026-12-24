@@ -409,13 +409,13 @@ struct FoundationModelsFactoryCapabilityTests {
         #expect(provider.capabilities.contains(.providerOwnedToolLoop))
     }
 
-    @Test("Owned-loop adapter throws modelNotAvailable when Apple Intelligence is off")
+    @Test("Owned-loop adapter gives Apple's reason when the model is unavailable")
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
-    func ownedLoopUnavailableThrowsModelNotAvailable() async throws {
-        guard FoundationModelsInferenceProvider.isAvailable == false else { return }
+    func ownedLoopUnavailableGivesReason() async throws {
+        guard let problem = FoundationModelsInferenceProvider.unavailability else { return }
         let provider = FoundationModelsInferenceProvider(ownsToolLoop: true)
         let executor = ToolCallExecutor { _, _ in .string("unused") }
-        await #expect(throws: AgentError.modelNotAvailable(model: "Apple Foundation Models")) {
+        await #expect(throws: AgentError.inferenceProviderUnavailable(reason: problem.message)) {
             _ = try await provider.generateWithToolCalls(
                 messages: [.user("hi")],
                 tools: [],

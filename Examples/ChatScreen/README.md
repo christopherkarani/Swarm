@@ -10,7 +10,7 @@ A chat screen for iOS and macOS, made with Swarm and SwiftUI.
 
 ## Use it in an app
 
-1. In Xcode, create an app for iOS 26 or macOS 26 or later.
+1. In Xcode 27 or later, create an app for iOS 26 or macOS 26 or later.
 2. Add this folder as a local package, and add the `ChatScreen` library to the app.
 3. Show the chat:
 

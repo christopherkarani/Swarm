@@ -169,7 +169,9 @@ import Testing
 - The on-device model has a small context window. Keep instructions and tool
   descriptions short, and offer few tools per agent. Swarm drops the oldest turns when
   the window is full.
-- Check that the on-device model is available before you show the chat.
+- Read `FoundationModelsInferenceProvider.unavailability` before you show the chat. It
+  is `nil` when the on-device model can be used. Otherwise its `message` says why not
+  and what to do.
 - [`Examples/ChatScreen`](Examples/ChatScreen) is a SwiftUI chat that does all this.
 
 ## Read more

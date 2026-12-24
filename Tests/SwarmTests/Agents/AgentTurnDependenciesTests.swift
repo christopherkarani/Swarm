@@ -149,6 +149,22 @@ struct AgentTurnDependenciesTests {
         }
     }
 
+    @Test("The errors without a provider say why the on-device model is off", arguments: [true, false])
+    func missingProviderNamesAppleReason(privacyRequired: Bool) {
+        let query = AgentTurnDependencyQuery(
+            configuration: .default.inferencePolicy(InferencePolicy(privacyRequired: privacyRequired)),
+            foundationModelsUnavailability: .appleIntelligenceNotEnabled
+        )
+        do {
+            _ = try AgentTurnDependencyResolver.resolve(query)
+            Issue.record("expected an error")
+        } catch let AgentError.inferenceProviderUnavailable(reason) {
+            #expect(reason.contains(FoundationModelsUnavailability.appleIntelligenceNotEnabled.message))
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
+
     // MARK: - Provider transform
 
     @Test("Environment transform applies to the winning provider")

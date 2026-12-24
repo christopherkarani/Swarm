@@ -334,6 +334,12 @@ public struct ModeSwitchingDynamicProfile<Mode: Hashable & Sendable>: DynamicPro
 
 enum DynamicProfileResolution {
     /// Applies a resolved profile to messages, tools, and options.
+    ///
+    /// The returned instructions join, in this order, the provider's own
+    /// instructions, the agent's leading system message, and the profile text.
+    /// Nothing replaces the agent's rules. When there are any instructions, the
+    /// returned messages start with them as one system message, so they count
+    /// towards the prompt budget. The history policy never sees that message.
     static func apply(
         _ profile: Profile?,
         messages: [InferenceMessage],
@@ -346,45 +352,35 @@ enum DynamicProfileResolution {
         options: InferenceOptions,
         instructions: String?
     ) {
+        let (agentInstructions, conversation) = splitInstructions(from: messages)
+        let instructions = joined([baseInstructions, agentInstructions, profile?.instructions])
+        let system = instructions.map { [InferenceMessage.system($0)] } ?? []
+
         guard let profile else {
-            return (messages, tools, options, baseInstructions)
+            return (system + conversation, tools, options, instructions)
         }
-
-        let transformedMessages = profile.history.apply(to: messages)
-        let filteredTools = profile.toolFilter.apply(to: tools)
-        let mergedOptions = profile.generation.merging(into: options)
-
-        let instructions: String?
-        let profileText = profile.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseText = baseInstructions?.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch (baseText, profileText.isEmpty ? nil : profileText) {
-        case let (base?, profile?):
-            instructions = base.isEmpty ? profile : (profile.isEmpty ? base : "\(base)\n\n\(profile)")
-        case let (base?, nil):
-            instructions = base.isEmpty ? nil : base
-        case let (nil, profile?):
-            instructions = profile
-        case (nil, nil):
-            instructions = nil
-        }
-
-        return (transformedMessages, filteredTools, mergedOptions, instructions)
+        return (
+            system + profile.history.apply(to: conversation),
+            profile.toolFilter.apply(to: tools),
+            profile.generation.merging(into: options),
+            instructions
+        )
     }
 
-    /// Ensures profile instructions appear as a system message when not already present.
-    static func messagesByInjectingInstructions(
-        _ instructions: String?,
-        into messages: [InferenceMessage]
-    ) -> [InferenceMessage] {
-        guard let instructions, !instructions.isEmpty else {
-            return messages
+    /// Separates a leading system message from the conversation after it.
+    static func splitInstructions(
+        from messages: [InferenceMessage]
+    ) -> (instructions: String?, conversation: [InferenceMessage]) {
+        guard let first = messages.first, first.role == .system else {
+            return (nil, messages)
         }
-        if let first = messages.first, first.role == .system {
-            // Replace / strengthen leading system message for this phase.
-            var copy = messages
-            copy[0] = .system(instructions)
-            return copy
-        }
-        return [.system(instructions)] + messages
+        return (joined([first.content]), Array(messages.dropFirst()))
+    }
+
+    private static func joined(_ parts: [String?]) -> String? {
+        let texts = parts
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return texts.isEmpty ? nil : texts.joined(separator: "\n\n")
     }
 }
