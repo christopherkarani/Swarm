@@ -3,8 +3,10 @@
 Durable workflows persist progress to a checkpoint store and resume from a
 checkpoint ID after a crash, process restart, or an explicit
 ``DurableWorkflow/resume(_:from:)``.
-Checkpoint/resume requires the **`Integrations`** SwiftPM trait
-(`--traits Integrations` or `.package(..., traits: ["Integrations"])`).
+Checkpoint/resume requires the **`Durable`** SwiftPM trait
+(`--traits Durable` or `.package(..., traits: ["Durable"])`), new in 0.7.0. The
+`Integrations` trait includes it, along with the memory stack and web helpers. In
+0.6, use `Integrations`.
 
 ```swift
 let durable = Workflow()

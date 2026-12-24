@@ -1,10 +1,6 @@
 #if SWARM_INTEGRATIONS
 import Foundation
 
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
-
 internal func htmlToText(_ html: String) -> String? {
     let normalized = html
         .replacingOccurrences(of: "<br ?/?>", with: "\n", options: .regularExpression)
@@ -243,12 +239,7 @@ internal func rawFileURL(rootURL: URL, artifactID: String, contentType: String) 
 }
 
 internal func sha256Hex(_ data: Data) -> String {
-    #if canImport(CryptoKit)
-    let digest = SHA256.hash(data: data)
-    return digest.map { String(format: "%02x", $0) }.joined()
-    #else
-    return String(data.hashValue, radix: 16)
-    #endif
+    SwarmSHA256.hex(data)
 }
 
 internal func trimmedSnippet(_ text: String, limit: Int = 280) -> String {

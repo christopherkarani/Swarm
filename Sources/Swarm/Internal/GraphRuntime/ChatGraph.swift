@@ -1,6 +1,6 @@
 // P2-1 grandfather: split pending; new files are gated at 1000 lines.
 // swiftlint:disable file_length
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Foundation
 import HiveCore
 

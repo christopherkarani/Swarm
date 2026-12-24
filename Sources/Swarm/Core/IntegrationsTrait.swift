@@ -22,7 +22,7 @@ public enum IntegrationsTrait: Sendable {
     /// - Parameter feature: Short name of the gated capability (for example, `"Web search"`).
     /// - Returns: A message that names the Integrations trait and how to enable it.
     public static func requirementMessage(for feature: String) -> String {
-        "\(feature) requires the Integrations trait. Rebuild with `--traits Integrations`, or add `traits: [\"Integrations\"]` to the Swarm package dependency."
+        traitRequirementMessage(feature: feature, trait: "Integrations")
     }
 
     /// Logs a once-per-process warning when Integrations is missing.
@@ -35,10 +35,46 @@ public enum IntegrationsTrait: Sendable {
     ///   - logger: Logger used for the warning. Defaults to ``Log/agents``.
     public static func warnIfUnavailable(feature: String, logger: Logger = Log.agents) {
         guard !isEnabled else { return }
-        let message = requirementMessage(for: feature)
-        if OnceRecorder.shared.record(feature: feature, message: message) {
-            logger.warning("\(message)")
-        }
+        warnOnce(feature: feature, message: requirementMessage(for: feature), logger: logger)
+    }
+}
+
+/// Build-time availability of Swarm's Durable SwiftPM trait.
+///
+/// The trait links the runtime that checkpoints and resumes a ``Workflow``. The
+/// Integrations trait turns it on too. Without it, ``DurableWorkflow`` compiles and
+/// throws ``WorkflowError/durableRuntimeUnavailable(reason:)`` when it runs.
+public enum DurableTrait: Sendable {
+    /// Whether this process was compiled with the `Durable` SwiftPM trait.
+    public static var isEnabled: Bool {
+        #if SWARM_DURABLE
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// Message that names the missing trait and how to enable it.
+    ///
+    /// - Parameter feature: Short name of the feature, such as `"Workflow checkpoints"`.
+    public static func requirementMessage(for feature: String) -> String {
+        traitRequirementMessage(feature: feature, trait: "Durable")
+    }
+
+    /// Logs a once-per-process warning when the trait is off.
+    static func warnIfUnavailable(feature: String, logger: Logger = Log.agents) {
+        guard !isEnabled else { return }
+        warnOnce(feature: feature, message: requirementMessage(for: feature), logger: logger)
+    }
+}
+
+private func traitRequirementMessage(feature: String, trait: String) -> String {
+    "\(feature) requires the \(trait) trait. Rebuild with `--traits \(trait)`, or add `traits: [\"\(trait)\"]` to the Swarm package dependency."
+}
+
+private func warnOnce(feature: String, message: String, logger: Logger) {
+    if OnceRecorder.shared.record(feature: feature, message: message) {
+        logger.warning("\(message)")
     }
 }
 

@@ -386,7 +386,7 @@ enum WorkflowDurableApprovalGate {
     }
 }
 
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 
 /// Versioned JSON envelope for a durable approval interrupt payload.
 ///

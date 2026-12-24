@@ -26,11 +26,11 @@ case "$GROUP" in
     demo JobAsProduct --demo
     demo VoiceAgent --demo "Hello there."
     demo CodeReviewer README.md
+    demo MultiAgentPipeline --demo
     echo "check-examples: ChatScreen"
     swift test --package-path Examples/ChatScreen --scratch-path "$SCRATCH"
     ;;
   integrations)
-    demo MultiAgentPipeline --demo
     demo WaxChat --demo
     ;;
   *)

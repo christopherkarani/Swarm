@@ -2,11 +2,12 @@
 
 This document describes the V3 public API surface of Swarm.
 
-## Integrations trait
+## Durable and Integrations traits
 
-Default package consumption is **lean** (Integrations off): core Swarm + Apple
-Foundation Models. Opt in for durable Hive workflows, ContextCore and Wax
-memory, Membrane adapters, and web helpers:
+Default package consumption is **lean** (both off): core Swarm + Apple
+Foundation Models. `Durable` adds checkpoint and resume, with swift-crypto and
+swift-mutex. `Integrations` adds ContextCore and Wax memory, Membrane adapters and
+web helpers, and includes `Durable`:
 
 ```swift
 .package(
@@ -19,7 +20,7 @@ memory, Membrane adapters, and web helpers:
 | Surface | Lean default | With Integrations |
 |---------|--------------|-------------------|
 | `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `ContextCoreMemory` (in process). Pass `waxStoreURL:` for `DefaultAgentMemory` (ContextCore + Wax) |
-| `DurableWorkflow` execute / resume | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine |
+| `DurableWorkflow` execute / resume | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine (also with `Durable` alone) |
 | Membrane / web helpers | Unavailable or no-op; `WebSearchTool` warns at init and throws on execute | Linked and active |
 | Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until `SemanticEmbeddingAvailability.ensureModelAvailable()` (or a bundled/cached MiniLM)
 
@@ -545,8 +546,8 @@ public struct Workflow: Sendable {
 
 ### Durable namespace
 
-Requires the **`Integrations`** SwiftPM trait (`traits: ["Integrations"]` or
-`--traits Integrations`) for real checkpoint/resume at **execute** time.
+Requires the **`Durable`** SwiftPM trait (`traits: ["Durable"]` or
+`--traits Durable`; `Integrations` includes it) for real checkpoint/resume at **execute** time.
 
 Lean builds warn at `WorkflowCheckpointing.inMemory()` /
 `.fileSystem(directory:)` and `.durable.configured(id:store:)`.
@@ -616,7 +617,7 @@ public extension Workflow {
 }
 
 // Configuration-only in lean builds; factories warn immediately.
-// Durable engine requires Integrations at execute.
+// Durable engine requires the Durable trait at execute.
 WorkflowCheckpointing.isAvailable
 WorkflowCheckpointing.inMemory()
 WorkflowCheckpointing.fileSystem(directory: URL, retention: WorkflowCheckpointRetention = .default)

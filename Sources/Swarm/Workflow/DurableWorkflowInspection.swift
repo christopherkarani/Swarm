@@ -121,7 +121,7 @@ public struct DurableWorkflowRunInspection: Sendable, Equatable {
     }
 }
 
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import HiveCore
 
 /// Maps stored Hive checkpoints to public inspection snapshots.

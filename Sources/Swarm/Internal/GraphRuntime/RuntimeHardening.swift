@@ -1,6 +1,6 @@
 // P2-1 grandfather: split pending; new files are gated at 1000 lines.
 // swiftlint:disable file_length
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Foundation
 import HiveCore
 
@@ -985,7 +985,7 @@ extension GraphRunController {
                 .joined(separator: ";")
             return GraphRuntimeFrontierSummary(
                 count: checkpoint.frontier.count,
-                hash: sha256Hex(Data(digestInput.utf8)),
+                hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
                 entries: entries
             )
         }
@@ -993,7 +993,7 @@ extension GraphRunController {
         let count = fallbackCount ?? 0
         return GraphRuntimeFrontierSummary(
             count: count,
-            hash: sha256Hex(Data("count:\(count)".utf8)),
+            hash: stateSnapshotSHA256Hex(Data("count:\(count)".utf8)),
             entries: []
         )
     }
@@ -1010,7 +1010,7 @@ extension GraphRunController {
                 .map { rawID, payload in
                     HiveRuntimeChannelStateSummary.Entry(
                         channelID: HiveChannelID(rawID),
-                        payloadHash: sha256Hex(payload)
+                        payloadHash: stateSnapshotSHA256Hex(payload)
                     )
                 }
                 .sorted { lhs, rhs in
@@ -1018,7 +1018,7 @@ extension GraphRunController {
                 }
             let digestInput = entries.map { "\($0.channelID.rawValue)|\($0.payloadHash)" }.joined(separator: ";")
             return HiveRuntimeChannelStateSummary(
-                hash: sha256Hex(Data(digestInput.utf8)),
+                hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
                 entries: entries
             )
         }
@@ -1044,23 +1044,23 @@ extension GraphRunController {
         let entries: [HiveRuntimeChannelStateSummary.Entry] = try [
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.messagesKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.messages.encode(canonicalMessages))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.messages.encode(canonicalMessages))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.pendingToolCallsKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.pendingToolCalls.encode(store.get(ChatGraph.Schema.pendingToolCallsKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.pendingToolCalls.encode(store.get(ChatGraph.Schema.pendingToolCallsKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.finalAnswerKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.finalAnswer.encode(store.get(ChatGraph.Schema.finalAnswerKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.finalAnswer.encode(store.get(ChatGraph.Schema.finalAnswerKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.llmInputMessagesKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.llmInputMessages.encode(store.get(ChatGraph.Schema.llmInputMessagesKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.llmInputMessages.encode(store.get(ChatGraph.Schema.llmInputMessagesKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.membraneCheckpointDataKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.membraneCheckpointData.encode(store.get(ChatGraph.Schema.membraneCheckpointDataKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.membraneCheckpointData.encode(store.get(ChatGraph.Schema.membraneCheckpointDataKey)))
             )
         ]
         let sortedEntries = entries.sorted { lhs, rhs in
@@ -1068,7 +1068,7 @@ extension GraphRunController {
         }
         let digestInput = sortedEntries.map { "\($0.channelID.rawValue)|\($0.payloadHash)" }.joined(separator: ";")
         return HiveRuntimeChannelStateSummary(
-            hash: sha256Hex(Data(digestInput.utf8)),
+            hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
             entries: sortedEntries
         )
     }
@@ -1078,7 +1078,7 @@ extension GraphRunController {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         encoder.dataEncodingStrategy = .base64
-        return try sha256Hex(encoder.encode(payload))
+        return try stateSnapshotSHA256Hex(encoder.encode(payload))
     }
 
     // MARK: Private

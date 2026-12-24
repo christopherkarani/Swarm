@@ -11,9 +11,9 @@ public extension Workflow {
         ///
         /// ``configured(id:store:policy:)`` still type-checks on lean builds.
         /// ``DurableWorkflow/execute(_:)`` and ``DurableWorkflow/resume(_:from:)``
-        /// throw until you rebuild with `--traits Integrations`.
+        /// throw until you rebuild with `--traits Durable`.
         public static var isAvailable: Bool {
-            IntegrationsTrait.isEnabled
+            DurableTrait.isEnabled
         }
 
         public enum CheckpointPolicy: Sendable {
@@ -27,7 +27,7 @@ public extension Workflow {
             store: WorkflowCheckpointing,
             policy: CheckpointPolicy = .onCompletion
         ) -> DurableWorkflow {
-            IntegrationsTrait.warnIfUnavailable(
+            DurableTrait.warnIfUnavailable(
                 feature: "Durable workflow checkpointing",
                 logger: Log.orchestration
             )
@@ -48,7 +48,7 @@ extension Workflow {
         checkpointing: WorkflowCheckpointing,
         policy: Workflow.Durable.CheckpointPolicy
     ) async throws -> AgentResult {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         guard try await checkpointing.containsCheckpoint(for: checkpointID.rawValue) else {
             throw WorkflowError.checkpointNotFound(id: checkpointID.rawValue)
         }
@@ -68,7 +68,7 @@ extension Workflow {
         }
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow approval resume")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow approval resume")
         )
         #endif
     }
@@ -80,7 +80,7 @@ extension Workflow {
         policy: Workflow.Durable.CheckpointPolicy,
         resume: Bool
     ) async throws -> AgentResult {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         if resume {
             guard try await checkpointing.containsCheckpoint(for: checkpointID.rawValue) else {
                 throw WorkflowError.checkpointNotFound(id: checkpointID.rawValue)
@@ -102,7 +102,7 @@ extension Workflow {
         }
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow execution")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow execution")
         )
         #endif
     }
@@ -115,7 +115,7 @@ extension Workflow {
         checkpointing: WorkflowCheckpointing,
         policy: Workflow.Durable.CheckpointPolicy
     ) async throws -> AgentResult {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         let history = try await checkpointing.history(for: sourceRun.rawValue)
         guard history.contains(where: { $0.id.rawValue == sourceCheckpointID }) else {
             throw WorkflowError.checkpointNotFound(id: sourceRun.rawValue)
@@ -141,7 +141,7 @@ extension Workflow {
         }
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow fork")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow fork")
         )
         #endif
     }

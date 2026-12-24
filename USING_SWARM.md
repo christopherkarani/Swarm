@@ -156,7 +156,7 @@ import Testing
   Read older ones with `session.getAllItems()`.
 - **A cut-off answer.** Check `result.finishReason`. `.maxTokens` means the model hit
   its output limit.
-- **Durable workflows without the `Integrations` trait.** They compile, and fail when
+- **Durable workflows without the `Durable` trait.** They compile, and fail when
   they run.
 
 ## On a phone

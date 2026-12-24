@@ -127,7 +127,7 @@ public struct DurableWorkflow: Sendable {
     ///   decodable checkpoints, or
     ///   ``WorkflowError/durableRuntimeUnavailable(reason:)`` on lean builds.
     public func inspect() async throws -> DurableWorkflowRunInspection {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return try await DurableWorkflowInspector.inspect(
             workflow: workflow,
             run: checkpointID,
@@ -135,7 +135,7 @@ public struct DurableWorkflow: Sendable {
         )
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow inspection")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow inspection")
         )
         #endif
     }
@@ -152,7 +152,7 @@ public struct DurableWorkflow: Sendable {
     ///   decodable checkpoints, or
     ///   ``WorkflowError/durableRuntimeUnavailable(reason:)`` on lean builds.
     public func inspect(run: WorkflowCheckpointID) async throws -> DurableWorkflowRunInspection {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return try await DurableWorkflowInspector.inspect(
             workflow: workflow,
             run: run,
@@ -160,7 +160,7 @@ public struct DurableWorkflow: Sendable {
         )
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow inspection")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow inspection")
         )
         #endif
     }

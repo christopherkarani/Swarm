@@ -66,6 +66,7 @@ var packageDependencies: [Package.Dependency] = [
 let macrosTrait = "Macros"
 let mcpTrait = "MCP"
 let otelTrait = "OpenTelemetry"
+let durableTrait = "Durable"
 let integrationTrait = "Integrations"
 let appleIntegrationPlatforms: [Platform] = [.macOS, .iOS, .tvOS, .visionOS]
 if enableIntegrationModules {
@@ -104,10 +105,11 @@ if enableIntegrationModules {
     swarmDependencies += [
         // HTML parsing for web helpers; only linked when Integrations is enabled.
         .product(name: "SwiftSoup", package: "SwiftSoup", condition: .when(traits: [integrationTrait])),
+        // Checkpoint and resume. The Integrations trait enables Durable too.
+        .target(name: "HiveCore", condition: .when(traits: [durableTrait])),
         // Portable Integrations modules (all platforms when trait is on).
         // Membrane/ContextCore use their portable backends on Linux and
         // accelerate with Metal/CoreML/MetalANNS where available.
-        .target(name: "HiveCore", condition: .when(traits: [integrationTrait])),
         .target(name: "MembraneCore", condition: .when(traits: [integrationTrait])),
         .target(name: "Membrane", condition: .when(traits: [integrationTrait])),
         .target(name: "MembraneContextCore", condition: .when(traits: [integrationTrait])),
@@ -115,6 +117,7 @@ if enableIntegrationModules {
         // Wax remains an external package + trait-gated product dependency.
         .product(name: "Wax", package: "Wax", condition: .when(traits: [integrationTrait])),
     ]
+    swarmSwiftSettings.append(.define("SWARM_DURABLE", .when(traits: [durableTrait])))
     swarmSwiftSettings.append(.define("SWARM_INTEGRATIONS", .when(traits: [integrationTrait])))
 }
 
@@ -321,6 +324,7 @@ if enableIntegrationModules {
     // `swift build`/`swift test`. Use product-scoped builds, or
     // SWARM_OMIT_INTEGRATION_TARGETS=1 for root-package lean CI (see
     // scripts/ci/lean-build-test.sh). Consumers only build reachable targets.
+    let durableRemoteDepsActive = TargetDependencyCondition.when(traits: [durableTrait])
     let integrationsRemoteDepsActive = TargetDependencyCondition.when(traits: [integrationTrait])
     let integrationsAppleRemoteDepsActive = TargetDependencyCondition.when(
         platforms: appleIntegrationPlatforms,
@@ -351,8 +355,8 @@ if enableIntegrationModules {
         .target(
             name: "HiveCore",
             dependencies: [
-                .product(name: "Crypto", package: "swift-crypto", condition: integrationsRemoteDepsActive),
-                .product(name: "Mutex", package: "swift-mutex", condition: integrationsRemoteDepsActive),
+                .product(name: "Crypto", package: "swift-crypto", condition: durableRemoteDepsActive),
+                .product(name: "Mutex", package: "swift-mutex", condition: durableRemoteDepsActive),
             ],
             path: "Sources/HiveCore",
             exclude: ["README.md"],
@@ -500,7 +504,7 @@ let package = Package(
         // Macros on by default (SE-0450). Consumers disable with `traits: []` to
         // drop swift-syntax; FunctionTool is the macro-free tool path.
         // Opt-in traits enable Macros so `traits: ["MCP"]` / `["OpenTelemetry"]`
-        // / `["Integrations"]` keep @Tool (specifying traits replaces defaults).
+        // / `["Durable"]` / `["Integrations"]` keep @Tool (specifying traits replaces defaults).
         .default(enabledTraits: [macrosTrait]),
         .trait(
             name: macrosTrait,
@@ -529,16 +533,25 @@ let package = Package(
             enabledTraits: [macrosTrait]
         ),
         .trait(
+            name: durableTrait,
+            description: """
+            Enable durable workflows: checkpoint, resume and human approval. Off by \
+            default. Adds swift-crypto and swift-mutex, and none of the memory stack. \
+            Enabling Durable also enables Macros.
+            """,
+            enabledTraits: [macrosTrait]
+        ),
+        .trait(
             name: integrationTrait,
             description: """
-            Enable SWARM_INTEGRATIONS: durable Hive workflows, ContextCore and Wax memory, \
-            Membrane adapters, and web helpers. Off by default. HiveCore, Membrane, and \
+            Enable SWARM_INTEGRATIONS: ContextCore and Wax memory, Membrane adapters, \
+            web helpers, and everything in the Durable trait. Off by default. HiveCore, Membrane, and \
             ContextCore are native in-tree Sources/ targets (internal; not separate products). \
             The memory/Membrane stack is portable (CPU engines, brute-force index, hash \
             embeddings on Linux) and accelerates with Metal/CoreML/MetalANNS on Apple. \
             Wax remains an external package for now. Enabling Integrations also enables Macros.
             """,
-            enabledTraits: [macrosTrait]
+            enabledTraits: [macrosTrait, durableTrait]
         ),
     ],
     dependencies: packageDependencies,
