@@ -1607,3 +1607,5 @@ headers, session identifiers, and cookies, plus the existing
 content-bearing keys. Unrelated counters such as `total_tokens` stay visible.
 `WebSearchTool.Configuration` descriptions likewise report only whether a key
 is configured, never the key value.
+Error events log the kind of error, such as `failure=AgentError.rateLimitExceeded`
+or `failure=URLError -1004`, without its text. The run throws the full error.

@@ -131,6 +131,7 @@ public struct TracingHelper: Sendable {
             message: "Agent \(agentName) error: \(error.localizedDescription)",
             metadata: {
                 var metadata: [String: SendableValue] = [
+                    TraceEventPublicLogSanitizer.failureKey: .string(TraceEventPublicLogSanitizer.kind(of: error)),
                     "error_type": .string(String(describing: type(of: error))),
                     "error_message": .string(error.localizedDescription)
                 ]
@@ -285,6 +286,7 @@ public struct TracingHelper: Sendable {
             message: "Tool error: \(name)",
             metadata: [
                 "tool_name": .string(name),
+                TraceEventPublicLogSanitizer.failureKey: .string(TraceEventPublicLogSanitizer.kind(of: error)),
                 "error_type": .string(String(describing: type(of: error))),
                 "error_message": .string(error.localizedDescription)
             ],

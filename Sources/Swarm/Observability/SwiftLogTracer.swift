@@ -29,6 +29,9 @@ import Logging
 /// - `parentSpanId`: Parent span ID (if applicable)
 /// - `agentName`: Name of the agent (if applicable)
 /// - `toolName`: Name of the tool being invoked (if applicable)
+/// - `failure`: The kind of error, such as `AgentError.rateLimitExceeded`. The
+///   error's text stays out of the log, because it can contain user content. Read
+///   it from the error that the run throws.
 public actor SwiftLogTracer: Tracer {
     // MARK: Public
 
@@ -91,12 +94,19 @@ public actor SwiftLogTracer: Tracer {
         }
 
         parts.append(TraceEventPublicLogSanitizer.message(for: event))
+        if let failure = failure(in: event) {
+            parts.append("failure=\(failure)")
+        }
 
         if let duration = event.duration {
             parts.append("(\(String(format: "%.2f", duration * 1000))ms)")
         }
 
         return parts.joined(separator: " ")
+    }
+
+    private func failure(in event: TraceEvent) -> String? {
+        event.metadata[TraceEventPublicLogSanitizer.failureKey]?.stringValue ?? event.error?.type
     }
 
     private func buildMetadata(_ event: TraceEvent) -> Logger.Metadata {
@@ -114,6 +124,9 @@ public actor SwiftLogTracer: Tracer {
         }
         if let toolName = event.toolName {
             metadata["toolName"] = "\(toolName)"
+        }
+        if let failure = failure(in: event) {
+            metadata["failure"] = "\(failure)"
         }
 
         // Extract stepNumber from metadata if present

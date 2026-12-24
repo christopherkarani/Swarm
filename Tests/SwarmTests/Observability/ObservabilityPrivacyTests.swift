@@ -89,4 +89,32 @@ struct ObservabilityPrivacyTests {
         #expect(metadata["input_tokens"] == .string("[redacted]"))
         #expect(metadata["output_tokens"] == .string("[redacted]"))
     }
+
+    @Test("Logs name the kind of error, without its text")
+    func errorKindHasNoText() async {
+        enum NoteError: Error { case full, rejected(String) }
+        struct Described: Error, CustomStringConvertible { let description = "secret" }
+        let kind = TraceEventPublicLogSanitizer.kind(of:)
+
+        #expect(kind(AgentError.generationFailed(reason: "secret")) == "AgentError.generationFailed")
+        #expect(kind(AgentError.rateLimitExceeded(retryAfter: 2)) == "AgentError.rateLimitExceeded")
+        #expect(kind(URLError(.cannotConnectToHost)) == "URLError -1004")
+        #expect(kind(NoteError.full) == "NoteError.full")
+        #expect(kind(NoteError.rejected("secret")) == "NoteError.rejected")
+        #expect(kind(Described()) == "Described")
+
+        let tracer = SpyTracer()
+        let tracing = TracingHelper(tracer: tracer, agentName: "Notes")
+        await tracing.traceError(AgentError.generationFailed(reason: "secret"))
+        let event = await tracer.events.first
+        let metadata = event.map(TraceEventPublicLogSanitizer.metadata(for:))
+        #expect(metadata?["failure"] == .string("AgentError.generationFailed"))
+        #expect(metadata?.description.contains("secret") == false)
+    }
+
+    private actor SpyTracer: Tracer {
+        private(set) var events: [TraceEvent] = []
+        func trace(_ event: TraceEvent) async { events.append(event) }
+        func flush() async {}
+    }
 }

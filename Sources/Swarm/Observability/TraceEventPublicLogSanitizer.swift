@@ -121,6 +121,30 @@ enum TraceEventPublicLogSanitizer {
         return "\(error.type): [redacted]"
     }
 
+    /// What kind of error this is, such as `AgentError.rateLimitExceeded` or
+    /// `URLError -1004`. Never includes the error's text or associated values,
+    /// which can hold user content.
+    static func kind(of error: any Error) -> String {
+        if let error = error as? URLError {
+            return "URLError \(error.errorCode)"
+        }
+        let type = String(describing: Swift.type(of: error))
+        let mirror = Mirror(reflecting: error)
+        guard mirror.displayStyle == .enum else { return type }
+        if let name = mirror.children.first?.label {
+            return "\(type).\(name)"
+        }
+        // Without a description of its own, a case without values prints its name.
+        let value: Any = error
+        if value is any CustomStringConvertible || value is any CustomDebugStringConvertible {
+            return type
+        }
+        return "\(type).\(error)"
+    }
+
+    /// The metadata key for ``kind(of:)``.
+    static let failureKey = "failure"
+
     private static func isSensitiveMetadataKey(_ key: String) -> Bool {
         let lowercased = key.lowercased()
         if sensitiveSecretKeys.contains(lowercased) {

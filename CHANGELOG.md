@@ -105,6 +105,8 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - When every retry fails, an agent run throws the provider's last error, such as
   `AgentError.rateLimitExceeded(retryAfter:)`, instead of
   `ResilienceError.retriesExhausted`.
+- Error logs name the kind of error, such as `AgentError.rateLimitExceeded`. The
+  error's text stays out, because it can contain user content.
 - A declined tool call no longer reports a start and an end to streams, observers and
   tracers.
 - The default tracer logs warnings and errors only. It used to log every step.
