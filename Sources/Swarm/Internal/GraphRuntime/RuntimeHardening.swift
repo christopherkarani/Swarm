@@ -825,7 +825,7 @@ extension GraphRunController {
         let outcome = Task<HiveRunOutcome<ChatGraph.Schema>, Error> {
             try await withTaskCancellationHandler(operation: {
                 let resolved = try await handle.outcome.value
-                await stateTracker.record(outcome: resolved, threadID: threadID, runID: handle.runID)
+                await stateTracker.record(outcome: resolved, threadID: threadID, attemptID: handle.attemptID)
                 return resolved
             }, onCancel: {
                 handle.outcome.cancel()
@@ -856,7 +856,11 @@ extension GraphRunController {
             writes: request.writes,
             options: request.options
         )
-        await stateTracker.markAttemptStarted(threadID: request.threadID, runID: handle.runID)
+        await stateTracker.markAttemptStarted(
+            threadID: request.threadID,
+            runID: handle.runID,
+            attemptID: handle.attemptID
+        )
         return decorate(handle: handle, threadID: request.threadID, eventBufferCapacity: request.options.eventBufferCapacity)
     }
 
@@ -1224,18 +1228,24 @@ private func hexLower(_ data: Data) -> String {
 
 // MARK: - HiveAgentsStateTracker
 
+/// Remembers the latest run, step, interruption and checkpoint of each thread.
+///
+/// Events and outcomes of an attempt arrive on separate tasks, so an event can come
+/// after the attempt's outcome, or after the next attempt has started. Late events
+/// must not bring back an interruption that was answered.
 actor HiveAgentsStateTracker {
     // MARK: Internal
 
-    func markAttemptStarted(threadID: HiveThreadID, runID: HiveRunID) {
+    func markAttemptStarted(threadID: HiveThreadID, runID: HiveRunID, attemptID: HiveRunAttemptID) {
         var state = states[threadID] ?? HiveTrackedThreadState()
         state.runID = runID
+        state.attemptID = attemptID
+        state.hasOutcome = false
         states[threadID] = state
     }
 
     func record(event: HiveEvent, threadID: HiveThreadID) {
-        var state = states[threadID] ?? HiveTrackedThreadState()
-        state.runID = event.id.runID
+        guard var state = states[threadID], state.attemptID == event.id.attemptID else { return }
         if let schemaVersion = event.metadata[EventSchemaVersion.metadataKey] {
             state.eventSchemaVersion = schemaVersion
         }
@@ -1247,13 +1257,13 @@ actor HiveAgentsStateTracker {
         case let .stepFinished(stepIndex, nextFrontierCount):
             state.stepIndex = stepIndex + 1
             state.frontierCount = nextFrontierCount
-        case let .runInterrupted(interruptID):
+        case let .runInterrupted(interruptID) where !state.hasOutcome:
             state.interruptID = interruptID
-        case .runResumed:
+        case .runResumed where !state.hasOutcome:
             state.interruptID = nil
-        case let .checkpointSaved(checkpointID):
+        case let .checkpointSaved(checkpointID) where !state.hasOutcome:
             state.checkpointID = checkpointID
-        case let .checkpointLoaded(checkpointID):
+        case let .checkpointLoaded(checkpointID) where !state.hasOutcome:
             state.checkpointID = checkpointID
         default:
             break
@@ -1265,10 +1275,10 @@ actor HiveAgentsStateTracker {
     func record(
         outcome: HiveRunOutcome<ChatGraph.Schema>,
         threadID: HiveThreadID,
-        runID: HiveRunID
+        attemptID: HiveRunAttemptID
     ) {
-        var state = states[threadID] ?? HiveTrackedThreadState()
-        state.runID = runID
+        guard var state = states[threadID], state.attemptID == attemptID else { return }
+        state.hasOutcome = true
 
         switch outcome {
         case let .interrupted(interruption):
@@ -1299,6 +1309,8 @@ actor HiveAgentsStateTracker {
 
 struct HiveTrackedThreadState: Sendable {
     var runID: HiveRunID?
+    var attemptID: HiveRunAttemptID?
+    var hasOutcome = false
     var stepIndex: Int?
     var interruptID: HiveInterruptID?
     var checkpointID: HiveCheckpointID?
