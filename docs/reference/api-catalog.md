@@ -5,8 +5,8 @@ Generated from `Sources/Swarm/` on 2026-04-30; source-verified and refreshed for
 Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That command does not regenerate exhaustive rows; update high-risk public rows by hand after source changes.
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
-- Source files scanned: 279 (286 including `Internal/GraphRuntime/`)
-- Public/open symbols cataloged: 2475
+- Source files scanned: 280 (287 including `Internal/GraphRuntime/`)
+- Public/open symbols cataloged: 2489
 
 ## 1. Swarm (entry point)
 
@@ -141,6 +141,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 593 | case | public | AgentError.providerOwnedToolLoopRequiresExecutor | `public case providerOwnedToolLoopRequiresExecutor` |
 | 366 | case | public | AgentError.duplicateHandoffToolName(name:) | `public case duplicateHandoffToolName(name: String)` |
 | 380 | case | public | AgentError.handoffToolNameCollidesWithTool(name:) | `public case handoffToolNameCollidesWithTool(name: String)` |
+| 405 | case | public | AgentError.toolApprovalUnavailable(toolName:) | `public case toolApprovalUnavailable(toolName: String)` |
 | 565 | case | public | AgentError.structuredOutputDecodingFailed(reason:underlying:) | `public case structuredOutputDecodingFailed(reason: String, underlying: (any Error)?)` |
 | 212 | case | public | AgentError.toolCallLoopDetected(toolNames:repetitions:) | `public case toolCallLoopDetected(toolNames: [String], repetitions: Int)` |
 | 464 | case | public | AgentError.authenticationFailed(reason:) | `public case authenticationFailed(reason: String)` |
@@ -288,6 +289,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 37 | var | public | AgentResult.duration | `public let duration: Duration` |
 | 40 | var | public | AgentResult.tokenUsage | `public let tokenUsage: TokenUsage?` |
 | 43 | var | public | AgentResult.metadata | `public let metadata: [String : SendableValue]` |
+| 80 | var | public | AgentResult.finishReason | `public var finishReason: InferenceResponse.FinishReason? { get }` |
 | 54 | func | public | AgentResult.init(output:toolCalls:toolResults:iterationCount:duration:tokenUsage:metadata:) | `public init(output: String, toolCalls: [ToolCall] = [], toolResults: [ToolResult] = [], iterationCount: Int = 1, duration: Duration = .zero, tokenUsage: TokenUsage? = nil, metadata: [String : SendableValue] = [:])` |
 | 210 | var | public | AgentResult.description | `public var description: String { get }` |
 | 227 | var | public | AgentResult.runtimeEngine | `public var runtimeEngine: String? { get }` |
@@ -393,7 +395,8 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 459 | var | public | InferenceResponse.ParsedToolCall.name | `public let name: String` |
 | 462 | var | public | InferenceResponse.ParsedToolCall.arguments | `public let arguments: [String : SendableValue]` |
 | 725 | var | public | InferenceResponse.ParsedToolCall.thoughtSignature | `public let thoughtSignature: String?` |
-| 733 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil)` |
+| 732 | var | public | InferenceResponse.ParsedToolCall.invalidReason | `public let invalidReason: String?` |
+| 741 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:invalidReason:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil, invalidReason: String? = nil)` |
 | 477 | var | public | InferenceResponse.content | `public let content: String?` |
 | 480 | var | public | InferenceResponse.toolCalls | `public let toolCalls: [InferenceResponse.ParsedToolCall]` |
 | 483 | var | public | InferenceResponse.finishReason | `public let finishReason: InferenceResponse.FinishReason` |
@@ -1078,6 +1081,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 35 | struct | public | StructuredOutputRequest | `public struct StructuredOutputRequest` |
 | 47 | var | public | StructuredOutputRequest.required | `public var required: Bool` |
 | 56 | struct | public | StructuredOutputResult | `public struct StructuredOutputResult` |
+| 79 | var | public | StructuredOutputResult.usage | `public var usage: TokenUsage?` |
 | 91 | struct | public | StructuredAgentResult | `public struct StructuredAgentResult` |
 | 107 | struct | public | DecodedStructuredAgentResult | `public struct DecodedStructuredAgentResult<Output> where Output : Sendable` |
 | 109 | var | public | DecodedStructuredAgentResult.agentResult | `public let agentResult: AgentResult` |
@@ -1144,13 +1148,16 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 150 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(tools: [some Tool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
 | 203 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffAgents:) | `public init(tools: [any AnyJSONTool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffAgents: [any AgentRuntime]) throws` |
 | 647 | func | public | Agent.withHandoffs(_:) | `public @discardableResult func withHandoffs(_ agents: [any AgentRuntime]) throws -> Agent` |
+| 702 | func | public | Agent.withToolApproval(_:) | `public @discardableResult func withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent` |
 | 260 | func | public | Agent.init(_:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:tools:) | `public init(_ instructions: String, configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = [], @ToolBuilder tools: () -> [any AnyJSONTool] = { [] }) throws` |
 | 1130 | func | public | Agent.makeDefaultMemory() | `public static func makeDefaultMemory() throws -> any Memory` _(Integrations: `DefaultAgentMemory`; lean: `SlidingWindowMemory`)_ |
 | 295 | func | public | Agent.run(_:session:observer:) | `public func run(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult` |
+| 34 | func | public | Agent.run(_:attachments:session:observer:) | `public func run(_ input: String, attachments: [InferenceMessage.Attachment], session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult` |
 | 50 | func | public | Agent.runStructured(_:request:session:observer:) | `public func runStructured(_ input: String, request: StructuredOutputRequest, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> StructuredAgentResult` |
 | 93 | func | public | Agent.runStructured(_:_:request:session:observer:) | `public func runStructured<Output>(_ type: Output.Type, _ input: String, request: StructuredOutputRequest, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> DecodedStructuredAgentResult<Output> where Output : Decodable, Output : Sendable` |
 | 303 | func | public | Agent.cancel() | `public func cancel() async` |
 | 313 | func | public | Agent.stream(_:session:observer:) | `public func stream(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, any Error>` |
+| 175 | func | public | Agent.stream(_:attachments:session:observer:) | `public func stream(_ input: String, attachments: [InferenceMessage.Attachment], session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, Error>` |
 | 336 | func | public | Agent.runWithResponse(_:session:observer:) | `public func runWithResponse(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResponse` |
 | 1542 | func | public | Agent.init(name:instructions:tools:inferenceProvider:memory:tracer:configuration:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(name: String, instructions: String = "", tools: [any AnyJSONTool] = [], inferenceProvider: (any InferenceProvider)? = nil, memory: (any Memory)? = nil, tracer: (any Tracer)? = nil, configuration: AgentConfiguration = .default, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
 | 1604 | func | public | Agent.init(name:instructions:tools:inferenceProvider:memory:tracer:configuration:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffAgents:) | `public init(name: String, instructions: String = "", tools: [any AnyJSONTool] = [], inferenceProvider: (any InferenceProvider)? = nil, memory: (any Memory)? = nil, tracer: (any Tracer)? = nil, configuration: AgentConfiguration = .default, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffAgents: [any AgentRuntime]) throws` |
@@ -1229,6 +1236,21 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 210 | func | public | ParallelToolExecutor.executeInParallel(_:using:agent:context:errorStrategy:) | `public func executeInParallel(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext?, errorStrategy: ParallelExecutionErrorStrategy) async throws -> [ToolExecutionResult]` |
 | 404 | func | public | ParallelToolExecutor.executeAllCapturingErrors(_:using:agent:context:) | `public func executeAllCapturingErrors(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext? = nil) async throws -> [ToolExecutionResult]` |
 | 432 | func | public | ParallelToolExecutor.executeAllOrFail(_:using:agent:context:) | `public func executeAllOrFail(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext? = nil) async throws -> [ToolExecutionResult]` |
+
+### Tools/ToolApproval.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 9 | enum | public | ToolApprovalDecision | `public enum ToolApprovalDecision` |
+| 11 | case | public | ToolApprovalDecision.approve | `public case approve` |
+| 17 | case | public | ToolApprovalDecision.deny(reason:) | `public case deny(reason: String? = nil)` |
+| 21 | struct | public | ToolApprovalRequest | `public struct ToolApprovalRequest` |
+| 23 | var | public | ToolApprovalRequest.call | `public let call: ToolCall` |
+| 26 | var | public | ToolApprovalRequest.toolDescription | `public let toolDescription: String` |
+| 29 | var | public | ToolApprovalRequest.sideEffectLevel | `public let sideEffectLevel: ToolSideEffectLevel` |
+| 32 | var | public | ToolApprovalRequest.agentName | `public let agentName: String` |
+| 35 | func | public | ToolApprovalRequest.init(call:toolDescription:sideEffectLevel:agentName:) | `public init(call: ToolCall, toolDescription: String, sideEffectLevel: ToolSideEffectLevel, agentName: String)` |
+| 49 | typealias | public | ToolApprovalHandler | `public typealias ToolApprovalHandler = @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision` |
 
 ### Tools/ToolExecutionSemantics.swift
 
@@ -2960,6 +2982,7 @@ Provider-facing conversation message. The payload is a closed `Body`; `role`, `c
 | 9 | struct | public | InferenceProviderCapabilities | `public struct InferenceProviderCapabilities: OptionSet, Sendable, Hashable` |
 | 46 | var | public | InferenceProviderCapabilities.multimodalAudio | `public static let multimodalAudio: InferenceProviderCapabilities` |
 | 50 | var | public | InferenceProviderCapabilities.multimodalImages | `public static let multimodalImages: InferenceProviderCapabilities` |
+| 58 | var | public | InferenceProviderCapabilities.emptyToolLists | `public static let emptyToolLists: InferenceProviderCapabilities` |
 | 111 | var | public | InferenceMessage.body | `public let body: InferenceMessage.Body` |
 | 114 | var | public | InferenceMessage.attachments | `public let attachments: [InferenceMessage.Attachment]` |
 | 114 | var | public | InferenceMessage.role | `public var role: InferenceMessage.Role { get }` |
@@ -2990,6 +3013,8 @@ OpenAI-compatible Chat Completions provider (`URLSession` only). Covers OpenAI, 
 | struct | public | OpenAICompatibleProvider | `public struct OpenAICompatibleProvider` |
 | var | public | OpenAICompatibleProviderConfiguration.apiKeyReference | `public var apiKeyReference: SecretReference?` |
 | 91 | var | public | OpenAICompatibleProviderConfiguration.supportsMultimodalAudio | `public var supportsMultimodalAudio: Bool` |
+| 109 | var | public | OpenAICompatibleProviderConfiguration.tokenLimitField | `public var tokenLimitField: OpenAICompatibleTokenLimitField` |
+| 13 | enum | public | OpenAICompatibleTokenLimitField | `public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable` |
 | func | public | OpenAICompatibleProviderConfiguration.resolveAPIKey(using:reference:) | `public func resolveAPIKey(using store: (any SecretStore)?, reference: SecretReference? = nil) async throws -> String?` |
 | func | public | OpenAICompatibleProvider.init(configuration:secretStore:session:) | `public init(configuration: OpenAICompatibleProviderConfiguration, secretStore: any SecretStore, session: URLSession = .shared)` |
 | func | public | InferenceProvider.openAICompatible(_:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, session: URLSession = .shared) -> OpenAICompatibleProvider` |

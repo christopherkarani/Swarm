@@ -40,6 +40,16 @@ import Foundation
 /// so an older release can still read the pre-migration history after a
 /// downgrade; once the new file exists it always wins.
 ///
+/// ## Privacy
+/// Conversations are private, so only the owner can read the file (mode
+/// `0600`). On iOS, Data Protection keeps it encrypted until the first unlock
+/// after a restart. The file itself is plain JSON. A directory that already
+/// exists keeps its permissions.
+///
+/// ## Size
+/// Each change writes the whole file again. That is fast for chats, but for
+/// tens of thousands of messages choose another ``Session``.
+///
 /// ## Load Failures
 /// If the file exists but cannot be read or decoded, every operation throws
 /// and the file is left untouched: a session never replaces history it
@@ -118,18 +128,16 @@ public actor FileSession: Session {
     /// Adds items to the conversation history and persists them.
     public func addItems(_ newItems: [MemoryMessage]) async throws {
         try ensureLoaded()
-        items.append(contentsOf: newItems)
-        try persist()
+        try persist(items + newItems)
     }
 
     /// Removes and returns the most recent item, persisting the result.
     public func popItem() async throws -> MemoryMessage? {
         try ensureLoaded()
-        guard !items.isEmpty else {
+        guard let removed = items.last else {
             return nil
         }
-        let removed = items.removeLast()
-        try persist()
+        try persist(items.dropLast())
         return removed
     }
 
@@ -139,9 +147,8 @@ public actor FileSession: Session {
     /// first: clearing discards the history anyway, so an unreadable or
     /// corrupt file is replaced by an empty session instead of throwing.
     public func clearSession() async throws {
-        items.removeAll()
+        try persist([])
         loaded = true
-        try persist()
     }
 
     // MARK: Internal
@@ -230,11 +237,14 @@ public actor FileSession: Session {
         }
     }
 
-    private func persist() throws {
+    /// Writes `newItems`, then makes them the session's items. A failed write
+    /// leaves the session as it was, so the caller can try again.
+    private func persist(_ newItems: [MemoryMessage]) throws {
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let data = try SessionSnapshot(sessionId: sessionId, items: items).encoded()
-            try data.write(to: fileURL, options: .atomic)
+            try SecureFileIO.createDirectory(at: directory)
+            let data = try SessionSnapshot(sessionId: sessionId, items: newItems).encoded()
+            try SecureFileIO.write(data, to: fileURL)
+            items = newItems
         } catch let sessionError as SessionError {
             throw sessionError
         } catch {

@@ -14,6 +14,7 @@ import Foundation
 /// it; loop-carried state lives on ``AgentTurnRunner`` instead.
 struct AgentTurnRequest: Sendable {
     let input: String
+    let attachments: [InferenceMessage.Attachment]
     let dependencies: AgentTurnDependencies
     let sessionHistory: [MemoryMessage]
     let session: (any Session)?
@@ -27,6 +28,7 @@ struct AgentTurnRequest: Sendable {
 
     init(
         input: String,
+        attachments: [InferenceMessage.Attachment] = [],
         dependencies: AgentTurnDependencies,
         sessionHistory: [MemoryMessage] = [],
         session: (any Session)?,
@@ -39,6 +41,7 @@ struct AgentTurnRequest: Sendable {
         pendingHandoff: OwnedLoopPendingHandoff
     ) {
         self.input = input
+        self.attachments = attachments
         self.dependencies = dependencies
         self.sessionHistory = sessionHistory
         self.session = session
@@ -186,14 +189,7 @@ struct AgentTurnRunner: Sendable {
             }
         }
 
-        let toolSchemas: [ToolSchema] = {
-            var schemas = plannedSchemas
-            // For strict4k, strip tool descriptions to save ~120 tokens.
-            if agent.configuration.effectiveContextProfile.preset == .strict4k {
-                schemas = schemas.map { ToolSchema(name: $0.name, description: $0.name, parameters: $0.parameters) }
-            }
-            return schemas
-        }()
+        let toolSchemas = plannedSchemas
         let structuredMessages: [InferenceMessage] = await PromptEnvelope.enforce(
             messages: turnTranscript.inferenceMessages,
             profile: agent.configuration.effectiveContextProfile
@@ -239,6 +235,8 @@ struct AgentTurnRunner: Sendable {
                     observer: observer
                 )
             }
+            agent.recordUsage(response.usage, on: request.resultBuilder)
+            recordFinishReason(response.finishReason)
             turnTranscript.appendAssistant(
                 content: response.content,
                 structuredOutput: response.structuredOutput
@@ -349,6 +347,7 @@ struct AgentTurnRunner: Sendable {
             throw error
 
         case .finish(let content):
+            recordFinishReason(response.finishReason)
             let finalResponse = try agent.finalizeAssistantResponse(
                 content: content,
                 request: request.structuredOutputRequest,
@@ -387,6 +386,11 @@ struct AgentTurnRunner: Sendable {
             await request.observer?.onIterationEnd(context: nil, agent: agent, number: turnProgress.iteration)
             return .continueTurn
         }
+    }
+
+    private func recordFinishReason(_ reason: InferenceResponse.FinishReason?) {
+        guard let reason else { return }
+        _ = request.resultBuilder.setMetadata(AgentResult.finishReasonMetadataKey, .string(reason.rawValue))
     }
 
     /// Resolves options, memory context, transcript, and streaming flags once.
@@ -433,7 +437,8 @@ struct AgentTurnRunner: Sendable {
                 input: request.input,
                 memoryHooks: memoryHooks,
                 memoryContext: memoryContext
-            )
+            ),
+            inputAttachments: request.attachments
         )
         systemMessage = buildSystemMessage(memoryHooks: memoryHooks, hasMemoryContext: !memoryContext.isEmpty)
         await request.executionContext.recordExecution(agentName: agent.name)
@@ -547,8 +552,10 @@ struct AgentTurnRunner: Sendable {
         let stopOnToolError = agent.configuration.stopOnToolError
         let engine = ToolExecutionEngine()
         // Providers may run tools on tasks that do not inherit this task's
-        // locals (e.g. Apple's session loop), so carry the durable approval
-        // gate explicitly into each tool call.
+        // locals (e.g. Apple's session loop), so carry the environment and the
+        // approval state explicitly into each tool call.
+        let environment = AgentEnvironmentValues.current
+        let approval = ToolApprovalScope.current
         let approvalGate = WorkflowDurableApprovalGate.ledger
         let journalScope = WorkflowDurableApprovalGate.scope
         return ToolCallExecutor { name, arguments in
@@ -562,17 +569,22 @@ struct AgentTurnRunner: Sendable {
             }
             let outcome = try await WorkflowDurableApprovalGate.$ledger.withValue(approvalGate) {
                 try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
-                    try await engine.execute(
-                        toolName: name,
-                        arguments: arguments,
-                        registry: toolRegistry,
-                        agent: agent,
-                        context: executionContext,
-                        resultBuilder: resultBuilder,
-                        observer: observer,
-                        tracing: tracing,
-                        stopOnToolError: stopOnToolError
-                    )
+                    try await ToolApprovalScope.$current.withValue(approval) {
+                        try await AgentEnvironmentValues.$current.withValue(environment) {
+                            try await engine.execute(
+                                toolName: name,
+                                arguments: arguments,
+                                approval: approval,
+                                registry: toolRegistry,
+                                agent: agent,
+                                context: executionContext,
+                                resultBuilder: resultBuilder,
+                                observer: observer,
+                                tracing: tracing,
+                                stopOnToolError: stopOnToolError
+                            )
+                        }
+                    }
                 }
             }
             if outcome.result.isSuccess {
@@ -766,6 +778,7 @@ struct AgentTurnRunner: Sendable {
             // Same context the provider-owned loop passes (`makeToolCallExecutor`).
             try await engine.executeBatch(
                 calls,
+                approval: ToolApprovalScope.current,
                 registry: toolRegistry,
                 agent: agent,
                 context: executionContext,
@@ -817,7 +830,9 @@ struct AgentTurnRunner: Sendable {
                 let errorMessage = outcome.result.errorMessage ?? "Unknown error"
                 turnTranscript.appendToolResult(
                     toolName: parsedCall.name,
-                    result: AgentTurnKernel.toolFailureConversationText(message: errorMessage),
+                    result: outcome.denied
+                        ? errorMessage
+                        : AgentTurnKernel.toolFailureConversationText(message: errorMessage),
                     toolCallID: parsedCall.id
                 )
                 if !outcome.replayed {
@@ -826,7 +841,7 @@ struct AgentTurnRunner: Sendable {
                         toolName: parsedCall.name
                     )
                 }
-                if firstFailure == nil {
+                if firstFailure == nil, !outcome.denied {
                     firstFailure = (parsedCall.name, errorMessage, outcome.caughtError)
                 }
             }

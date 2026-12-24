@@ -214,7 +214,12 @@ struct ProviderOwnedToolLoopTests {
             Issue.record("Expected AgentError.timeout, got \(error)")
         }
 
-        #expect(await provider.attemptedDetachedTool == true)
+        // The run ends without waiting for the provider, so give it time to try.
+        for _ in 0..<200 {
+            if await provider.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await provider.finished)
         #expect(await provider.detachedToolRan == false)
         #expect(await tool.callCount == 0)
     }
@@ -253,7 +258,12 @@ struct ProviderOwnedToolLoopTests {
             Issue.record("Expected AgentError.cancelled, got \(error)")
         }
 
-        #expect(await provider.attemptedDetachedTool == true)
+        // The run ends without waiting for the provider, so give it time to try.
+        for _ in 0..<200 {
+            if await provider.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await provider.finished)
         #expect(await provider.detachedToolRan == false)
         #expect(await tool.callCount == 0)
     }
@@ -636,7 +646,7 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
 
     let toolName: String
     private(set) var startedDelay = false
-    private(set) var attemptedDetachedTool = false
+    private(set) var finished = false
     private(set) var detachedToolRan = false
 
     init(toolName: String) {
@@ -675,7 +685,6 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
         }
         startedDelay = true
         try? await Task.sleep(for: .seconds(5))
-        attemptedDetachedTool = true
         let name = toolName
         detachedToolRan = await Task.detached {
             do {
@@ -685,6 +694,7 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
                 return false
             }
         }.value
+        finished = true
         return InferenceResponse(content: "late", finishReason: .completed)
     }
 }

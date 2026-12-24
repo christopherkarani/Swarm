@@ -124,21 +124,21 @@ PCC uses a 32K context window and a daily quota.
 
 ## Image attachments (OS 27)
 
-Attach images to any ``InferenceMessage`` via the `attachments` sidecar:
+Pass images to an agent together with the input:
 
 ```swift
-let message = InferenceMessage.user(
-    "What is in this screenshot?",
-    attachments: [
-        InferenceMessage.Attachment(
-            id: "screenshot-1",
-            kind: .image,
-            mimeType: "image/png",
-            data: pngData
-        ),
-    ]
+let screenshot = InferenceMessage.Attachment(
+    id: "screenshot-1",
+    kind: .image,
+    mimeType: "image/png",
+    data: pngData
 )
+let result = try await agent.run("What is in this screenshot?", attachments: [screenshot])
 ```
+
+The model gets them for this run only: a session keeps the text. The run throws
+`AgentError.invalidInput` when the provider can't read images. If you call a
+provider yourself, use `InferenceMessage.user(_:attachments:)`.
 
 On OS 27 the provider sends pending-turn images as multimodal `Prompt`
 attachments and rehydrates history images as `Transcript` attachment

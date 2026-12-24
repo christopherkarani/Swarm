@@ -217,7 +217,8 @@ only if the replay regenerates the same tool name and arguments (compared after
 the checkpoint's JSON round-trip, so `2.0` and `2` match). If a
 non-deterministic model regenerates different arguments or picks another tool,
 nothing runs and the run pauses again with a new `WorkflowApprovalRequired`
-carrying the new call. Direct (non-durable) runs never pause.
+carrying the new call. Direct (non-durable) runs never pause: they ask the
+handler of `Agent.withToolApproval(_:)`, and fail when there is none.
 
 Within one resumed execution an approval is one-shot: it is consumed by the
 first matching call, so if the step calls the same tool with the same arguments

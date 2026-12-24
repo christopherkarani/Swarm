@@ -102,6 +102,7 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             .nativeToolCalling,
             .streamingToolCalls,
             .structuredOutputs,
+            .emptyToolLists,
         ]
         if configuration.supportsMultimodalAudio {
             bits.insert(.multimodalAudio)
@@ -262,11 +263,13 @@ public struct OpenAICompatibleProvider: InferenceProvider,
                 options: options,
                 structuredOutput: request
             )
-            return try StructuredOutputParser.parse(
+            var result = try StructuredOutputParser.parse(
                 response.content ?? "",
                 request: request,
                 source: .providerNative
             )
+            result.usage = response.usage
+            return result
         case .promptFallback:
             return try await promptFallbackStructured(
                 messages: messages,
@@ -394,7 +397,16 @@ public struct OpenAICompatibleProvider: InferenceProvider,
         {
             return
         }
-        _ = try emit(state.parser.finish(), accumulator: &state.accumulator, continuation: continuation)
+        if try emit(state.parser.finish(), accumulator: &state.accumulator, continuation: continuation) {
+            return
+        }
+        // Some servers leave out `[DONE]`. Without a finish reason either, the
+        // connection closed in the middle of the reply.
+        guard state.accumulator.hasFinishReason else {
+            throw AgentError.generationFailed(
+                reason: "The stream ended before the reply was complete (no finish reason and no [DONE])"
+            )
+        }
         for update in state.accumulator.finish() {
             continuation.yield(update)
         }
@@ -468,8 +480,11 @@ public struct OpenAICompatibleProvider: InferenceProvider,
                     continuation.yield(update)
                 }
                 return true
-            case .malformed:
-                continue
+            case let .malformed(payload):
+                // Skipping it would drop part of the reply without a trace.
+                throw AgentError.generationFailed(
+                    reason: "The stream contained a chunk that could not be read: \(payload.prefix(200))"
+                )
             }
         }
         return false
@@ -491,8 +506,14 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             to: messages,
             request: request
         )
-        let text = try await generate(messages: structuredMessages, options: options)
-        return try StructuredOutputParser.parse(text, request: request, source: .promptFallback)
+        let response = try await generateWithToolCalls(messages: structuredMessages, tools: [], options: options)
+        var result = try StructuredOutputParser.parse(
+            response.content ?? "",
+            request: request,
+            source: .promptFallback
+        )
+        result.usage = response.usage
+        return result
     }
 
     private func httpResponse(_ response: URLResponse) throws -> HTTPURLResponse {

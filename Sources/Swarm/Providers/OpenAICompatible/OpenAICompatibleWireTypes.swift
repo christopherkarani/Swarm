@@ -230,6 +230,8 @@ enum OpenAICompatibleWire: Sendable {
         var messages: [RequestMessage]
         var temperature: Double
         var maxTokens: Int?
+        /// Set instead of `maxTokens` for hosts that require it.
+        var maxCompletionTokens: Int?
         /// Set only when non-empty.
         var stop: [String]?
         var topP: Double?
@@ -256,6 +258,7 @@ enum OpenAICompatibleWire: Sendable {
             case messages
             case temperature
             case maxTokens = "max_tokens"
+            case maxCompletionTokens = "max_completion_tokens"
             case stop
             case topP = "top_p"
             case presencePenalty = "presence_penalty"

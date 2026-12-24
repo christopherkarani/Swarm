@@ -77,10 +77,10 @@ struct WorkflowDurableApprovalEventTests {
         #expect(events == [.tool(.approvalRequested(call: call))])
     }
 
-    @Test("direct agent runs do not gate approval-required tools")
-    func directAgentRunDoesNotGateApprovalTools() async throws {
-        // The durable gate lives below Agent.run on the durable path only;
-        // direct runs execute approval-required tools without throwing.
+    @Test("direct agent runs do not pause: without a handler they refuse the call")
+    func directAgentRunRefusesApprovalTools() async throws {
+        // The durable gate pauses on the durable path only. A direct run asks
+        // the handler of withToolApproval(_:), and this agent has none.
         let counter = ApprovalToolCounter()
         let tool = makeApprovalCountingTool(name: "delete_vm", counter: counter)
         let provider = await MockInferenceProvider()
@@ -90,10 +90,10 @@ struct WorkflowDurableApprovalEventTests {
         )
         let agent = try makeApprovalTestAgent(tools: [tool], provider: provider)
 
-        let result = try await agent.run("go")
-
-        #expect(result.output == "done")
-        #expect(await counter.count == 1)
+        await #expect(throws: AgentError.toolApprovalUnavailable(toolName: "delete_vm")) {
+            try await agent.run("go")
+        }
+        #expect(await counter.count == 0)
     }
 }
 

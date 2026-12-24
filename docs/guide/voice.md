@@ -122,7 +122,9 @@ swift run --package-path Examples/VoiceAgent VoiceAgent --eleven-stt --audio hel
 ## Audio attachments
 
 `InferenceMessage.attachments` is an additive sidecar (`audio` | `image`).
-`content` stays a `String`. `Agent.run` / `stream` stay `String`.
+`content` stays a `String`. The audio goes to the model with the transcript,
+through the agent, so its instructions, tools, guardrails and session apply as
+they do to text. This needs an `Agent`; other runtimes throw.
 
 Providers without `InferenceProviderCapabilities.multimodalAudio` drop or
 reject audio. Prompt token counts stay text-only. Persist identifier and MIME

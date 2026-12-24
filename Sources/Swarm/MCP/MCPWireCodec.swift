@@ -39,6 +39,38 @@ enum MCPWireCodec {
         return try MCPProtocolVersion.negotiate(serverReported: extractString(dict["protocolVersion"]))
     }
 
+    /// Collects all pages of a list method such as `tools/list`.
+    ///
+    /// A server splits a long list and returns `nextCursor` while more items
+    /// follow. A cursor that comes back a second time ends in an error, since
+    /// the list would never end.
+    ///
+    /// - Parameters:
+    ///   - method: The list method.
+    ///   - send: Sends one request and returns its result.
+    ///   - parse: Reads the items of one page.
+    static func listAll<Item>(
+        method: String,
+        isolation _: isolated (any Actor)? = #isolation,
+        send: (MCPRequest) async throws -> SendableValue,
+        parse: (SendableValue) throws -> [Item]
+    ) async throws -> [Item] {
+        var items: [Item] = []
+        var cursor: String?
+        var seenCursors: Set<String> = []
+        repeat {
+            let page = try await send(
+                MCPRequest(method: method, params: cursor.map { ["cursor": .string($0)] })
+            )
+            items += try parse(page)
+            cursor = page.dictionaryValue?["nextCursor"]?.stringValue
+            if let cursor, !seenCursors.insert(cursor).inserted {
+                throw MCPError.internalError("The server returned the same \(method) cursor twice")
+            }
+        } while cursor != nil
+        return items
+    }
+
     static func parseTools(from value: SendableValue) throws -> [ToolSchema] {
         guard let dict = value.dictionaryValue,
               let toolsArray = dict["tools"]?.arrayValue else {

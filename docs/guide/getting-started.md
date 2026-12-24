@@ -329,6 +329,40 @@ let agent = try Agent("You are a helpful text utility.",
 }
 ```
 
+### Ask before a tool runs
+
+Mark a tool that sends, buys or deletes something with
+`approvalRequirement: .always`, and give the agent a handler that asks the user:
+
+```swift
+let deleteNote = FunctionTool(
+    name: "delete_note",
+    description: "Deletes a note",
+    parameters: [ToolParameter(name: "id", description: "The note's id", type: .string)],
+    executionSemantics: ToolExecutionSemantics(
+        sideEffectLevel: .externalMutation,
+        approvalRequirement: .always
+    )
+) { arguments in
+    let id = try arguments.require("id", as: String.self)
+    return .string("Deleted \(id)")
+}
+
+let agent = try Agent("Manage the user's notes.") { deleteNote }
+    .withToolApproval { request in
+        let confirmed = await confirmWithUser("Allow \(request.call.toolName)?")
+        return confirmed ? .approve : .deny()
+    }
+```
+
+The run waits for the answer, and the wait doesn't count against the agent's
+timeout. After a denial the tool doesn't run, the model learns that the user
+declined, and the run goes on. Without a handler, the run fails with
+`AgentError.toolApprovalUnavailable` and the tool doesn't run either.
+
+A `@Tool` struct sets the same thing with a property:
+`var executionSemantics: ToolExecutionSemantics { .init(approvalRequirement: .always) }`.
+
 ## Running Agents
 
 ### Single-turn `run()`
@@ -421,7 +455,7 @@ use session-less runs of one shared agent for different people.
 
 `VoiceSession` wraps an existing agent for one spoken (or injected) turn.
 VoiceSession sends text to `agent.stream`; audio attachments are opt-in and
-capability-gated. Output sentences go through a `TextToSpeech` adapter.
+capability-gated, and they go through the agent too. Output sentences go through a `TextToSpeech` adapter.
 
 ```swift
 let voice = VoiceSession(

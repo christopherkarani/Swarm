@@ -41,6 +41,9 @@ public actor ScriptedProvider: InferenceProvider {
         case text(String)
         /// A request to run one or more tools.
         case toolCalls([InferenceResponse.ParsedToolCall])
+        /// A complete response, for token usage or a finish reason such as
+        /// ``InferenceResponse/FinishReason/maxTokens``.
+        case response(InferenceResponse)
         /// A request that fails, such as a lost connection.
         case failure(any Error)
 
@@ -95,7 +98,9 @@ public actor ScriptedProvider: InferenceProvider {
     ///     an on-device model.
     public init(
         replies: [Reply],
-        capabilities: InferenceProviderCapabilities = [.conversationMessages, .nativeToolCalling, .streamingToolCalls]
+        capabilities: InferenceProviderCapabilities = [
+            .conversationMessages, .nativeToolCalling, .streamingToolCalls, .emptyToolLists,
+        ]
     ) {
         self.replies = replies
         self.capabilities = capabilities
@@ -157,8 +162,14 @@ public actor ScriptedProvider: InferenceProvider {
             for word in Self.words(in: response.content ?? "") {
                 continuation.yield(.outputChunk(word))
             }
+            if let usage = response.usage {
+                continuation.yield(.usage(usage))
+            }
             if !response.toolCalls.isEmpty {
                 continuation.yield(.toolCallsCompleted(response.toolCalls))
+            }
+            if response.finishReason == .maxTokens || !response.transcriptMessages.isEmpty {
+                continuation.yield(.finishedTurn(response))
             }
             continuation.finish()
         }
@@ -176,6 +187,8 @@ public actor ScriptedProvider: InferenceProvider {
             return InferenceResponse(content: text, finishReason: .completed)
         case let .toolCalls(calls):
             return InferenceResponse(toolCalls: calls, finishReason: .toolCall)
+        case let .response(response):
+            return response
         case let .failure(error):
             throw error
         }

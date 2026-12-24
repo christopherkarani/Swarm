@@ -51,16 +51,26 @@ struct ToolExecutionEngine: Sendable {
         /// ``ToolResult`` only stores a message string. The façade keeps this
         /// instance so continue-on-error and fail-fast can preserve error identity.
         let caughtError: (any Error)?
+        /// `true` when the app declined the call. Nothing went wrong, so
+        /// ``caughtError`` is `nil` and the run goes on.
+        var denied = false
         /// `true` when a durable replay returned the call's recorded outcome
         /// instead of executing it. Callers skip side effects such as memory
         /// writes that already happened when the call executed.
         var replayed = false
     }
 
+    /// Runs one call.
+    ///
+    /// - Parameter approval: Who answers when the tool needs approval. `nil`
+    ///   runs the call without asking, for calls the app makes itself. Durable
+    ///   runs pause instead and don't use it.
     func execute(
         toolName: String,
         arguments: [String: SendableValue],
         providerCallId: String? = nil,
+        invalidReason: String? = nil,
+        approval: ToolApprovalScope? = nil,
         registry: ToolRegistry,
         agent: any AgentRuntime,
         context: AgentContext?,
@@ -78,13 +88,24 @@ struct ToolExecutionEngine: Sendable {
                 stopOnToolError: stopOnToolError
             )
         }
-        let consumedApproval = try await WorkflowDurableApprovalGate.check(
+        // Nobody needs to approve a call that will not run.
+        let consumedApproval = invalidReason == nil ? try await WorkflowDurableApprovalGate.check(
             call: call,
             registry: registry,
             agent: agent,
             context: context,
             observer: observer
-        )
+        ) : false
+        var denial: ToolCallDenied?
+        if invalidReason == nil, WorkflowDurableApprovalGate.ledger == nil, let approval {
+            denial = try await approval.review(
+                call: call,
+                registry: registry,
+                agent: agent,
+                context: context,
+                observer: observer
+            )
+        }
         _ = resultBuilder.addToolCall(call)
 
         await observer?.onToolStart(context: context, agent: agent, call: call)
@@ -99,6 +120,12 @@ struct ToolExecutionEngine: Sendable {
             // No observer: the registry would report every tool error through
             // `onError` (a run failure). Tool failures are reported below via
             // `onToolEnd`; only a run that actually fails calls `onError`.
+            if let invalidReason {
+                throw AgentError.invalidToolArguments(toolName: toolName, reason: invalidReason)
+            }
+            if let denial {
+                throw denial
+            }
             let output = try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
                 try await registry.execute(
                     toolNamed: toolName,
@@ -177,6 +204,9 @@ struct ToolExecutionEngine: Sendable {
                 )
             )
 
+            if denial != nil {
+                return Outcome(call: call, result: result, caughtError: nil, denied: true)
+            }
             if stopOnToolError {
                 throw ToolFailureCause.wrapped(toolName: toolName, error: error)
             }
@@ -263,8 +293,12 @@ struct ToolExecutionEngine: Sendable {
     ///
     /// At most `maxConcurrentCalls` calls of a concurrent group run at once;
     /// the next call starts when one finishes. Values below 1 are treated as 1.
+    ///
+    /// With `approval`, a tool that needs approval runs on its own, so the app
+    /// gets one question at a time.
     func executeBatch(
         _ calls: [some ToolCallGoal],
+        approval: ToolApprovalScope? = nil,
         registry: ToolRegistry,
         agent: any AgentRuntime,
         context: AgentContext?,
@@ -283,9 +317,12 @@ struct ToolExecutionEngine: Sendable {
         var eligibility: [Bool] = []
         eligibility.reserveCapacity(calls.count)
         for call in calls {
-            let tool = await registry.tool(named: call.toolName)
-            let mayOverlap = tool?.executionSemantics.runtimePolicy().mayRunInParallel ?? true
-            eligibility.append(allowConcurrent && mayOverlap)
+            let policy = await registry.tool(named: call.toolName)?.executionSemantics.runtimePolicy()
+            let mayOverlap = policy?.mayRunInParallel ?? true
+            let asksFirst = approval != nil
+                && WorkflowDurableApprovalGate.ledger == nil
+                && policy?.requiresApproval == true
+            eligibility.append(allowConcurrent && mayOverlap && !asksFirst)
         }
 
         var outcomes = [Outcome?](repeating: nil, count: calls.count)
@@ -295,6 +332,7 @@ struct ToolExecutionEngine: Sendable {
                 try Task.checkCancellation()
                 let outcome = try await execute(
                     calls[index],
+                    approval: approval,
                     registry: registry,
                     agent: agent,
                     context: context,
@@ -316,6 +354,7 @@ struct ToolExecutionEngine: Sendable {
                             let isolatedBuilder = AgentResult.Builder()
                             let outcome = try await self.execute(
                                 goal,
+                                approval: approval,
                                 registry: registry,
                                 agent: agent,
                                 context: context,

@@ -10,7 +10,8 @@ import Foundation
 /// The effective tool name used to advertise and dispatch a handoff.
 ///
 /// Derived once from `toolNameOverride`, or from `"handoff_to_"` plus the
-/// snake_case of `String(describing: type(of: target))` when no override is set.
+/// target's configured name. A target without a name uses the snake_case of
+/// `String(describing: type(of: target))`.
 /// ``HandoffConfiguration/effectiveToolName`` and
 /// ``AnyHandoffConfiguration/effectiveToolName`` project this value.
 package struct HandoffToolName: Hashable, Sendable {
@@ -27,8 +28,53 @@ package struct HandoffToolName: Hashable, Sendable {
             rawValue = override
             return
         }
+        if let name = Self.configuredName(of: target), let identifier = name.toolNameIdentifier(maxLength: 53) {
+            rawValue = "handoff_to_\(identifier)"
+            return
+        }
         let typeName = String(describing: type(of: target))
         rawValue = "handoff_to_\(typeName.camelCaseToSnakeCase())"
+    }
+
+    /// The tool description for a handoff without one of its own.
+    package static func defaultDescription(for target: any AgentRuntime) -> String {
+        let name = configuredName(of: target) ?? String(describing: type(of: target))
+        return "Hand off execution to \(name)"
+    }
+
+    /// The name set in the target's configuration, or `nil` for the default one.
+    private static func configuredName(of target: any AgentRuntime) -> String? {
+        let name = target.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty || name == AgentConfiguration.default.name ? nil : name
+    }
+}
+
+extension String {
+    /// This text as a lowercase tool name that every provider accepts, such as
+    /// `billing_support` for "Billing Support".
+    ///
+    /// - Returns: `nil` when no ASCII letter or digit is left.
+    func toolNameIdentifier(maxLength: Int = 64) -> String? {
+        var words: [String] = []
+        var current = ""
+        var previous: Character?
+        for character in self {
+            guard character.isASCII, character.isLetter || character.isNumber else {
+                if !current.isEmpty { words.append(current) }
+                current = ""
+                previous = nil
+                continue
+            }
+            if character.isUppercase, let previous, !previous.isUppercase, !current.isEmpty {
+                words.append(current)
+                current = ""
+            }
+            current += character.lowercased()
+            previous = character
+        }
+        if !current.isEmpty { words.append(current) }
+        guard !words.isEmpty else { return nil }
+        return String(words.joined(separator: "_").prefix(maxLength))
     }
 }
 

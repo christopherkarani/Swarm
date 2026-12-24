@@ -9,7 +9,8 @@ import Foundation
 ///
 /// `VoiceSession` is not an Agent. It owns turn identity — listen, speak queue,
 /// and the in-flight flag — and forwards text to `agent.stream` by default.
-/// Audio attachments are opt-in and capability-gated.
+/// Audio attachments are opt-in and capability-gated. They go to the agent with
+/// the transcript, so its instructions, tools, guardrails and session apply.
 ///
 /// Barge-in is opt-in via ``VoiceSessionConfiguration/bargeInEnabled``.
 /// ``stop()`` remains the host interrupt hook.
@@ -78,6 +79,11 @@ public actor VoiceSession {
     }
 
     /// Runs one agent turn from an injected transcript. Does not open STT.
+    ///
+    /// - Parameters:
+    ///   - transcript: What the user said.
+    ///   - attachments: Audio for the model, if its provider has
+    ///     ``InferenceProviderCapabilities/multimodalAudio``. Needs an ``Agent``.
     public func respond(
         to transcript: String,
         attachments: [InferenceMessage.Attachment] = []
@@ -231,17 +237,7 @@ public actor VoiceSession {
             throw VoiceError.emptyTranscript
         }
 
-        if !attachments.isEmpty {
-            let capabilities = agent.inferenceProvider.map {
-                InferenceProviderCapabilities.resolved(for: $0)
-            } ?? []
-            guard capabilities.contains(.multimodalAudio) else {
-                throw VoiceError.speechFailed(
-                    reason: "Provider does not advertise multimodalAudio."
-                )
-            }
-        }
-
+        let startAgent = try agentEvents(for: trimmed, attachments: attachments)
         emit(.finalTranscript(trimmed))
         emit(.phase(.running))
 
@@ -272,44 +268,28 @@ public actor VoiceSession {
 
         isGenerating = true
         do {
-            if !attachments.isEmpty, let provider = agent.inferenceProvider {
-                let output = try await provider.generate(
-                    messages: [.user(trimmed, attachments: attachments)],
-                    options: agent.configuration.inferenceOptions
-                )
-                agentResult = AgentResult(output: output)
-                emit(.agent(.lifecycle(.started(input: trimmed))))
-                emit(.agent(.lifecycle(.completed(result: agentResult!))))
-                if output.contains(where: { !$0.isWhitespace }) {
-                    enqueue(buffer.append(output))
-                    if let remainder = buffer.flush() {
-                        enqueue([remainder])
-                    }
+            for try await event in startAgent() {
+                if pendingBargeIn {
+                    throw VoiceError.cancelled
                 }
-            } else {
-                for try await event in agent.stream(trimmed, session: session, observer: nil) {
-                    if pendingBargeIn {
-                        throw VoiceError.cancelled
-                    }
-                    if isCancelled {
-                        throw VoiceError.cancelled
-                    }
-                    emit(.agent(event))
-                    switch event {
-                    case let .output(.token(text)), let .output(.chunk(text)):
-                        sawSpokenOutput = true
-                        enqueue(buffer.append(text))
-                    case let .lifecycle(.completed(result)):
-                        agentResult = result
-                    case let .lifecycle(.failed(error)):
-                        throw error
-                    case let .lifecycle(.guardrailFailed(error)):
-                        throw error
-                    case .lifecycle(.cancelled):
-                        throw VoiceError.cancelled
-                    default:
-                        break
-                    }
+                if isCancelled {
+                    throw VoiceError.cancelled
+                }
+                emit(.agent(event))
+                switch event {
+                case let .output(.token(text)), let .output(.chunk(text)):
+                    sawSpokenOutput = true
+                    enqueue(buffer.append(text))
+                case let .lifecycle(.completed(result)):
+                    agentResult = result
+                case let .lifecycle(.failed(error)):
+                    throw error
+                case let .lifecycle(.guardrailFailed(error)):
+                    throw error
+                case .lifecycle(.cancelled):
+                    throw VoiceError.cancelled
+                default:
+                    break
                 }
             }
         } catch {
@@ -357,6 +337,31 @@ public actor VoiceSession {
         )
         finishSucceededTurn()
         return turn
+    }
+
+    /// How to start the agent's run for one utterance.
+    ///
+    /// Attachments go through the agent too, so its instructions, tools,
+    /// guardrails and session apply as they do to text.
+    private func agentEvents(
+        for transcript: String,
+        attachments: [InferenceMessage.Attachment]
+    ) throws -> () -> AsyncThrowingStream<AgentEvent, Error> {
+        let agent = agent
+        let session = session
+        guard !attachments.isEmpty else {
+            return { agent.stream(transcript, session: session, observer: nil) }
+        }
+        if let provider = agent.inferenceProvider,
+           !InferenceProviderCapabilities.resolved(for: provider).contains(.multimodalAudio) {
+            throw VoiceError.speechFailed(reason: "Provider does not advertise multimodalAudio.")
+        }
+        guard let runtime = agent as? any AttachmentRuntime else {
+            throw VoiceError.speechFailed(
+                reason: "\(type(of: agent)) can't pass attachments to its model. Use an Agent."
+            )
+        }
+        return { runtime.stream(transcript, attachments: attachments, session: session, observer: nil) }
     }
 
     private func startBargeInWatcherIfNeeded() {
