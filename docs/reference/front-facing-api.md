@@ -1138,6 +1138,8 @@ methods are the live dispatch surface.
 | `.textOnly(_:)` | `TextOnlyConversationInferenceProviderAdapter` | Wraps a ``TextOnlyBackend``; only flatten site |
 | Custom `InferenceProvider` | your type | Implement the protocol for other backends |
 
+`FoundationModelsInferenceProvider.unavailability` says why the on-device model can't be used, or is `nil` when it can.
+
 Opt in to a provider-owned tool loop with
 ``InferenceProvider/foundationModelsOwningToolLoop()``. Agent reads
 ``InferenceProviderCapabilities/providerOwnedToolLoop`` and always calls

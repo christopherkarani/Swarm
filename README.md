@@ -219,6 +219,7 @@ swift run OnDeviceChat --demo
 | Swift | 6.2+ |
 | iOS / macOS / tvOS | 26.0+ |
 | Linux | Ubuntu 22.04+ with Swift 6.2 |
+| Xcode (to build for Apple platforms) | 27, for the OS 27 SDK |
 
 Foundation Models and some platform integrations are Apple-only. The
 Integrations memory/Membrane stack builds on Linux with portable CPU/hash

@@ -633,6 +633,9 @@ public struct Agent: AgentRuntime, Sendable {
             globalWebSearch: await runEnvironment.webConfiguration(),
             foundationModelsProvider: needsFoundationModels
                 ? DefaultInferenceProviderFactory.makeFoundationModelsProviderIfAvailable()
+                : nil,
+            foundationModelsUnavailability: needsFoundationModels
+                ? DefaultInferenceProviderFactory.foundationModelsUnavailability()
                 : nil
         )
         return try AgentTurnDependencyResolver.resolve(query)

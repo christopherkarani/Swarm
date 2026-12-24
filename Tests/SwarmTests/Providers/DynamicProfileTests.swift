@@ -132,6 +132,7 @@ struct DynamicProfileTests {
         )
 
         let messages: [InferenceMessage] = [
+            .system("Agent rules."),
             .user("hi"),
             .assistant("", toolCalls: [.init(name: "search", arguments: [:])]),
             .tool(name: "search", content: "data"),
@@ -153,15 +154,33 @@ struct DynamicProfileTests {
         #expect(applied.tools.map(\.name) == ["calc"])
         #expect(applied.options.temperature == 0.1)
         #expect(applied.messages.contains(where: { $0.role == .tool }) == false)
-        #expect(applied.instructions?.contains("Base agent.") == true)
-        #expect(applied.instructions?.contains("Review carefully.") == true)
+        #expect(applied.instructions == "Base agent.\n\nAgent rules.\n\nReview carefully.")
+        #expect(applied.messages.first?.role == .system)
+        #expect(applied.messages.first?.content == applied.instructions)
+        #expect(applied.messages.filter { $0.role == .system }.count == 1)
+    }
 
-        let withSystem = DynamicProfileResolution.messagesByInjectingInstructions(
-            applied.instructions,
-            into: applied.messages
+    @Test("A short history never drops the agent's instructions")
+    func historyPolicyKeepsInstructions() {
+        let applied = DynamicProfileResolution.apply(
+            Profile(id: "short", instructions: "", history: .keepLast(count: 1)),
+            messages: [.system("Agent rules."), .user("old"), .assistant("reply"), .user("new")],
+            tools: [],
+            options: .default,
+            baseInstructions: nil
         )
-        #expect(withSystem.first?.role == .system)
-        #expect(withSystem.first?.content.contains("Review carefully.") == true)
+        #expect(applied.messages.map(\.content) == ["Agent rules.", "new"])
+        #expect(applied.instructions == "Agent rules.")
+    }
+
+    @Test("Without a profile or provider instructions, messages stay as they are")
+    func noProfileKeepsMessages() {
+        let messages: [InferenceMessage] = [.user("hi"), .assistant("hello"), .user("bye")]
+        let applied = DynamicProfileResolution.apply(
+            nil, messages: messages, tools: [], options: .default, baseInstructions: nil
+        )
+        #expect(applied.messages == messages)
+        #expect(applied.instructions == nil)
     }
 
     @Test("StaticDynamicProfile is stable")

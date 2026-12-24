@@ -79,8 +79,8 @@ private func run(arguments: [String]) async throws {
                 } else {
                     printError(
                         """
-                        Foundation Models system model is not available on this device.
-                        Re-run with --demo for a deterministic walkthrough, or enable Apple Intelligence.
+                        \(FoundationModelsInferenceProvider.unavailability?.message ?? "The Apple model is unavailable.")
+                        Re-run with --demo for a deterministic walkthrough.
 
                         """
                     )

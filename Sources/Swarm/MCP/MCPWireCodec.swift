@@ -195,7 +195,8 @@ enum MCPWireCodec {
 
     // MARK: Private
 
-    private static func parseParameters(from schema: SendableValue?) -> [ToolParameter] {
+    /// Reads the properties of a JSON object schema as tool parameters.
+    static func parseParameters(from schema: SendableValue?) -> [ToolParameter] {
         guard let schemaDict = schema?.dictionaryValue else {
             return []
         }
@@ -210,8 +211,13 @@ enum MCPWireCodec {
         let requiredSet = Set(schemaDict["required"]?.arrayValue?.compactMap(\.stringValue) ?? [])
         var parameters: [ToolParameter] = []
 
-        for (name, propValue) in properties {
-            guard let propDict = propValue.dictionaryValue else { continue }
+        // Apple lists the declared order in `x-order`. Other names follow sorted,
+        // so the same schema always gives the same parameters.
+        let declared = schemaDict["x-order"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        let names = declared + properties.keys.filter { !declared.contains($0) }.sorted()
+
+        for name in names {
+            guard let propDict = properties[name]?.dictionaryValue else { continue }
 
             parameters.append(ToolParameter(
                 name: name,

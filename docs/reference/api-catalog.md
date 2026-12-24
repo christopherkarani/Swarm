@@ -5,8 +5,8 @@ Generated from `Sources/Swarm/` on 2026-04-30; source-verified and refreshed for
 Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That command does not regenerate exhaustive rows; update high-risk public rows by hand after source changes.
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
-- Source files scanned: 280 (287 including `Internal/GraphRuntime/`)
-- Public/open symbols cataloged: 2458
+- Source files scanned: 282 (289 including `Internal/GraphRuntime/`)
+- Public/open symbols cataloged: 2463
 
 ## 1. Swarm (entry point)
 
@@ -2979,6 +2979,13 @@ OpenAI-compatible Chat Completions provider (`URLSession` only). Covers OpenAI, 
 | func | public | InferenceProvider.openAICompatible(_:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, session: URLSession = .shared) -> OpenAICompatibleProvider` |
 | func | public | InferenceProvider.openAICompatible(_:secretStore:session:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, secretStore: any SecretStore, session: URLSession = .shared) -> OpenAICompatibleProvider` |
 
+### Providers/FoundationModels/FoundationModelsUnavailability.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 14 | enum | public | FoundationModelsUnavailability | `public enum FoundationModelsUnavailability: Sendable, Equatable, CaseIterable` |
+| 25 | var | public | FoundationModelsUnavailability.message | `public var message: String { get }` |
+
 ### Providers/FoundationModels/FoundationModelsInferenceProvider.swift
 
 First-class Apple Foundation Models path (on-device `SystemLanguageModel`, plus OS 27 `LanguageModel` / `PrivateCloudComputeLanguageModel`). Gated by `#if canImport(FoundationModels)` and `@available(macOS 26.0, iOS 26.0, visionOS 26.0, *)`. Capture rehydrates `Transcript` when history is representable; flattening is the fallback.
@@ -2992,6 +2999,9 @@ First-class Apple Foundation Models path (on-device `SystemLanguageModel`, plus 
 | 133 | struct | public | FoundationModelsInferenceProvider | `public struct FoundationModelsInferenceProvider` |
 | 143 | var | public | FoundationModelsInferenceProvider.isAvailable | `public static var isAvailable: Bool { get }` |
 | 152 | func | public | FoundationModelsInferenceProvider.isAvailable(_:) | `public static func isAvailable(_ model: SystemLanguageModel) -> Bool` |
+| 164 | var | public | FoundationModelsInferenceProvider.unavailability | `public static var unavailability: FoundationModelsUnavailability? { get }` |
+| 170 | func | public | FoundationModelsInferenceProvider.unavailability(of:) | `public static func unavailability(of model: SystemLanguageModel) -> FoundationModelsUnavailability?` |
+| 180 | func | public | FoundationModelsInferenceProvider.unavailability(of:) | `public static func unavailability(of model: PrivateCloudComputeLanguageModel) -> FoundationModelsUnavailability?` |
 | 157 | func | public | FoundationModelsInferenceProvider.ifAvailable(configuration:profile:ownsToolLoop:model:) | `public static func ifAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider?` |
 | 177 | func | public | FoundationModelsInferenceProvider.ifAvailable(model:configuration:profile:ownsToolLoop:) | `public static func ifAvailable(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider?` |
 | 197 | func | public | FoundationModelsInferenceProvider.isPrivateCloudComputeAvailable(_:) | `public static func isPrivateCloudComputeAvailable(_ model: PrivateCloudComputeLanguageModel = .init()) -> Bool` |

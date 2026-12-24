@@ -43,6 +43,10 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - `@ToolBuilder` accepts any `AnyJSONTool`, one or an array, so
   `agent.asTool()`, `WebSearchTool`, MCP tools and custom dynamic tools work in
   the `Agent` initializer.
+- `FoundationModelsInferenceProvider.unavailability` and `unavailability(of:)` say
+  why the Apple model can't be used: the device isn't eligible, Apple Intelligence
+  is off, or the model isn't ready. `FoundationModelsUnavailability.message` tells
+  what the app can do.
 
 ### Changed
 
@@ -73,6 +77,12 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   instructions, and `.summarized(maxTokens:)` keeps to its budget.
 - `MCPClient` puts the server's name in front of a colliding tool name with `_`
   instead of `.`, and replaces characters that model providers reject.
+- With Foundation Models, the agent's instructions reach Apple's session as
+  `Instructions` instead of prompt text. The provider's own `instructions:` come
+  first, then the agent's, then the profile's. None replaces another.
+- An unavailable Apple model throws
+  `AgentError.inferenceProviderUnavailable(reason:)` with Apple's reason instead of
+  `modelNotAvailable`.
 
 - The `@Environment` property wrapper is now `@AgentEnvironmentValue`. The old name
   clashed with SwiftUI's in files that import both.
@@ -112,6 +122,15 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - Two agents with the `Integrations` trait no longer block each other on the same
   store file. Opening one Wax store twice in a process throws after 5 seconds
   instead of waiting forever.
+- Foundation Models: a turn with tools ends as soon as the model asked for them.
+  Before, the model wrote an extra answer, and with `ToolChoice.required` the
+  request never ended. In the provider-owned loop, `.required` now forces only the
+  first tool call.
+- An Apple `FoundationModels.Tool` in a Swarm agent gets its arguments. Swarm used
+  to show the model a single empty object instead of the tool's real parameters.
+- Foundation Models: Swarm leaves room for the answer and for tool schemas in the
+  context window. If the model still reports an overflow, Swarm tries once more
+  with about half of the prompt, unless text was streamed or a tool ran.
 - `stop()` on the HTTP and ElevenLabs voice adapters no longer deadlocks on
   Linux when it races a response that is finishing, and streamed ElevenLabs
   synthesis now ends with `VoiceError.cancelled` on Linux instead of
