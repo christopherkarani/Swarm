@@ -14,7 +14,9 @@ import Foundation
 /// input and returns its output as the tool result.
 ///
 /// This enables hierarchical agent patterns without requiring full orchestration
-/// infrastructure like `Swarm` or `SupervisorAgent`.
+/// infrastructure. The inner agent's tokens count towards the outer run's
+/// ``AgentResult/tokenUsage``. To see its tool calls and replies too, wrap it with
+/// ``AgentRuntime/observed(by:)`` before you turn it into a tool.
 ///
 /// Example:
 /// ```swift
@@ -47,6 +49,9 @@ public struct AgentTool: AnyJSONTool, Sendable {
             )
         }
         let result = try await agent.run(input, session: nil, observer: nil)
+        if let usage = result.tokenUsage {
+            NestedTokenUsage.record?(usage)
+        }
         return .string(result.output)
     }
 

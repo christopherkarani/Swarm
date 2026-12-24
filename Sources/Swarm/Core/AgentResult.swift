@@ -280,7 +280,8 @@ extension AgentResult {
             return self
         }
 
-        /// Adds usage from a nested handoff target into the combined result total.
+        /// Adds usage from a handoff target or an agent used as a tool into the
+        /// combined result total.
         ///
         /// This does not change ``ownTokenUsage()`` — the child agent already
         /// traced its own span.

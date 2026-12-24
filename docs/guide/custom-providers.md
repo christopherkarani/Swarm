@@ -119,7 +119,7 @@ struct MyProvider: InferenceProvider {
 
 ## Rules the agent relies on
 
-- **Read every message.** A `.tool` message is the result of a call. Its `toolCallID`
+- **Read every message.** `content` has the text and `role` says who wrote it. A `.tool` message is the result of a call. Its `toolCallID`
   is the `id` you returned for that call. An `.assistant` message has the calls in
   `toolCalls`.
 - **Report cut-off replies.** Return `.maxTokens` when the model hit its output limit.
@@ -131,7 +131,7 @@ struct MyProvider: InferenceProvider {
 
   | What happened | Throw | Retried |
   |---|---|---|
-  | Too many requests | `.rateLimitExceeded(retryAfter:)` | yes, after `retryAfter` |
+  | Too many requests | `.rateLimitExceeded(retryAfter:)` | yes, not before `retryAfter` |
   | The server failed | `.generationFailed(reason:)` | yes |
   | The prompt is too long | `.contextWindowExceeded(tokenCount:limit:)` | no |
   | The key is wrong | `.authenticationFailed(reason:)` | no |
@@ -140,6 +140,14 @@ struct MyProvider: InferenceProvider {
   `URLError` values for lost connections and timeouts are retried as they are.
 - **Stop when cancelled.** The agent cancels the task that called you when its timeout
   passes or the user stops the run.
+
+## Typed answers
+
+`runStructured` works without extra code: Swarm puts the JSON Schema in the messages.
+If your service can enforce a schema, advertise `.structuredOutputs` and implement
+`generateStructured(messages:request:options:)`. Then also pass on
+`options.structuredOutput` in `generateWithToolCalls` and `streamWithToolCalls`,
+because Swarm leaves the schema out of the messages.
 
 ## Use it
 

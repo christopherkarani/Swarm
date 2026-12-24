@@ -123,6 +123,28 @@ struct OpenAICompatibleTypedWireBoundaryTests {
         #expect(body.responseFormat == nil)
     }
 
+    @Test("The prompt carries the schema when response_format can't", arguments: [
+        (OpenAICompatibleStructuredOutputMode.nativeJSONSchema, true),
+        (.promptFallback, true),
+        (.promptFallback, false),
+        (.nativeJSONSchema, false),
+    ])
+    func schemaReachesTheModel(mode: OpenAICompatibleStructuredOutputMode, hasTools: Bool) throws {
+        let schema = #"{"type":"object","title":"trip"}"#
+        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
+            configuration: .init(baseURL: endpoint, model: "gpt-test", structuredOutputMode: mode),
+            messages: [.system("Plan."), .user("One day")],
+            tools: hasTools ? [ToolSchema(name: "lookup", description: "Looks up", parameters: [])] : [],
+            options: .default,
+            stream: false,
+            structuredOutput: StructuredOutputRequest(format: .jsonSchema(name: "trip", schemaJSON: schema))
+        )
+        let messages = String(decoding: try JSONEncoder().encode(body.messages), as: UTF8.self)
+        let isNative = mode == .nativeJSONSchema && !hasTools
+        #expect((body.responseFormat != nil) == isNative)
+        #expect(messages.contains("trip") == !isNative)
+    }
+
     @Test("Wire request encodes to the golden JSON shape")
     func wireRequestEncodesGolden() throws {
         let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(

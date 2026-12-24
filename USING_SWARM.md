@@ -168,8 +168,8 @@ import Testing
 | A tool | A struct with `@Tool`; `FunctionTool` for a closure or a parameter type that `@Tool` rejects |
 | To ask the user before a tool runs | `approvalRequirement: .always` on the tool and `withToolApproval(_:)` on the agent |
 | An answer as a Swift value | `agent.runStructured(_:_:request:)` |
-| An agent that another agent can call | `agent.asTool(name:description:)` among the other agent's tools |
-| Token counts and tool durations | `agent.run(_:observer:)` with an `AgentObserver` |
+| An agent that another agent can call | `agent.asTool(name:description:)` among the other agent's tools. Its one argument is `input`. |
+| Token counts and tool durations | `agent.run(_:observer:)` or `Conversation(with:observer:)` with an `AgentObserver` |
 | Another model | [Custom Providers](docs/guide/custom-providers.md) |
 | Facts the agent can look up | `memory:` |
 | A fixed order of agents | `Workflow` |

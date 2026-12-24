@@ -548,6 +548,9 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             to: messages,
             request: request
         )
+        var options = options
+        // The messages say it already.
+        options.structuredOutput = nil
         let response = try await generateWithToolCalls(messages: structuredMessages, tools: [], options: options)
         var result = try StructuredOutputParser.parse(
             response.content ?? "",

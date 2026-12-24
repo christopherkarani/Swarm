@@ -237,6 +237,32 @@ struct ToolApprovalConsumerTests {
         #expect(await deleted.entries == ["a.txt"])
     }
 
+    @Test("An agent that takes over the run asks the first agent's handler")
+    func handoffTarget() async throws {
+        let deleted = Log()
+        let asked = Log()
+        let cleaner = try Agent(
+            "Clean up.",
+            configuration: AgentConfiguration.default.name("Cleaner"),
+            inferenceProvider: ScriptedProvider(.toolCall("delete", ["path": "a.txt"]), "Cleaned.")
+        ) { DeleteTool(deleted: deleted) }
+        let agent = try Agent(
+            "Pass the user on.",
+            inferenceProvider: ScriptedProvider(.toolCall("handoff_to_cleaner", ["reason": "Delete a.txt"])),
+            handoffs: [cleaner.asHandoff()]
+        )
+        .withToolApproval { request in
+            await asked.add(request.agentName)
+            return .approve
+        }
+
+        let result = try await agent.run("Clean up")
+
+        #expect(result.output == "Cleaned.")
+        #expect(await asked.entries == ["Cleaner"])
+        #expect(await deleted.entries == ["a.txt"])
+    }
+
     @Test("Cancelling while the question is open does not run the tool")
     func cancelWhileAsking() async throws {
         let deleted = Log()

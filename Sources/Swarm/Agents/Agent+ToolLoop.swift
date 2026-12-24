@@ -250,7 +250,7 @@ struct AgentTurnRunner: Sendable {
         }
 
         // Generate response with tool calls
-        let loopInferenceOptions: InferenceOptions = inferenceOptions
+        let (inferenceMessages, loopInferenceOptions) = withFinalAnswerInstruction(structuredMessages)
         // Owned-loop tools run inside inference; retrying would replay them.
         let ownedLoopInferenceRetryPolicy = AgentTurnKernel.ownedLoopInferenceRetryPolicy(
             mode: mode,
@@ -275,7 +275,7 @@ struct AgentTurnRunner: Sendable {
                     try await Self.generateWithToolsStreaming(
                         agent: hostAgent,
                         provider: provider,
-                        messages: structuredMessages,
+                        messages: inferenceMessages,
                         tools: toolSchemas,
                         inferenceOptions: loopInferenceOptions,
                         systemPrompt: systemMessage,
@@ -294,7 +294,7 @@ struct AgentTurnRunner: Sendable {
                     try await Self.generateWithTools(
                         agent: hostAgent,
                         provider: provider,
-                        messages: structuredMessages,
+                        messages: inferenceMessages,
                         tools: toolSchemas,
                         inferenceOptions: loopInferenceOptions,
                         systemPrompt: systemMessage,
@@ -386,6 +386,28 @@ struct AgentTurnRunner: Sendable {
             await request.observer?.onIterationEnd(context: nil, agent: agent, number: turnProgress.iteration)
             return .continueTurn
         }
+    }
+
+    /// Tells the model which JSON to answer with, on a turn with tools.
+    ///
+    /// Providers with `.structuredOutputs` do this themselves, from
+    /// ``InferenceOptions/structuredOutput``. So does the prompt that describes
+    /// tools to a model without native tool calls. Any other provider only sees the
+    /// messages, and would never learn about the schema.
+    private func withFinalAnswerInstruction(
+        _ messages: [InferenceMessage]
+    ) -> ([InferenceMessage], InferenceOptions) {
+        let capabilities = agent.providerCapabilities(for: request.dependencies.provider)
+        guard let structuredOutput = inferenceOptions.structuredOutput,
+              capabilities.contains(.nativeToolCalling),
+              !capabilities.contains(.structuredOutputs)
+        else { return (messages, inferenceOptions) }
+        var options = inferenceOptions
+        options.structuredOutput = nil
+        return (
+            StructuredOutputPromptBuilder.addFinalAnswerInstruction(to: messages, request: structuredOutput),
+            options
+        )
     }
 
     private func recordFinishReason(_ reason: InferenceResponse.FinishReason?) {

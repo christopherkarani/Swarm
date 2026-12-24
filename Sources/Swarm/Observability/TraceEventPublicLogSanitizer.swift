@@ -100,7 +100,7 @@ enum TraceEventPublicLogSanitizer {
         case .checkpoint:
             "Checkpoint recorded"
         case .metric:
-            "Metric recorded"
+            event.metadata[inferenceRetryKey]?.boolValue == true ? "Asking the model again" : "Metric recorded"
         case .custom:
             "Custom event recorded"
         }
@@ -145,6 +145,9 @@ enum TraceEventPublicLogSanitizer {
         }
         return "\(type).\(error)"
     }
+
+    /// Marks the event of a repeated provider request.
+    static let inferenceRetryKey = "inference_retry"
 
     /// The metadata key for ``kind(of:)``.
     static let failureKey = "failure"

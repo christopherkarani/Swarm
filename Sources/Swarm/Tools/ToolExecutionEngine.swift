@@ -131,13 +131,16 @@ struct ToolExecutionEngine: Sendable {
             if let invalidReason {
                 throw AgentError.invalidToolArguments(toolName: toolName, reason: invalidReason)
             }
+            let addNestedUsage: @Sendable (TokenUsage) -> Void = { _ = resultBuilder.addNestedTokenUsage($0) }
             let output = try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
-                try await registry.execute(
-                    toolNamed: toolName,
-                    arguments: arguments,
-                    agent: agent,
-                    context: context
-                )
+                try await NestedTokenUsage.$record.withValue(addNestedUsage) {
+                    try await registry.execute(
+                        toolNamed: toolName,
+                        arguments: arguments,
+                        agent: agent,
+                        context: context
+                    )
+                }
             }
 
             let measured = elapsedDuration(since: startTime)

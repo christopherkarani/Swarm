@@ -364,15 +364,17 @@ let deleteNote = FunctionTool(
 
 let agent = try Agent("Manage the user's notes.") { deleteNote }
     .withToolApproval { request in
-        let confirmed = await confirmWithUser("Allow \(request.call.toolName)?")
+        let arguments = SendableValue.dictionary(request.call.arguments)
+        let confirmed = await confirmWithUser("Allow \(request.call.toolName) with \(arguments)?")
         return confirmed ? .approve : .deny()
     }
 ```
 
 The run waits for the answer, and the wait doesn't count against the agent's
 timeout. After a denial the tool doesn't run, the model learns that the user
-declined, and the run goes on. A stream gets `.tool(.denied)` instead of
-`.tool(.started)`. Without a handler, the run fails with
+declined, and the run goes on. A stream gets `.tool(.denied(call:reason:))` instead of
+`.tool(.started(call:))`. The handler also answers for agents that this agent uses as
+tools or hands off to. Without a handler, the run fails with
 `AgentError.toolApprovalUnavailable` and the tool doesn't run either.
 
 A `@Tool` struct sets the same thing with a property:
@@ -507,6 +509,22 @@ let result = try await Workflow()
     .parallel([bullAgent, bearAgent, analystAgent], merge: .structured)
     .run("Evaluate Apple's Q4 earnings.")
 ```
+
+### An agent as a tool
+
+`asTool` lets one agent ask another and go on with the answer. The tool has one
+argument, `input`:
+
+```swift
+let editor = try Agent("Write articles. Ask the researcher for facts.") {
+    researchAgent.asTool(name: "research", description: "Researches a topic")
+}
+let article = try await editor.run("Write about solar power")
+print(article.tokenUsage?.totalTokens ?? 0) // includes the researcher's tokens
+```
+
+The observer of `editor` sees the call to `research`, but not what happens inside. To
+see that too, use `researchAgent.observed(by: observer).asTool(…)`.
 
 ### Routing
 
@@ -740,6 +758,11 @@ print(answer.output.steps)
 maps onto `GenerationSchema` (result `source` is `.providerNative`). `.jsonObject`
 and unmappable schemas stay prompt-instruction + parse (`.promptFallback`).
 
+An OpenAI-compatible provider sends the schema as `response_format`. For Ollama and LM
+Studio, and for any agent with tools, the schema goes in the prompt and Swarm parses the
+reply. A reply that isn't valid JSON throws `AgentError.generationFailed`. JSON that
+doesn't fit your type throws `AgentError.structuredOutputDecodingFailed`.
+
 ### Provider resolution order
 
 1. When `inferencePolicy.privacyRequired` is true: Foundation Models first, then only providers that report `privateInference` (explicit → environment → `Swarm.defaultProvider`); otherwise `AgentError.inferenceProviderUnavailable`
@@ -753,7 +776,7 @@ and unmappable schemas stay prompt-instruction + parse (`.promptFallback`).
 
 Swarm logs retries, tool failures and run errors through
 [swift-log](https://github.com/apple/swift-log). To log every step, give the agent a
-tracer. To log nothing, turn the default off:
+tracer. To leave runs out of the log, turn the default off:
 
 ```swift
 let verbose = agent.withTracer(SwiftLogTracer(minimumLevel: .debug))
@@ -775,6 +798,8 @@ struct UsageLog: AgentObserver {
 
 let result = try await agent.run("What is 2 + 2?", observer: UsageLog())
 ```
+
+For a chat, pass it once: `Conversation(with: agent, observer: UsageLog())`.
 
 A run with an observer streams from the provider, like `agent.stream(_:)`. Without
 one, `agent.run(_:)` waits for complete replies.

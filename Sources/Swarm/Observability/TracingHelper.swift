@@ -453,6 +453,7 @@ public struct TracingHelper: Sendable {
             message: "Inference retry attempt \(attempt)",
             metadata: [
                 "metric_name": .string("inference_retry"),
+                TraceEventPublicLogSanitizer.inferenceRetryKey: .bool(true),
                 "attempt": .int(attempt),
                 TraceEventPublicLogSanitizer.failureKey: .string(TraceEventPublicLogSanitizer.kind(of: error)),
                 "failure_kind": .string(String(reflecting: Swift.type(of: error)))

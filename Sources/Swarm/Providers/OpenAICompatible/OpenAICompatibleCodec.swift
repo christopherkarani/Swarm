@@ -95,7 +95,19 @@ enum OpenAICompatibleCodec: Sendable {
         structuredOutput: StructuredOutputRequest?,
         capabilities: InferenceProviderCapabilities = []
     ) throws -> OpenAICompatibleWire.Request {
-        OpenAICompatibleWire.Request(
+        let responseFormat = try responseFormatWire(
+            configuration: configuration,
+            tools: tools,
+            structuredOutput: structuredOutput
+        )
+        var messages = messages
+        if let structuredOutput, responseFormat == nil {
+            // Without `response_format`, only the prompt can carry the schema.
+            messages = tools.isEmpty
+                ? StructuredOutputPromptBuilder.appendInstruction(to: messages, request: structuredOutput)
+                : StructuredOutputPromptBuilder.addFinalAnswerInstruction(to: messages, request: structuredOutput)
+        }
+        return OpenAICompatibleWire.Request(
             model: configuration.model,
             messages: try encodeMessages(
                 messages.map { try loadingAttachments(of: $0, capabilities: capabilities) },
@@ -114,11 +126,7 @@ enum OpenAICompatibleCodec: Sendable {
             toolChoice: tools.isEmpty ? nil : options.toolChoice.map(encodeToolChoice),
             stream: stream ? true : nil,
             streamOptions: stream ? OpenAICompatibleWire.StreamOptions(includeUsage: true) : nil,
-            responseFormat: try responseFormatWire(
-                configuration: configuration,
-                tools: tools,
-                structuredOutput: structuredOutput
-            ),
+            responseFormat: responseFormat,
             reasoningEffort: reasoningEffortWire(options.reasoning)
         )
     }

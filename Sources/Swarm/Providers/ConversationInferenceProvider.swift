@@ -26,6 +26,10 @@ public struct InferenceProviderCapabilities: OptionSet, Sendable, Hashable {
     public static let responseContinuation = Self(rawValue: 1 << 3)
 
     /// Provider can satisfy structured output requests.
+    ///
+    /// Then it must also honor ``InferenceOptions/structuredOutput`` in
+    /// `generateWithToolCalls` and `streamWithToolCalls`, for agents with tools.
+    /// Without this bit, Swarm puts the schema in the messages.
     public static let structuredOutputs = Self(rawValue: 1 << 4)
 
     /// Provider performs inference locally without sending prompt content to a remote model service.
@@ -430,8 +434,15 @@ public extension InferenceProvider {
             to: messages,
             request: request
         )
-        let text = try await generate(messages: instructed, options: options)
-        return try StructuredOutputParser.parse(text, request: request, source: .promptFallback)
+        guard capabilities.contains(.emptyToolLists) else {
+            let text = try await generate(messages: instructed, options: options)
+            return try StructuredOutputParser.parse(text, request: request, source: .promptFallback)
+        }
+        // Unlike `generate`, this reports the tokens.
+        let response = try await generateWithToolCalls(messages: instructed, tools: [], options: options)
+        var result = try StructuredOutputParser.parse(response.content ?? "", request: request, source: .promptFallback)
+        result.usage = response.usage
+        return result
     }
 
     func generateStructured(

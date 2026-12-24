@@ -116,7 +116,8 @@ extension Agent {
             },
             onRetry: { attempt, error in
                 await policy.onRetry?(attempt, error)
-                Log.agents.warning(
+                // The tracer logs the retry too, without the provider's text.
+                Log.agents.debug(
                     "Inference retry attempt \(attempt): \(TraceRedactor().redact(error.localizedDescription))"
                 )
                 await observer?.onInferenceRetry(

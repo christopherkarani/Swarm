@@ -157,10 +157,31 @@ enum StructuredOutputPromptBuilder {
             """
         case .jsonSchema(_, let schemaJSON):
             return """
-            Respond with valid JSON only. It must match this JSON schema exactly:
+            Respond with valid JSON only. Do not wrap it in markdown fences or explanatory prose. \
+            It must match this JSON schema exactly:
             \(schemaJSON)
             """
         }
+    }
+
+    /// The instruction for a turn in which the model may still call tools.
+    static func finalAnswerInstruction(for request: StructuredOutputRequest) -> String {
+        """
+        You may call tools first. This applies to your final answer:
+        \(instruction(for: request))
+        """
+    }
+
+    /// Adds ``finalAnswerInstruction(for:)`` to the system message.
+    static func addFinalAnswerInstruction(
+        to messages: [InferenceMessage],
+        request: StructuredOutputRequest
+    ) -> [InferenceMessage] {
+        let instruction = finalAnswerInstruction(for: request)
+        guard let first = messages.first, case let .system(content) = first.body else {
+            return [.system(instruction)] + messages
+        }
+        return [.system("\(content)\n\n\(instruction)")] + messages.dropFirst()
     }
 
     static func appendInstruction(
@@ -190,7 +211,7 @@ enum StructuredOutputParser {
         request: StructuredOutputRequest,
         source: StructuredOutputResult.Source
     ) throws -> StructuredOutputResult {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = withoutMarkdownFence(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard let data = trimmed.data(using: .utf8) else {
             return try parseFailure(
                 assistantText: text,
@@ -217,6 +238,17 @@ enum StructuredOutputParser {
                 reason: "Failed to parse structured output JSON: \(error.localizedDescription)"
             )
         }
+    }
+
+    /// The body of a reply that is one fenced code block, or `text` unchanged.
+    ///
+    /// Models often put JSON in a fence, even when told not to.
+    private static func withoutMarkdownFence(_ text: String) -> String {
+        guard text.hasPrefix("```"), text.hasSuffix("```"),
+              let firstLineEnd = text.firstIndex(where: \.isNewline)
+        else { return text }
+        let body = text[firstLineEnd...].dropLast(3)
+        return body.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func parseFailure(

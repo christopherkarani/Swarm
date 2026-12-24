@@ -134,6 +134,13 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - A custom provider that implements
   `streamWithToolCalls(messages:tools:options:)` is asked to stream. Agents used to
   skip it and call `generateWithToolCalls`.
+- `runStructured` tells the model about the JSON Schema when the agent has tools. With
+  OpenAI-compatible and custom providers, the model never saw it.
+- `runStructured` reads JSON in a Markdown code fence, and reports token usage for
+  custom providers with `.emptyToolLists`.
+- The tokens of an agent used as a tool count towards the calling run's
+  `AgentResult.tokenUsage`.
+- A retry logs one line instead of two.
 - Token usage of replies that call a tool is counted for providers that don't stream
   them.
 - An attachment with a `fileURL` is sent. It used to reach the server without content.
