@@ -16,7 +16,7 @@ import Swarm
     public extension InferenceProvider where Self == OpenAICompatibleProvider {
         static func foundationModels() -> OpenAICompatibleProvider { .openAICompatible(.ollama(model: "placeholder")) }
         static func foundationModels(instructions _: String) -> OpenAICompatibleProvider { foundationModels() }
-        static func foundationModels(profile _: any DynamicProfile) -> OpenAICompatibleProvider { foundationModels() }
+        static func foundationModels(profile _: any DynamicAgentProfile) -> OpenAICompatibleProvider { foundationModels() }
         static func foundationModelsOwningToolLoop() -> OpenAICompatibleProvider { foundationModels() }
     }
 #endif

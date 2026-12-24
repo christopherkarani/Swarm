@@ -213,7 +213,9 @@ swift package plugin --allow-writing-to-package-directory swiftformat
 
 - The canonical initializer is `Agent(_ instructions: String, ...)` with an
   unlabeled instructions string and a trailing `@ToolBuilder` closure for
-  tools. See `Sources/Swarm/Agents/Agent.swift`.
+  tools. See `Sources/Swarm/Agents/Agent.swift`. The only other public init is
+  the advanced `Agent(tools: [any AnyJSONTool], instructions:, ...)` for
+  runtime-assembled tool lists; don't add more convenience inits.
 - Provider resolution order is documented at the top of `Agent.swift`:
   1. explicit provider passed in (or privacy-required FM-first path),
   2. `.environment(\.inferenceProvider, ...)`,
@@ -270,10 +272,12 @@ swift package plugin --allow-writing-to-package-directory swiftformat
   dependency and no `LLM.*` / `cloudProvider` façade.
 - Native tool calling bridges Swarm `ToolSchema` to Apple's
   `FoundationModels.Tool`.
-- Swarm `DynamicProfile` / `Profile` / `DynamicInstructions` / `ProfileMode`
-  are Swarm types used by `.foundationModels(profile:)`. They are **not**
-  Apple's `LanguageModelSession.DynamicProfile` (OS 27). Do not mix the
-  modules. Capture still re-resolves the Swarm profile each turn.
+- Swarm `DynamicAgentProfile` / `AgentProfile` / `AgentInstructions` /
+  `ProfileMode` are Swarm types used by `.foundationModels(profile:)`. They
+  are **not** Apple's `LanguageModelSession.DynamicProfile` / `Profile` /
+  `DynamicInstructions` (OS 27). The old Swarm names are unavailable
+  typealiases that only offer the rename. Capture still re-resolves the Swarm
+  profile each turn.
 
 ### Mocks & Test Helpers
 

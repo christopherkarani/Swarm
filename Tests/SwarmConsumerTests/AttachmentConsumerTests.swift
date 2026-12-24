@@ -39,7 +39,7 @@ struct AttachmentConsumerTests {
         let model = model(.multimodalAudio, .toolCall("clock"), "It is noon.")
         let session = InMemorySession()
         let voice = VoiceSession(
-            agent: try Agent("Answer in one sentence.", provider: model) { ClockTool() },
+            agent: try Agent("Answer in one sentence.", inferenceProvider: model) { ClockTool() },
             speechToText: Silence(),
             textToSpeech: Silence(),
             session: session
@@ -62,7 +62,7 @@ struct AttachmentConsumerTests {
     @Test("An agent sends images with this input only")
     func imagesBelongToOneTurn() async throws {
         let model = model(.multimodalImages, "A cat.", "You're welcome.")
-        let agent = try Agent("Describe pictures.", provider: model)
+        let agent = try Agent("Describe pictures.", inferenceProvider: model)
         let session = InMemorySession()
 
         _ = try await agent.run("What is this?", attachments: [image], session: session)
@@ -76,7 +76,7 @@ struct AttachmentConsumerTests {
     @Test("A provider that would skip the attachment fails the run first")
     func unreadableAttachment() async throws {
         let model = model(.multimodalAudio, "Never sent")
-        let agent = try Agent("Describe pictures.", provider: model)
+        let agent = try Agent("Describe pictures.", inferenceProvider: model)
 
         await #expect(throws: AgentError.invalidInput(reason: "The inference provider can't read image attachments")) {
             try await agent.run("What is this?", attachments: [image])

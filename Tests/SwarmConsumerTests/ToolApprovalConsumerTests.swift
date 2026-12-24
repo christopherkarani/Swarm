@@ -54,7 +54,7 @@ struct ToolApprovalConsumerTests {
         let deleted = Log()
         let asked = Log()
         let model = ScriptedProvider(.toolCall("delete", ["path": "a.txt"]), "Done.")
-        let agent = try Agent("Manage files.", provider: model) { DeleteTool(deleted: deleted) }
+        let agent = try Agent("Manage files.", inferenceProvider: model) { DeleteTool(deleted: deleted) }
             .withToolApproval { request in
                 await asked.add("\(request.toolDescription) \(request.call.arguments["path"]?.stringValue ?? "") x\(request.call.arguments["copies"]?.intValue ?? 0)")
                 return .approve
@@ -91,7 +91,7 @@ struct ToolApprovalConsumerTests {
     func macroTool() async throws {
         let asked = Log()
         let model = ScriptedProvider(.toolCall("send", ["to": "Ana"]), "Sent.")
-        let agent = try Agent("Send messages.", provider: model) { SendTool() }
+        let agent = try Agent("Send messages.", inferenceProvider: model) { SendTool() }
             .withToolApproval { request in
                 await asked.add("\(request.toolDescription) to \(request.call.arguments["to"]?.stringValue ?? "")")
                 return .approve
@@ -106,7 +106,7 @@ struct ToolApprovalConsumerTests {
     func noHandler() async throws {
         let deleted = Log()
         let model = ScriptedProvider(.toolCall("delete", ["path": "a.txt"]), "Done.")
-        let agent = try Agent("Manage files.", provider: model) { DeleteTool(deleted: deleted) }
+        let agent = try Agent("Manage files.", inferenceProvider: model) { DeleteTool(deleted: deleted) }
 
         await #expect(throws: AgentError.toolApprovalUnavailable(toolName: "delete")) {
             try await agent.run("Delete a.txt")
@@ -219,7 +219,7 @@ struct ToolApprovalConsumerTests {
         let deleted = Log()
         let asked = Log()
         let model = ScriptedProvider(.toolCall("delete", ["path": "a.txt"]), "Done.")
-        let agent = try Agent("Manage files.", provider: model) { DeleteTool(deleted: deleted) }
+        let agent = try Agent("Manage files.", inferenceProvider: model) { DeleteTool(deleted: deleted) }
             .withToolApproval { _ in
                 await asked.add("ask")
                 try? await Task.sleep(for: .seconds(30))

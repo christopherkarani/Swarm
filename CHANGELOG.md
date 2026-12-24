@@ -89,6 +89,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 - The `@Environment` property wrapper is now `@AgentEnvironmentValue`. The old name
   clashed with SwiftUI's in files that import both.
+- `Profile`, `DynamicProfile` and `DynamicInstructions` are now `AgentProfile`,
+  `DynamicAgentProfile` and `AgentInstructions`. The old names clashed with Apple's in
+  files that also import `FoundationModels` on OS 27.
 - `AgentConfiguration` has one place for each setting. `temperature`, `maxTokens` and
   `stopSequences` live in `modelSettings`; the builder methods of the same names still
   work. `contextMode(.strict4k)` is now `contextProfile(.strict4k)`.
@@ -99,6 +102,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 ### Removed
 
+- Five `Agent` initializers: the ones that start with a provider, `name:` or typed
+  `tools:`, and those with `provider:` or `handoffAgents:`. Use
+  `Agent("…") { tools }`, or `Agent(tools:instructions:)` for an array of tools.
 - `ResponseTracker`, `SessionMetadata`, `ToolCallLoopDetector` and `ToolCallLoop` are
   no longer public. Agents use them internally.
 - `@Traceable`. It never compiled as documented. Agents already trace every tool
