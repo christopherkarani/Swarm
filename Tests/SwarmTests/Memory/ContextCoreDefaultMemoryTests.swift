@@ -405,7 +405,8 @@ struct ContextCoreDefaultMemoryTests {
         _ = await (first, second)
 
         #expect(await memory.count == 2)
-        #expect((await memory.allMessages()).map(\.content) == ["alpha", "beta"])
+        // The two adds race, so either may land first.
+        #expect((await memory.allMessages()).map(\.content).sorted() == ["alpha", "beta"])
     }
 
     @Test("racing clear with first touch keeps memory usable", .timeLimit(.minutes(2)))
