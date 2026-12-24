@@ -103,7 +103,10 @@ private actor SlowStopTextToSpeech: TextToSpeech {
 
     func stop() async {
         await inner.stop()
-        try? await Task.sleep(for: .milliseconds(50))
+        // A detached task, so cancelling the caller doesn't cut the wait short.
+        await Task.detached {
+            try? await Task.sleep(for: .milliseconds(50))
+        }.value
     }
 }
 
