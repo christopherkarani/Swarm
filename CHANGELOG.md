@@ -92,6 +92,12 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - `Profile`, `DynamicProfile` and `DynamicInstructions` are now `AgentProfile`,
   `DynamicAgentProfile` and `AgentInstructions`. The old names clashed with Apple's in
   files that also import `FoundationModels` on OS 27.
+- `AgentConfiguration` has one place for each setting. `temperature`, `maxTokens` and
+  `stopSequences` live in `modelSettings`; the builder methods of the same names still
+  work. `contextMode(.strict4k)` is now `contextProfile(.strict4k)`.
+- To continue from an earlier response, pass its id to
+  `Agent.runWithResponse(_:continuing:)`. It applies to that run only and replaces
+  `AgentConfiguration.previousResponseId`.
 - Log messages and trace events say "Agent" instead of "LegacyAgent".
 
 ### Removed
