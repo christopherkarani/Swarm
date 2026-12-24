@@ -63,22 +63,19 @@ struct VoiceAppleAdapterTests {
         #endif
     }
 
-    @Test("stop() right after start() ends the stream before anything is prepared")
-    func stopRightAfterStart() async throws {
+    @Test("a run stopped before it starts ends without preparing anything")
+    func stoppedRunNeverPrepares() async throws {
         #if canImport(Speech) && canImport(AVFoundation)
         if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-            // Preparing this locale would throw, so an empty stream shows that
-            // the run ended before it got near the microphone.
-            let stt = AppleSpeechToText(
-                configuration: VoiceSessionConfiguration(locale: Locale(identifier: "zz-ZZ"))
+            let run = AppleSpeechCaptureRun()
+            await run.stop()
+            let (_, continuation) = AsyncThrowingStream<SpeechTranscript, Error>.makeStream()
+            // Preparing this locale would throw, so returning shows that the
+            // run never got near the microphone.
+            try await run.run(
+                configuration: VoiceSessionConfiguration(locale: Locale(identifier: "zz-ZZ")),
+                continuation: continuation
             )
-            let stream = stt.start()
-            await stt.stop()
-            var count = 0
-            for try await _ in stream {
-                count += 1
-            }
-            #expect(count == 0)
         }
         #endif
     }

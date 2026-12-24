@@ -20,7 +20,7 @@ import Synchronization
 public actor AppleSpeechToText: SpeechToText {
     private let configuration: VoiceSessionConfiguration
     /// Set by ``start()`` itself, so a ``stop()`` right after it finds the run.
-    private let active = Mutex<SessionCoordinator?>(nil)
+    private let active = Mutex<AppleSpeechCaptureRun?>(nil)
 
     /// Creates an Apple speech-to-text adapter.
     public init(configuration: VoiceSessionConfiguration = .default) {
@@ -36,7 +36,7 @@ public actor AppleSpeechToText: SpeechToText {
     }
 
     public nonisolated func start() -> AsyncThrowingStream<SpeechTranscript, Error> {
-        let session = SessionCoordinator()
+        let session = AppleSpeechCaptureRun()
         active.withLock { $0 = session }
         return StreamHelper.makeTrackedStream { continuation in
             do {
@@ -135,7 +135,7 @@ extension AppleSpeechAssetMapping {
 @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
-private actor SessionCoordinator {
+actor AppleSpeechCaptureRun {
     private var analyzer: SpeechAnalyzer?
     private var engine: AVAudioEngine?
     private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
@@ -152,24 +152,32 @@ private actor SessionCoordinator {
     ) async throws {
         // Every await below lets `stop()` in.
         guard !isStopped else { return }
-        let locale = try await AppleSpeechPreparation.prepare(
-            locale: configuration.locale,
-            installAssetsIfNeeded: configuration.installAssetsIfNeeded
-        )
-        guard !isStopped else { return }
-        try await requestMicrophoneAccess()
+        let locale: Locale
+        do {
+            locale = try await AppleSpeechPreparation.prepare(
+                locale: configuration.locale,
+                installAssetsIfNeeded: configuration.installAssetsIfNeeded
+            )
+            guard !isStopped else { return }
+            try await requestMicrophoneAccess()
+        } catch {
+            // A stopped run just ends, whatever preparing it came to.
+            guard !isStopped else { return }
+            throw error
+        }
         guard !isStopped else { return }
 
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         self.analyzer = analyzer
 
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-            throw VoiceError.assetUnavailable(reason: "No compatible analyzer audio format.")
-        }
+        let bestFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
         guard !isStopped else {
             await stop()
             return
+        }
+        guard let format = bestFormat else {
+            throw VoiceError.assetUnavailable(reason: "No compatible analyzer audio format.")
         }
 
         resultTask = Task {
