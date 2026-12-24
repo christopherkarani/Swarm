@@ -56,12 +56,18 @@ public struct FailoverProvider: InferenceProvider, Sendable {
     /// error that triggered the advance.
     public let onFailover: (@Sendable (Int, Error) async -> Void)?
 
-    /// Advertised features of `primary`.
+    /// Advertised features of `primary`, except for promises that every provider
+    /// in the chain must keep.
     ///
-    /// Failover preserves the primary contract; fallbacks should satisfy
-    /// the same capabilities.
+    /// ``InferenceProviderCapabilities/privateInference`` is reported only when
+    /// `primary` and all `fallbacks` have it. An on-device provider with a cloud
+    /// fallback is not private, so an agent with `privacyRequired` refuses it.
+    /// Fallbacks should satisfy the other capabilities of `primary`.
     public var capabilities: InferenceProviderCapabilities {
-        primary.capabilities
+        let sharedPromises: InferenceProviderCapabilities = [.privateInference, .emptyToolLists]
+        return fallbacks.reduce(primary.capabilities) { capabilities, fallback in
+            capabilities.subtracting(sharedPromises.subtracting(fallback.capabilities))
+        }
     }
 
     /// Token counter of `primary`, when it has one.

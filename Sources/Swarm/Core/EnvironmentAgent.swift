@@ -1,7 +1,7 @@
 // EnvironmentAgent.swift
 // Swarm Framework
 //
-// LegacyAgent wrapper that applies task-local AgentEnvironment values.
+// Agent wrapper that applies task-local AgentEnvironment values.
 
 import Foundation
 

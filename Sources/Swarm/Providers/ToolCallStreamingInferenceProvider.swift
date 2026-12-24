@@ -19,21 +19,10 @@ public enum InferenceStreamUpdate: Sendable, Equatable {
     /// Token usage statistics (typically available at the end of streaming).
     case usage(TokenUsage)
 
-    /// A finished provider-owned turn, including the inner transcript.
+    /// The whole finished turn, sent last when the other updates can't express it.
+    ///
+    /// Sent for a provider-owned turn, with its inner transcript, and for a reply
+    /// that reached the output token limit, with
+    /// ``InferenceResponse/FinishReason/maxTokens``.
     case finishedTurn(InferenceResponse)
-}
-
-/// An inference provider that can stream tool-call assembly.
-///
-/// This deprecated protocol remains for source compatibility. Agent dispatches
-/// live streaming from ``InferenceProviderCapabilities/streamingToolCalls``
-/// and ``InferenceProvider/streamWithToolCalls(messages:tools:options:)``.
-@available(*, deprecated, message: "Declare InferenceProviderCapabilities.streamingToolCalls and override streamWithToolCalls on InferenceProvider")
-public protocol ToolCallStreamingInferenceProvider: InferenceProvider {
-    /// Streams a response with potential tool calls, yielding partial tool-call updates as they arrive.
-    func streamWithToolCalls(
-        prompt: String,
-        tools: [ToolSchema],
-        options: InferenceOptions
-    ) -> AsyncThrowingStream<InferenceStreamUpdate, Error>
 }

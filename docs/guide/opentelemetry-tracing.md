@@ -228,6 +228,9 @@ and errors. They do not record prompts or model output by default.
 If your deployment policy allows content capture, opt in on the agent wrapper:
 
 ```swift
+import Swarm
+import SwarmOpenTelemetry
+
 let agent = try Agent(
     "Answer briefly.",
     inferenceProvider: .foundationModels()

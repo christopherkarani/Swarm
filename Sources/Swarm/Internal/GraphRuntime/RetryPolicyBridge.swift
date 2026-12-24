@@ -1,4 +1,4 @@
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 // RetryPolicyBridge.swift
 // HiveSwarm
 //

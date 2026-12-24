@@ -31,7 +31,7 @@ extension Agent {
     func checkCancellationAndTimeout(startTime: ContinuousClock.Instant) throws {
         try Task.checkCancellation()
 
-        let elapsed = ContinuousClock.now - startTime
+        let elapsed = ContinuousClock.now - startTime - (ToolApprovalScope.current.clock?.waited ?? .zero)
         if elapsed > configuration.timeout {
             throw AgentError.timeout(duration: configuration.timeout)
         }
@@ -46,6 +46,8 @@ extension Agent {
     /// deactivated exactly when settlement fails with `CancellationError` or
     /// `AgentError.timeout` (see `shouldDeactivateOwnedLoop`), never on
     /// success or unrelated failures.
+    ///
+    /// Time spent waiting for a tool approval doesn't use up the budget.
     ///
     /// The remaining budget is computed from `startTime` and consumed through
     /// the injected `SwarmClock`, keeping the sleep on the same fake-clock
@@ -68,7 +70,9 @@ extension Agent {
             throw error
         }
 
-        let remaining = configuration.timeout - (ContinuousClock.now - startTime)
+        let approvalClock = ToolApprovalScope.current.clock
+        let waitedBefore = approvalClock?.waited ?? .zero
+        let remaining = configuration.timeout - (ContinuousClock.now - startTime) + waitedBefore
         if remaining <= .zero {
             let timeout = AgentError.timeout(duration: configuration.timeout)
             deactivateIfNeeded(timeout)
@@ -78,6 +82,7 @@ extension Agent {
         return try await withTimeoutRace(
             timeout: remaining,
             clock: clock,
+            extraTime: { (approvalClock?.waited ?? .zero) - waitedBefore },
             timeoutError: AgentError.timeout(duration: configuration.timeout),
             onSettle: { error in
                 guard let error else { return }

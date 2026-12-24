@@ -27,9 +27,10 @@ Enable Integrations when you need any of:
 
 | Capability | Without Integrations (lean) | With `traits: ["Integrations"]` |
 |------------|----------------------------|----------------------------------|
-| Default agent memory | `SlidingWindowMemory` | ContextCore + Wax `DefaultAgentMemory` |
-| Durable Hive checkpoint/resume | Configuration type-checks; factories warn immediately; execute with checkpoint/resume configured throws | Full durable engine |
-| Membrane adapters | No-op / unavailable backends | Real Membrane session adapters (`import Swarm`; do not take a `SwarmMembrane` dependency — that product is deprecated and will be removed in 0.7.0) |
+| Default agent memory (in process) | `SlidingWindowMemory` | `ContextCoreMemory` |
+| Memory that survives a restart | Your own `Memory` or `Session` | `DefaultAgentMemory` (ContextCore + Wax) at a store URL you choose |
+| Durable Hive checkpoint/resume (or `traits: ["Durable"]` alone) | Configuration type-checks; factories warn immediately; execute with checkpoint/resume configured throws | Full durable engine |
+| Membrane adapters | No-op / unavailable backends | Real Membrane session adapters (`import Swarm`) |
 | Web helpers (`websearch`, page fetch/HTML parse) | Not injected / gated | Full web tool support |
 
 ```swift
@@ -58,16 +59,17 @@ drops the integration package block entirely.
 **Platform note:** ContextCore and the full Membrane session stack link on
 all platforms with Integrations. Linux uses portable CPU scoring/compression
 engines, the brute-force vector index, hash embeddings, and
-passthrough/in-memory Membrane backends, so `Agent.makeDefaultMemory()` still
-returns `DefaultAgentMemory` (ContextCore + Wax) there. Apple builds
-accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS.
+passthrough/in-memory Membrane backends. Apple builds
+accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS. On Linux,
+Integrations also needs the lz4 and zlib headers (`apt-get install liblz4-dev
+zlib1g-dev` on Ubuntu) because Wax compiles a small C compression shim.
 
 **Embeddings:** the CoreML MiniLM model is not bundled with Swarm. Call
 `SemanticEmbeddingAvailability.ensureModelAvailable()` to download it on
 demand (SHA-256 verified, compiled into `~/Library/Application Support/Swarm/Embeddings/`).
-Without it, Integrations `DefaultAgentMemory` uses deterministic
-pseudo-embeddings, logs a once-per-process warning naming that API, and
-`isSemanticMemoryAvailable` is `false`. Set
+Without it, `ContextCoreMemory` and `DefaultAgentMemory` use deterministic
+pseudo-embeddings, log a once-per-process warning naming that API, and
+`DefaultAgentMemory.isSemanticMemoryAvailable` is `false`. Set
 `downloadsEmbeddingModelAutomatically` on the memory configuration to opt in
 to auto-download (default `off`). A failed auto-download logs a warning and
 starts the session with fallback embeddings; call `ensureModelAvailable()` to
@@ -76,7 +78,7 @@ retry. Simulator uses CoreML CPU inference; it is not a special-case fallback.
 ### Disabling the Macros trait
 
 The **`Macros`** SwiftPM trait is **on by default**. It pulls `swift-syntax` so
-`@Tool`, `@Parameter`, `#Prompt`, and `@Traceable` work. Specifying traits on
+`@Tool`, `@Parameter`, `#Tool`, and `#Prompt` work. Specifying traits on
 the package dependency replaces defaults, so `traits: ["Integrations"]` still
 keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 
@@ -88,7 +90,7 @@ keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 )
 ```
 
-You lose `@Tool`, `@Parameter`, `#Prompt`, and `@Traceable`. Everything else
+You lose `@Tool`, `@Parameter`, `#Tool`, and `#Prompt`. Everything else
 stays: agents, workflows, memory, and ``FunctionTool``.
 
 ```swift
@@ -140,6 +142,9 @@ enables Macros). Combine with Integrations as
 
 ### Xcode
 
+Building for Apple platforms needs Xcode 27: the Foundation Models provider uses
+types from the OS 27 SDK. Your app can still run on OS 26.
+
 **File → Add Package Dependencies →** `https://github.com/christopherkarani/Swarm.git`
 
 Select only the `Swarm` product for a lean app. Enable package traits under
@@ -177,15 +182,19 @@ let result = try await agent.run("What is AAPL trading at?")
 print(result.output)
 ```
 
-If the system model might be missing (Simulator, Linux CI, older OS), prefer the safe factory:
+The system model can be missing: the device may not support Apple Intelligence, the
+user may have turned it off, or the model may still be downloading. Check before you
+create the agent:
 
+<!-- not compiled on Linux -->
 ```swift
-guard let provider = FoundationModelsInferenceProvider.ifAvailable() else {
-    // Inject a custom InferenceProvider, or fail with a clear user message.
-    throw AgentError.inferenceProviderUnavailable(reason: "Foundation Models unavailable")
+if let problem = FoundationModelsInferenceProvider.unavailability {
+    // .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady or .unknown
+    print(problem.message)
 }
-let agent = try Agent("You are helpful.", inferenceProvider: provider)
 ```
+
+`FoundationModelsInferenceProvider.ifAvailable()` returns `nil` in the same cases.
 
 ### OpenAI-compatible remote provider (Linux / no Apple Intelligence)
 
@@ -255,6 +264,32 @@ struct WebSearchTool {
 
 Supported parameter types are `String`, `Int`, `Double`/`Float`, `Bool`, arrays of those, and `Optional` thereof. Dictionaries and other types are compile errors — use `FunctionTool` for `.any` or object schemas.
 
+#### Tools that need something from your app
+
+A stored property without `@Parameter` is a dependency. Declare it with `let` and
+no default, and pass it when you create the tool. The model never sees it:
+
+```swift
+@Tool("Saves a note")
+struct SaveNoteTool {
+    let store: NoteStore
+
+    @Parameter("The note's text")
+    var text: String
+
+    func execute() async throws -> String {
+        try await store.add(text)
+        return "Saved."
+    }
+}
+
+let agent = try Agent("Help me keep notes.") {
+    SaveNoteTool(store: noteStore)
+}
+```
+
+The dependency has to be `Sendable`. An actor is the usual choice.
+
 ### `FunctionTool` (one-off closures)
 
 For quick inline tools that do not need a full struct:
@@ -300,6 +335,40 @@ let agent = try Agent("You are a helpful text utility.",
     }
 }
 ```
+
+### Ask before a tool runs
+
+Mark a tool that sends, buys or deletes something with
+`approvalRequirement: .always`, and give the agent a handler that asks the user:
+
+```swift
+let deleteNote = FunctionTool(
+    name: "delete_note",
+    description: "Deletes a note",
+    parameters: [ToolParameter(name: "id", description: "The note's id", type: .string)],
+    executionSemantics: ToolExecutionSemantics(
+        sideEffectLevel: .externalMutation,
+        approvalRequirement: .always
+    )
+) { arguments in
+    let id = try arguments.require("id", as: String.self)
+    return .string("Deleted \(id)")
+}
+
+let agent = try Agent("Manage the user's notes.") { deleteNote }
+    .withToolApproval { request in
+        let confirmed = await confirmWithUser("Allow \(request.call.toolName)?")
+        return confirmed ? .approve : .deny()
+    }
+```
+
+The run waits for the answer, and the wait doesn't count against the agent's
+timeout. After a denial the tool doesn't run, the model learns that the user
+declined, and the run goes on. Without a handler, the run fails with
+`AgentError.toolApprovalUnavailable` and the tool doesn't run either.
+
+A `@Tool` struct sets the same thing with a property:
+`var executionSemantics: ToolExecutionSemantics { .init(approvalRequirement: .always) }`.
 
 ## Running Agents
 
@@ -367,11 +436,33 @@ for message in await conversation.messages {
 }
 ```
 
+Each conversation keeps its own history, so you can create one agent and open a
+conversation per chat. To continue a chat after a restart, pass a session that
+is stored on disk:
+
+```swift
+let session = FileSession(sessionId: chatID, directory: chatsFolder)
+let conversation = Conversation(with: agent, session: session)
+```
+
+`stream(_:)` sends a message the same way and gives you the events for a live
+display. Calls on one conversation run one after another.
+
+| You want | Use |
+|---|---|
+| The agent to follow a chat | `Conversation` (or pass the same `session:` to every `run`) |
+| A single answer with no history | `agent.run(_:)` |
+| Facts or documents the agent can look up | `memory:` |
+| Recall of past chats after a restart | `DefaultAgentMemory` with a store URL per person (`Integrations` trait) |
+
+An agent without a session keeps its recent runs in its own default memory. Don't
+use session-less runs of one shared agent for different people.
+
 ### Voice (`VoiceSession`)
 
 `VoiceSession` wraps an existing agent for one spoken (or injected) turn.
 VoiceSession sends text to `agent.stream`; audio attachments are opt-in and
-capability-gated. Output sentences go through a `TextToSpeech` adapter.
+capability-gated, and they go through the agent too. Output sentences go through a `TextToSpeech` adapter.
 
 ```swift
 let voice = VoiceSession(
@@ -453,33 +544,35 @@ or text). A custom `JobStore` only has to hold records (`ingest`,
 
 ### Durable: checkpoint and resume
 
-Durable Hive checkpoint/resume requires the **`Integrations`** SwiftPM trait
-(`--traits Integrations` or `.package(..., traits: ["Integrations"])`).
+Checkpoint/resume requires the **`Durable`** SwiftPM trait
+(`--traits Durable` or `.package(..., traits: ["Durable"])`), new in 0.7.0.
+`Integrations` includes it.
 
-Without Integrations:
+Without it:
 
-- `.durable.checkpoint` / `.checkpointing` and `WorkflowCheckpointing.*` still
+- `.durable.configured(id:store:policy:)` and `WorkflowCheckpointing.*` still
   type-check (configuration-only APIs) and emit a once-per-process warning
   naming the missing trait and the rebuild remedy
-  (`--traits Integrations` / `traits: ["Integrations"]`).
-- `execute` / `.durable.execute` **throws** `WorkflowError.durableRuntimeUnavailable`
-  when checkpointing is configured or `resumeFrom` is non-nil, with the same
-  remedy in the error message.
-- Bare workflow `run` / `execute` **without** durable configuration still runs as
-  a non-durable workflow.
+  (`--traits Durable` / `traits: ["Durable"]`).
+- `DurableWorkflow.execute` / `resume` **throw**
+  `WorkflowError.durableRuntimeUnavailable`, with the same remedy in the error
+  message.
+- Bare workflow `run` **without** durable configuration still runs as a
+  non-durable workflow.
 
 ```swift
-// Requires Integrations trait for checkpoint/resume at execute time.
-// Lean builds warn at `.checkpoint` / `.checkpointing` and throw on execute.
+// Requires the Durable trait for checkpoint/resume at execute time.
+// Lean builds warn at `.configured` and throw on execute.
 let result = try await Workflow()
     .step(fetchAgent)
     .step(analyzeAgent)
     .durable
-    .checkpoint(id: "report-v1", policy: .everyStep)
-    .durable
-    .checkpointing(.fileSystem(directory: checkpointsURL))
-    .durable
-    .execute("Summarize the WWDC session", resumeFrom: nil)
+    .configured(
+        id: WorkflowCheckpointID("report-v1"),
+        store: .fileSystem(directory: checkpointsURL),
+        policy: .everyStep
+    )
+    .execute("Summarize the WWDC session")
 ```
 
 See [Durable Execution](./durable-execution.md) for step-granularity semantics
@@ -488,23 +581,40 @@ file-store pruning (keep-latest-16 per run by default).
 
 ## Choosing a Provider
 
-Built-in inference is **Apple Foundation Models only**. Pass a provider via the
-`inferenceProvider:` init parameter, or implement ``InferenceProvider`` for a
-custom backend:
+Swarm has two built-in providers: Apple Foundation Models, and
+``OpenAICompatibleProvider`` for servers that speak the OpenAI Chat Completions
+format. Pass one as `inferenceProvider:`, or implement ``InferenceProvider`` for
+another backend:
 
 ```swift
 // On-device Apple Foundation Models (private, native tool calling)
-let agent = try Agent("You are helpful.", inferenceProvider: .foundationModels())
+let onDevice = try Agent("You are helpful.", inferenceProvider: .foundationModels())
 
-// OS 27: pass any Apple LanguageModel, including PrivateCloudComputeLanguageModel.
-// ifAvailable(model:) returns nil when that model is off — no on-device fallback.
-let pccAgent = try Agent(
+// A local or remote server
+let remote = try Agent(
+    "You are helpful.",
+    inferenceProvider: .openAICompatible(.ollama(model: "llama3.2"))
+)
+
+// Your own backend
+let custom = try Agent("You are helpful.", inferenceProvider: myCustomProvider)
+```
+
+On OS 27, pass any Apple `LanguageModel`. `ifAvailable(model:)` returns `nil` when
+that model is off, and doesn't fall back to the on-device model:
+
+<!-- not compiled: needs the OS 27 SDK -->
+```swift
+let agent = try Agent(
     "You are helpful.",
     inferenceProvider: .foundationModels(model: PrivateCloudComputeLanguageModel())
 )
+```
 
-// Swarm DynamicAgentProfile (not Apple's LanguageModelSession.DynamicProfile):
-// switch instructions/tools/history per capture turn.
+Swarm's ``DynamicAgentProfile`` switches instructions, tools and history for each
+capture turn. It isn't Apple's `LanguageModelSession.DynamicProfile`:
+
+```swift
 enum Phase { case brainstorm, review }
 let mode = ProfileMode(Phase.brainstorm)
 let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
@@ -519,8 +629,8 @@ let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
         AgentProfile(
             id: "review",
             instructions: "Be precise and concise.",
-            history: .dropToolTranscriptAndKeepLast(count: 12),
-            generation: .init(temperature: 0.2)
+            generation: .init(temperature: 0.2),
+            history: .dropToolTranscriptAndKeepLast(count: 12)
         )
     }
 }
@@ -529,9 +639,6 @@ let profiled = try Agent(
     inferenceProvider: .foundationModels(profile: profile)
 )
 // Later, from a handoff tool or UI: mode.current = .review
-
-// Custom backend
-let agent = try Agent("You are helpful.", inferenceProvider: myCustomProvider)
 ```
 
 Or using the `.environment()` modifier on any `AgentRuntime`:

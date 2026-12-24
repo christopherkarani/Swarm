@@ -191,8 +191,11 @@ public actor StdioMCPServer: MCPServerConnection {
     }
 
     public func listTools() async throws -> [ToolSchema] {
-        let response = try await sendRequest(try MCPRequest(method: "tools/list"))
-        return try MCPWireCodec.parseTools(from: requireResult(response, context: "tools/list"))
+        try await MCPWireCodec.listAll(
+            method: "tools/list",
+            send: { try await requireResult(sendRequest($0), context: "tools/list") },
+            parse: MCPWireCodec.parseTools
+        )
     }
 
     /// Calls a tool and returns unwrapped content blocks.
@@ -206,8 +209,11 @@ public actor StdioMCPServer: MCPServerConnection {
     }
 
     public func listResources() async throws -> [MCPResource] {
-        let response = try await sendRequest(try MCPRequest(method: "resources/list"))
-        return try MCPWireCodec.parseResources(from: requireResult(response, context: "resources/list"))
+        try await MCPWireCodec.listAll(
+            method: "resources/list",
+            send: { try await requireResult(sendRequest($0), context: "resources/list") },
+            parse: MCPWireCodec.parseResources
+        )
     }
 
     public func readResource(uri: String) async throws -> MCPResourceContent {

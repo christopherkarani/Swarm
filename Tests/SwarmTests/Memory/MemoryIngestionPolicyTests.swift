@@ -51,39 +51,78 @@ struct MemoryIngestionPolicyTests {
         #expect(!added.contains(where: { $0.role == .user || $0.role == .assistant }))
     }
 
-    @Test("Session history is seeded only when memory is empty")
-    func sessionHistorySeedsOnce() async throws {
+    @Test("Session runs do not copy tool results into explicit memory")
+    func sessionRunKeepsToolResultsOutOfMemory() async throws {
+        let provider = MockInferenceProvider()
+        await provider.setToolCallResponses([
+            InferenceResponse(
+                toolCalls: [.init(id: "1", name: "mock_tool", arguments: [:])],
+                finishReason: .toolCall
+            ),
+            InferenceResponse(content: "done", finishReason: .completed)
+        ])
+        let memory = MockAgentMemory()
+        let session = InMemorySession()
+        let agent = try Agent(
+            tools: [MockTool(name: "mock_tool", result: .string("ok"))],
+            memory: memory,
+            inferenceProvider: provider
+        )
+
+        _ = try await agent.run("hi", session: session)
+
+        #expect(await memory.addCalls.isEmpty)
+        #expect(try await session.getAllItems().map(\.role) == [.user, .assistant, .tool, .assistant])
+    }
+
+    @Test("Explicit memory receives each session item once, when it leaves the prompt window")
+    func explicitMemoryReceivesOlderItemsOnce() async throws {
         let session = InMemorySession(sessionId: "test")
         try await session.addItems([
-            .user("seed-user"),
-            .assistant("seed-assistant")
+            .user("old-user"), .assistant("old-assistant"),
+            .user("recent-user"), .assistant("recent-assistant"),
         ])
-
-        let provider = MockInferenceProvider(responses: ["Final Answer: ok"])
+        let provider = MockInferenceProvider(responses: ["answer-1", "answer-2"])
         let memory = MockAgentMemory()
-
         let agent = try Agent(
+            configuration: .default.sessionHistoryLimit(2),
             memory: memory,
             inferenceProvider: provider
         )
 
         _ = try await agent.run("turn-1", session: session)
+        #expect(await memory.addCalls.map(\.content) == ["old-user", "old-assistant"])
+
         _ = try await agent.run("turn-2", session: session)
+        #expect(await memory.addCalls.map(\.content) == [
+            "old-user", "old-assistant", "recent-user", "recent-assistant",
+        ])
+    }
 
-        let added = await memory.addCalls
-        let seededUserCount = added.filter { $0.content == "seed-user" }.count
-        let seededAssistantCount = added.filter { $0.content == "seed-assistant" }.count
+    @Test("Explicit memory with its own content receives no session items")
+    func filledMemoryReceivesNoSessionItems() async throws {
+        let session = InMemorySession(sessionId: "test")
+        try await session.addItems([.user("old"), .assistant("old"), .user("recent"), .assistant("recent")])
+        let memory = MockAgentMemory()
+        await memory.add(.system("app knowledge"))
+        let provider = MockInferenceProvider(responses: ["ok"])
+        let agent = try Agent(
+            configuration: .default.sessionHistoryLimit(2),
+            memory: memory,
+            inferenceProvider: provider
+        )
 
-        #expect(seededUserCount == 1)
-        #expect(seededAssistantCount == 1)
+        _ = try await agent.run("turn", session: session)
+
+        #expect(await memory.addCalls.map(\.content) == ["app knowledge"])
     }
 
     @Test("Composite memory seeds only eligible child memories")
     func compositeMemoryRespectsChildImportPolicy() async throws {
         let session = InMemorySession(sessionId: "composite-policy")
         try await session.addItems([
-            .user("composite-seed-user"),
-            .assistant("composite-seed-assistant")
+            .user("composite-seed-user"), .assistant("composite-seed-assistant"),
+            .user("recent-user"), .assistant("recent-assistant"),
         ])
 
         let seedable = MockAgentMemory()
@@ -92,18 +131,15 @@ struct MemoryIngestionPolicyTests {
 
         let provider = MockInferenceProvider(responses: ["ok"])
         let agent = try Agent(
+            configuration: .default.sessionHistoryLimit(2),
             memory: composite,
             inferenceProvider: provider
         )
 
         _ = try await agent.run("turn", session: session)
 
-        let seedableMessages = await seedable.addCalls.map(\.content)
-        let optOutMessages = await optOut.addCalls.map(\.content)
-
-        #expect(seedableMessages.contains("composite-seed-user"))
-        #expect(seedableMessages.contains("composite-seed-assistant"))
-        #expect(optOutMessages.isEmpty)
+        #expect(await seedable.addCalls.map(\.content) == ["composite-seed-user", "composite-seed-assistant"])
+        #expect(await optOut.addCalls.isEmpty)
     }
 
     @Test("Composite memory gives a sole matching layer the full token budget")
@@ -120,7 +156,7 @@ struct MemoryIngestionPolicyTests {
     }
 }
 
-private actor OptOutMemory: Memory, MemorySessionImportPolicy {
+private actor OptOutMemory: Memory {
     nonisolated let allowsAutomaticSessionSeeding = false
     private(set) var addCalls: [MemoryMessage] = []
 

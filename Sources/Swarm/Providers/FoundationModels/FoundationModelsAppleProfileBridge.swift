@@ -34,19 +34,15 @@ enum FoundationModelsAppleProfileBridge: Sendable {
             options: options,
             baseInstructions: baseInstructions
         )
-        let withSystem = DynamicProfileResolution.messagesByInjectingInstructions(
-            applied.instructions,
-            into: applied.messages
-        )
         let mapped = FoundationModelsTranscriptSeed.mapEntries(
-            messages: withSystem,
+            messages: applied.messages,
             instructions: applied.instructions
         )
         return Plan(
             instructions: applied.instructions,
             tools: applied.tools,
             options: applied.options,
-            messages: withSystem,
+            messages: applied.messages,
             entries: mapped.entries,
             canRehydrateTranscript: mapped.canRehydrate
         )

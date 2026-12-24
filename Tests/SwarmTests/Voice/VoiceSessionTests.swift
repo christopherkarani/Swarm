@@ -122,6 +122,48 @@ struct VoiceSessionTests {
         #expect(await agent.isCancelled)
     }
 
+    @Test("stop ends listening when the recognizer ignores it")
+    func stopEndsListeningWithoutTheRecognizer() async throws {
+        let voice = VoiceSession(
+            agent: MockAgentRuntime(streamTokens: ["Hello world."]),
+            speechToText: UnstoppableSpeechToText(),
+            textToSpeech: MockTextToSpeech()
+        )
+        let collector = VoiceEventCollector()
+        await collector.attach(to: voice)
+        let listen = Task {
+            try await voice.listenAndRespond()
+        }
+        _ = await collector.waitUntil { $0.contains(.phase(.listening)) }
+
+        await voice.stop()
+
+        await #expect(throws: VoiceError.cancelled) {
+            try await listen.value
+        }
+    }
+
+    @Test("cancelling the caller's task ends listening")
+    func callerCancellationEndsListening() async throws {
+        let voice = VoiceSession(
+            agent: MockAgentRuntime(streamTokens: ["Hello world."]),
+            speechToText: UnstoppableSpeechToText(),
+            textToSpeech: MockTextToSpeech()
+        )
+        let collector = VoiceEventCollector()
+        await collector.attach(to: voice)
+        let listen = Task {
+            try await voice.listenAndRespond()
+        }
+        _ = await collector.waitUntil { $0.contains(.phase(.listening)) }
+
+        listen.cancel()
+
+        await #expect(throws: VoiceError.cancelled) {
+            try await listen.value
+        }
+    }
+
     @Test("thinking output is not spoken")
     func thinkingOutputIsNotSpoken() async throws {
         let textToSpeech = MockTextToSpeech()
@@ -193,6 +235,18 @@ struct VoiceSessionTests {
 }
 
 // MARK: - Helpers
+
+/// Never finishes, whatever ``stop()`` is told, like a recognizer that had not
+/// started yet when it was stopped.
+private struct UnstoppableSpeechToText: SpeechToText {
+    func start() -> AsyncThrowingStream<SpeechTranscript, Error> {
+        StreamHelper.makeTrackedStream { _ in
+            try await Task.sleep(for: .seconds(3600))
+        }
+    }
+
+    func stop() async {}
+}
 
 private actor VoiceEventCollector {
     private var events: [VoiceEvent] = []

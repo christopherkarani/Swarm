@@ -28,8 +28,12 @@ swift build \
   --product Swarm \
   --product SwarmMCP \
   --product SwarmOpenTelemetry \
-  --product SwarmMembrane \
   --product SwarmCapabilityShowcase
+
+echo "lean-build-test: phase 1a — Durable trait without the memory stack"
+swift build --product SwarmCapabilityShowcase --traits Durable
+SWARM_LEAN_ALLOWED_IDS=swift-syntax,swift-log,swift-crypto,swift-asn1,swift-mutex \
+  bash scripts/ci/verify-lean-resolve.sh
 
 echo "lean-build-test: phase 1b — MCP and OpenTelemetry opt-in (omit integration orphans)"
 SWARM_OMIT_INTEGRATION_TARGETS=1 swift test --no-parallel --traits MCP --filter SwarmMCPServerService
@@ -40,6 +44,9 @@ rm -rf .build Package.resolved
 SWARM_OMIT_INTEGRATION_TARGETS=1 swift package resolve
 SWARM_OMIT_INTEGRATION_TARGETS=1 bash scripts/ci/verify-lean-resolve.sh
 SWARM_OMIT_INTEGRATION_TARGETS=1 swift test --no-parallel
+
+echo "lean-build-test: phase 2b — Swift blocks in the docs"
+bash scripts/ci/check-doc-snippets.sh
 
 echo "lean-build-test: phase 3 — Macros-disabled consumer (zero swift-syntax)"
 bash scripts/ci/verify-macros-disabled-consumer.sh

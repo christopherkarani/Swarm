@@ -40,7 +40,7 @@ import Foundation
 ///     traceId: traceId,
 ///     agentName: "MyAgent"
 /// ))
-/// // Output: [2024-12-12T10:30:45Z] [INFO] agentStart agent=MyAgent LegacyAgent started
+/// // Output: [2024-12-12T10:30:45Z] [INFO] agentStart agent=MyAgent Agent started
 /// ```
 public actor ConsoleTracer: Tracer {
     // MARK: Public
@@ -247,8 +247,8 @@ public actor ConsoleTracer: Tracer {
 /// ## Example Output
 ///
 /// ```
-/// [2024-12-12T10:30:45Z] ✨ [INFO] ▶️ LegacyAgent Started
-///   📛 LegacyAgent: MyAgent
+/// [2024-12-12T10:30:45Z] ✨ [INFO] ▶️ Agent Started
+///   📛 Agent: MyAgent
 ///   🆔 Trace: 123e4567-e89b-12d3-a456-426614174000
 ///
 /// [2024-12-12T10:30:46Z] 🔍 [DEBUG] 🔧 Tool Call
@@ -361,7 +361,7 @@ package actor PrettyConsoleTracer: Tracer {
     private func printDetails(_ event: TraceEvent) {
         // Print agent name if present
         if let agentName = event.agentName {
-            Log.tracing.debug("  📛 LegacyAgent: \(agentName)")
+            Log.tracing.debug("  📛 Agent: \(agentName)")
         }
 
         // Print tool name if present
@@ -439,16 +439,16 @@ package actor PrettyConsoleTracer: Tracer {
         switch kind {
         case .agentStart:
             emoji = "▶️"
-            text = "LegacyAgent Started"
+            text = "Agent Started"
         case .agentComplete:
             emoji = "✅"
-            text = "LegacyAgent Completed"
+            text = "Agent Completed"
         case .agentError:
             emoji = "❌"
-            text = "LegacyAgent Error"
+            text = "Agent Error"
         case .agentCancelled:
             emoji = "⏹️"
-            text = "LegacyAgent Cancelled"
+            text = "Agent Cancelled"
         case .toolCall:
             emoji = "🔧"
             text = "Tool Call"

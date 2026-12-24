@@ -180,6 +180,9 @@ enum FoundationModelsNativeTranscriptMapper {
                 let text = concatenatedText(response.segments)
                 guard !text.isEmpty else { continue }
                 messages.append(.assistant(text))
+            case .reasoning:
+                // The model's private reasoning is not part of the conversation.
+                continue
             @unknown default:
                 continue
             }
@@ -194,6 +197,9 @@ enum FoundationModelsNativeTranscriptMapper {
                 return text.content
             case let .structure(structure):
                 return structure.content.jsonString
+            case .attachment:
+                // An image has no text form.
+                return ""
             @unknown default:
                 return ""
             }
@@ -231,17 +237,16 @@ extension FoundationModelsInferenceProvider {
 
     /// Runs a provider-owned tool loop using the call's ``ToolCallExecutor``.
     ///
-    /// - Throws: ``AgentError/modelNotAvailable(model:)`` when Apple Intelligence
-    ///   is unavailable. Owned-loop adapters do not fall back to capture.
+    /// - Throws: ``AgentError/inferenceProviderUnavailable(reason:)`` with Apple's
+    ///   reason when the model is unavailable. Owned-loop adapters do not fall
+    ///   back to capture.
     func completeProviderOwnedToolLoop(
         messages: [InferenceMessage],
         tools: [ToolSchema],
         options: InferenceOptions,
         toolExecutor: ToolCallExecutor
     ) async throws -> InferenceResponse {
-        guard sessionModel.isAvailable else {
-            throw AgentError.modelNotAvailable(model: sessionModel.displayName)
-        }
+        try requireAvailableModel()
 
         // Resolve before bridging so DynamicAgentProfile toolFilter / toolChoice.none
         // bind onto LanguageModelSession (same order as capture-mode generateWithToolCalls).
@@ -292,8 +297,8 @@ extension FoundationModelsInferenceProvider {
     ///     On a **reused** session only the latest user message is sent.
     ///   - tools: Executing `FoundationModels.Tool` values (Task 2 wrappers).
     ///   - options: Generation options. On OS 27, `toolChoice` maps to
-    ///     `GenerationOptions.toolCallingMode`. On OS 26, ``ToolChoice/required``
-    ///     is still prompt text.
+    ///     the profile's `toolCallingMode`, and ``ToolChoice/required`` forces
+    ///     only the first tool call. On OS 26 it is still prompt text.
     ///   - conversationID: Session key. Changing it discards the native session.
     ///   - onOutputChunk: When non-nil, uses `streamResponse` and reports text
     ///     deltas. Tool-call partials are not streamed — Apple executes tools
@@ -332,40 +337,79 @@ extension FoundationModelsInferenceProvider {
             instructions: resolved.instructions ?? "",
             toolNames: boundTools.map(\.name).sorted()
         )
-        let instructions = resolved.instructions
+        do {
+            return try await FoundationModelsContextBudget.withOverflowRetry(
+                messages: resolved.messages,
+                profile: envelopeProfile(options: resolved.options, tools: boundSchemas),
+                // Tools may have side effects and streamed text is already out,
+                // so neither may happen twice. The failed attempt discarded its
+                // session, so the second one starts from the shorter messages.
+                canRetry: { onOutputChunk == nil && !FoundationModelsToolBridge.hasRunTool(in: boundTools) },
+                attempt: { fitted in
+                    try await runOwnedLoop(
+                        messages: fitted,
+                        tools: boundTools,
+                        toolSchemas: boundSchemas,
+                        options: resolved.options,
+                        identity: identity,
+                        onOutputChunk: onOutputChunk
+                    )
+                }
+            )
+        } catch {
+            throw ownedLoopError(from: error)
+        }
+    }
+
+    /// One attempt of ``respondUsingNativeSession(messages:tools:toolSchemas:options:conversationID:onOutputChunk:)``.
+    /// Any error discards the stored session and is rethrown as it came.
+    private func runOwnedLoop(
+        messages: [InferenceMessage],
+        tools: [any FoundationModels.Tool],
+        toolSchemas: [ToolSchema],
+        options: InferenceOptions,
+        identity: FoundationModelsNativeSessionIdentity,
+        onOutputChunk: (@Sendable (String) async -> Void)?
+    ) async throws -> FoundationModelsNativeTurnResult {
+        let (instructions, conversation) = DynamicProfileResolution.splitInstructions(from: messages)
         let history = FoundationModelsTranscriptSeed.resolve(
-            messages: resolved.messages,
+            messages: conversation,
             instructions: instructions,
-            tools: boundSchemas,
-            options: resolved.options
+            tools: toolSchemas,
+            options: options
         )
         let snapshot = FoundationModelsOwnedLoopSnapshot(
             instructions: instructions,
-            options: resolved.options,
+            options: options,
             reasoning: ownedLoopReasoningLevel
         )
         let store = nativeSessionStore
         let (session, reused, lease) = await store.tryBeginOwnedLoop(matching: identity) {
-            self.makeOwnedLoopSession(tools: boundTools, history: history, snapshot: snapshot)
+            self.makeOwnedLoopSession(tools: tools, history: history, snapshot: snapshot)
         } recreate: { transcript in
-            self.makeProfileSession(tools: boundTools, snapshot: snapshot, history: transcript)
+            self.makeProfileSession(tools: tools, snapshot: snapshot, history: transcript)
         }
 
         // A reused session already holds this history, so only the pending
         // turn is sent. Otherwise the pre-resolved turn stands as-is.
         let turn = reused
             ? FoundationModelsTranscriptSeed.resolve(
-                messages: resolved.messages,
+                messages: conversation,
                 instructions: instructions,
-                tools: boundSchemas,
-                options: resolved.options,
+                tools: toolSchemas,
+                options: options,
                 historyResident: true
             )
             : history
         let prompt = turn.prompt
         let promptImages = turn.images
 
-        let generationOptions = makeGenerationOptions(from: resolved.options)
+        var generationOptions = makeGenerationOptions(from: options, hasTools: !tools.isEmpty)
+        if #available(macOS 27.0, iOS 27.0, visionOS 27.0, *) {
+            // A mode on the request would overrule the profile, which lifts a
+            // required tool call after the first one.
+            generationOptions.toolCallingMode = nil
+        }
         let reasoningLevel = ownedLoopReasoningLevel
         let startCount = session.transcript.count
 
@@ -393,7 +437,7 @@ extension FoundationModelsInferenceProvider {
                         onOutputChunk: onOutputChunk
                     )
                 }
-                content = applyStopSequences(streamed.content, options: resolved.options)
+                content = applyStopSequences(streamed.content, options: options)
                 usage = streamed.usage
             } else if let multimodal {
                 let response = try await respondNative(
@@ -402,7 +446,7 @@ extension FoundationModelsInferenceProvider {
                     options: generationOptions,
                     reasoningLevel: reasoningLevel
                 )
-                content = applyStopSequences(response.content, options: resolved.options)
+                content = applyStopSequences(response.content, options: options)
                 usage = response.usage
             } else {
                 let response = try await respondNative(
@@ -411,7 +455,7 @@ extension FoundationModelsInferenceProvider {
                     options: generationOptions,
                     reasoningLevel: reasoningLevel
                 )
-                content = applyStopSequences(response.content, options: resolved.options)
+                content = applyStopSequences(response.content, options: options)
                 usage = response.usage
             }
             try Task.checkCancellation()
@@ -427,34 +471,29 @@ extension FoundationModelsInferenceProvider {
                     : transcriptMessages,
                 usage: usage
             )
-        } catch let request as OwnedLoopHandoffRequest {
-            await store.discard(lease)
-            throw request
-        } catch is CancellationError {
-            await store.discard(lease)
-            throw AgentError.cancelled
-        } catch let error as LanguageModelSession.ToolCallError {
-            await store.discard(lease)
-            if let native = error.underlyingError as? FoundationModelsNativeToolError {
-                throw AgentError.toolFailure(
-                    toolName: native.toolName,
-                    message: native.message,
-                    cause: native.cause ?? native
-                )
-            }
-            if let request = error.underlyingError as? OwnedLoopHandoffRequest {
-                throw request
-            }
-            if error.underlyingError is CancellationError {
-                throw AgentError.cancelled
-            }
-            throw mapError(error)
-        } catch let error as FoundationModelsNativeToolError {
-            await store.discard(lease)
-            throw AgentError.toolFailure(toolName: error.toolName, message: error.message, cause: error.cause ?? error)
         } catch {
             await store.discard(lease)
-            throw mapError(error)
+            throw error
+        }
+    }
+
+    /// Handoff and approval requests leave the loop unchanged. Everything else
+    /// becomes an ``AgentError``.
+    private func ownedLoopError(from error: any Error) -> any Error {
+        let cause = (error as? LanguageModelSession.ToolCallError)?.underlyingError ?? error
+        switch cause {
+        case is OwnedLoopHandoffRequest, is WorkflowToolApprovalRequest:
+            return cause
+        case is CancellationError:
+            return AgentError.cancelled
+        case let native as FoundationModelsNativeToolError:
+            return AgentError.toolFailure(
+                toolName: native.toolName,
+                message: native.message,
+                cause: native.cause ?? native
+            )
+        default:
+            return mapError(error)
         }
     }
 

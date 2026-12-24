@@ -134,7 +134,7 @@ public protocol AgentRuntime: Sendable {
     ) async throws -> AgentResult
 }
 
-// MARK: - LegacyAgent Protocol Extensions
+// MARK: - Agent Protocol Extensions
 
 public extension AgentRuntime {
     /// Default name derived from configuration.
@@ -203,7 +203,7 @@ public extension AgentRuntime {
     }
 }
 
-// MARK: - LegacyAgent runWithResponse Extensions
+// MARK: - Agent runWithResponse Extensions
 
 public extension AgentRuntime {
     /// Default implementation of `runWithResponse` using `run()`.
@@ -724,22 +724,46 @@ public struct InferenceResponse: Sendable, Equatable {
         /// Provider thought signature (Gemini thinking models). Echoed back verbatim.
         public let thoughtSignature: String?
 
+        /// Why this call can't be run, or `nil` when it can.
+        ///
+        /// A provider sets this when the reply was cut off or the arguments
+        /// weren't valid JSON. ``Agent`` never runs such a call. It sends this
+        /// text back to the model as the tool's result, so the model can try again.
+        public let invalidReason: String?
+
         /// Creates a parsed tool call.
         /// - Parameters:
         ///   - id: Unique identifier for the tool call. Default: nil
         ///   - name: The tool name.
         ///   - arguments: The tool arguments.
         ///   - thoughtSignature: Provider thought signature. Default: nil
+        ///   - invalidReason: Why the call can't be run. Default: nil
         public init(
             id: String? = nil,
             name: String,
             arguments: [String: SendableValue],
-            thoughtSignature: String? = nil
+            thoughtSignature: String? = nil,
+            invalidReason: String? = nil
         ) {
             self.id = id
             self.name = name
             self.arguments = arguments
             self.thoughtSignature = thoughtSignature
+            self.invalidReason = invalidReason
+        }
+
+        /// The same call, marked as not runnable because the reply was cut off.
+        ///
+        /// The arguments can parse and still be incomplete, so none are kept.
+        var cutOff: ParsedToolCall {
+            ParsedToolCall(
+                id: id,
+                name: name,
+                arguments: [:],
+                thoughtSignature: thoughtSignature,
+                invalidReason: "The reply reached the output token limit before this call was complete, "
+                    + "so the tool was not run. Call it again with shorter arguments."
+            )
         }
     }
 

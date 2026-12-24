@@ -201,7 +201,8 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
             case .tool(.completed),
                  .tool(.failed),
                  .tool(.partial),
-                 .tool(.started):
+                 .tool(.started),
+                 .tool(.approvalRequested):
                 true
             default:
                 false
@@ -268,7 +269,7 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
     /// Example:
     /// ```swift
     /// for try await thought in stream.mapToThoughts() {
-    ///     print("LegacyAgent thinking: \(thought)")
+    ///     print("Agent thinking: \(thought)")
     /// }
     /// ```
     func mapToThoughts() -> AsyncThrowingStream<String, Error> {

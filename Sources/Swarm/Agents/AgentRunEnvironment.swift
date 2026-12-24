@@ -12,6 +12,9 @@ import Foundation
 /// While a run is active for a memory instance, other runs using the same
 /// memory with a different session park until the active run finishes; runs
 /// reusing the same session proceed without clearing memory.
+///
+/// The tracker also counts how many items of a session were copied into a
+/// memory, so each item is copied once.
 actor DefaultMemorySessionTracker {
     private var sessionIDs: [ObjectIdentifier: String] = [:]
     private var activeSessionIDs: [ObjectIdentifier: String] = [:]
@@ -21,6 +24,14 @@ actor DefaultMemorySessionTracker {
     // remaining waiters with success; cancellation resumes the targeted
     // waiter with `CancellationError` and removes it from the map.
     private var waiters: [ObjectIdentifier: [UUID: CheckedContinuation<Void, Error>]] = [:]
+    private var copiedItemCounts: [ObjectIdentifier: Int] = [:]
+    private var copyOwners: [ObjectIdentifier: CopyOwner] = [:]
+
+    /// The session whose items were copied into an app-provided memory.
+    private struct CopyOwner {
+        weak var memory: (any Memory)?
+        let sessionID: String
+    }
 
     func beginRun(for key: ObjectIdentifier, sessionID: String) async throws -> Bool {
         while let activeSessionID = activeSessionIDs[key],
@@ -40,7 +51,71 @@ actor DefaultMemorySessionTracker {
         sessionIDs[key] = sessionID
         activeSessionIDs[key] = sessionID
         activeCounts[key, default: 0] += 1
+        if previous != sessionID {
+            copiedItemCounts[key] = nil
+        }
         return previous != sessionID
+    }
+
+    /// What a run without a session finds in a session-isolated memory.
+    enum SessionlessClaim {
+        /// The memory holds no session's text.
+        case ready
+        /// The memory holds text of a finished session run. Clear it before use.
+        case holdsSessionText
+        /// A session run is using the memory right now.
+        case inUseBySession
+    }
+
+    /// Claims a session-isolated memory for a run without a session. Never waits.
+    func claimWithoutSession(_ key: ObjectIdentifier) -> SessionlessClaim {
+        guard activeSessionIDs[key] == nil else {
+            return .inUseBySession
+        }
+        guard sessionIDs.removeValue(forKey: key) != nil else {
+            return .ready
+        }
+        copiedItemCounts[key] = nil
+        return .holdsSessionText
+    }
+
+    /// Whether the memory was last used by a run with a session.
+    func belongsToSession(_ key: ObjectIdentifier) -> Bool {
+        sessionIDs[key] != nil
+    }
+
+    // MARK: Copied session items
+
+    func copiedItemCount(for key: ObjectIdentifier) -> Int {
+        copiedItemCounts[key] ?? 0
+    }
+
+    func setCopiedItemCount(_ count: Int, for key: ObjectIdentifier) {
+        copiedItemCounts[key] = count
+    }
+
+    /// The session whose items an app-provided memory received, if any.
+    func sessionCopied(into memory: any Memory) -> String? {
+        let key = memoryObjectIdentifier(memory)
+        guard let owner = copyOwners[key] else { return nil }
+        guard owner.memory != nil else {
+            // The memory is gone and its address was reused.
+            copyOwners[key] = nil
+            copiedItemCounts[key] = nil
+            return nil
+        }
+        return owner.sessionID
+    }
+
+    /// Reserves an app-provided memory for one session's items.
+    ///
+    /// - Returns: `false` when another session reserved it first.
+    func claim(_ memory: any Memory, sessionID: String) -> Bool {
+        if let owner = sessionCopied(into: memory) {
+            return owner == sessionID
+        }
+        copyOwners[memoryObjectIdentifier(memory)] = CopyOwner(memory: memory, sessionID: sessionID)
+        return true
     }
 
     func endRun(for key: ObjectIdentifier) {
@@ -113,10 +188,7 @@ struct AgentRunEnvironment: Sendable {
 
     /// Explicit durable store location for the auto-created default memory.
     ///
-    /// `nil` (the default) resolves the package location: the installed
-    /// ephemeral root when one is present via
-    /// ``SwarmDefaultStoreLocation/installEphemeralRoot(_:)``, and the durable
-    /// Application-Support location otherwise.
+    /// `nil` (the default) keeps the default memory in the process.
     let defaultMemoryStoreURL: URL?
 
     private let defaultProviderLookup: @Sendable () async -> (any InferenceProvider)?

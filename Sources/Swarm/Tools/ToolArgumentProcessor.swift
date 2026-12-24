@@ -79,11 +79,15 @@ enum ToolArgumentProcessor {
 
         var normalized = arguments
 
-        // Apply default values (also when model explicitly sends null)
+        // Models often send null for a parameter they leave out. Treat it as
+        // absent, except where null can be a real value (`.any`).
         for param in parameters {
             let currentValue = normalized[param.name]
-            if currentValue == nil || currentValue == .null, let defaultValue = param.defaultValue {
+            guard currentValue == nil || currentValue == .null else { continue }
+            if let defaultValue = param.defaultValue {
                 normalized[param.name] = defaultValue
+            } else if currentValue == .null, !param.isRequired, param.type != .any {
+                normalized[param.name] = nil
             }
         }
 
@@ -126,9 +130,7 @@ enum ToolArgumentProcessor {
             switch value {
             case .int:
                 return
-            case let .double(d) where d.truncatingRemainder(dividingBy: 1) == 0
-                && d >= Double(Int.min)
-                && d <= Double(Int.max):
+            case let .double(d) where Int(exactly: d) != nil:
                 return
             default:
                 throw invalidType(toolName: toolName, path: path, expected: expected, actual: value)
@@ -209,10 +211,11 @@ enum ToolArgumentProcessor {
             switch value {
             case .int:
                 return value
-            case let .double(d) where d.truncatingRemainder(dividingBy: 1) == 0
-                && d >= Double(Int.min)
-                && d <= Double(Int.max):
-                return .int(Int(d))
+            case let .double(d):
+                if let i = Int(exactly: d) {
+                    return .int(i)
+                }
+                throw invalidType(toolName: toolName, path: path, expected: expected, actual: value)
             case let .string(s):
                 if let i = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) {
                     return .int(i)
