@@ -175,14 +175,16 @@ struct FailoverProviderTests {
     }
 
     @Test("privacyRequired refuses an on-device provider with a cloud fallback")
-    func privacyRequiredRefusesCloudFallback() async throws {
-        let agent = try Agent(
-            "Be private.",
+    func privacyRequiredRefusesCloudFallback() {
+        // Asks the resolver directly: an agent run on a Mac with Apple
+        // Intelligence would use the on-device model and never reach the chain.
+        let query = AgentTurnDependencyQuery(
             configuration: .default.inferencePolicy(InferencePolicy(privacyRequired: true)),
-            inferenceProvider: FailoverProvider(primary: Self.onDevice, fallbacks: [Self.cloud])
+            explicitProvider: FailoverProvider(primary: Self.onDevice, fallbacks: [Self.cloud]),
+            foundationModelsProvider: nil
         )
-        await #expect(throws: AgentError.self) {
-            try await agent.run("My diagnosis is private.")
+        #expect(throws: AgentError.self) {
+            try AgentTurnDependencyResolver.resolve(query)
         }
     }
 
