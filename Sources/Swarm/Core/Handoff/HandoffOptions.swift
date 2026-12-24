@@ -10,13 +10,13 @@ public enum HandoffHistory: Sendable, Equatable {
     /// Do not include source-agent conversation history.
     case none
 
-    /// Include nested source-agent conversation history.
+    /// Include the conversation so far, without the source agent's instructions.
     case nested
 
-    /// Include summarized history with a target budget.
+    /// Include the newest part of the conversation that fits `maxTokens`.
     ///
-    /// Current runtime behavior nests history and annotates metadata with the
-    /// summary target budget for downstream handling.
+    /// Older turns are dropped whole, and long tool results of the latest turn
+    /// are shortened. No model writes a summary.
     case summarized(maxTokens: Int = 600)
 
     var nestsHistory: Bool {

@@ -55,35 +55,38 @@ struct IntegrationsTraitGateTests {
     @Test("durable checkpoint factories warn immediately and execute throws the remedy on lean")
     func durableCheckpointingFailsEarly() async throws {
         IntegrationsTraitTesting.reset()
-        #expect(WorkflowCheckpointing.isAvailable == IntegrationsTrait.isEnabled)
-        #expect(Workflow.Durable.isAvailable == IntegrationsTrait.isEnabled)
+        #expect(WorkflowCheckpointing.isAvailable == DurableTrait.isEnabled)
+        #expect(Workflow.Durable.isAvailable == DurableTrait.isEnabled)
 
         _ = WorkflowCheckpointing.inMemory()
         let workflow = Workflow()
             .step(MockAgentRuntime(response: "ok"))
-            .durable.checkpoint(id: "lean-trap")
-            .durable.checkpointing(.fileSystem(directory: FileManager.default.temporaryDirectory))
+            .durable
+            .configured(
+                id: WorkflowCheckpointID("lean-trap"),
+                store: .fileSystem(directory: FileManager.default.temporaryDirectory)
+            )
 
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         #expect(IntegrationsTraitTesting.warnings.isEmpty)
         #else
         #expect(
             IntegrationsTraitTesting.warnings.contains { warning in
                 warning.contains("Durable workflow checkpointing")
-                    && warning.contains("--traits Integrations")
-                    && warning.contains("traits: [\"Integrations\"]")
+                    && warning.contains("--traits Durable")
+                    && warning.contains("traits: [\"Durable\"]")
             }
         )
 
         do {
-            _ = try await workflow.durable.execute("hello")
+            _ = try await workflow.execute("hello")
             Issue.record("durable execute should throw on lean builds when checkpointing is configured")
         } catch let error as WorkflowError {
             let description = error.localizedDescription
             #expect(description.contains("Durable workflow execution"))
-            #expect(description.contains("Integrations trait"))
-            #expect(description.contains("--traits Integrations"))
-            #expect(description.contains("traits: [\"Integrations\"]"))
+            #expect(description.contains("Durable trait"))
+            #expect(description.contains("--traits Durable"))
+            #expect(description.contains("traits: [\"Durable\"]"))
         }
         #endif
     }

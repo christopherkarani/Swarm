@@ -103,57 +103,6 @@ private extension InferencePolicy {
     }
 }
 
-// MARK: - FoundationModelsExecutionMode
-
-/// How Apple Foundation Models should run tool-calling turns.
-///
-/// Ignored. Construct ``InferenceProvider/foundationModelsOwningToolLoop()``
-/// for a provider-owned tool loop. This flag does not choose the loop.
-///
-/// - Warning: Deprecated. Remove in the next minor.
-///
-/// ## Capture vs native session
-///
-/// | | ``capture`` (default) | ``nativeSession`` (experimental) |
-/// |---|---|---|
-/// | Tool loop owner | Swarm agent loop | InferenceProvider (`LanguageModelSession`) |
-/// | Parallel tool calls | No (one captured call per turn) | Yes (Apple's session loop) |
-/// | Transcript / KV reuse | No (session rebuilt every turn) | Yes (session kept for the agent run) |
-/// | Token streaming with tools | No | Yes (`Agent.stream` yields incremental tokens) |
-/// | Per-iteration memory injection | Yes | **No** — memory is injected when the native session starts |
-/// | Swarm `maxIterations` cap | Yes | **No** — Apple owns the inner loop |
-/// | Mid-loop checkpoints | Yes | **No** |
-/// | Per-turn guardrail interception | Yes (wraps Swarm's loop) | **No** — input/tool guardrails run **inside** each tool body |
-///
-/// - Experiment: Native session mode may change in a minor release. Capture remains
-///   the supported default because Swarm-side control (guardrails, checkpoints,
-///   memory injection) is the framework's differentiator.
-///
-/// ```swift
-/// let agent = try Agent(
-///     "Be helpful.",
-///     inferenceProvider: .foundationModelsOwningToolLoop()
-/// ) {
-///     WeatherTool()
-/// }
-/// ```
-@available(*, deprecated, message: "Choose a provider-owned tool loop by constructing the InferenceProvider adapter (.foundationModelsOwningToolLoop()). This flag is ignored.")
-public enum FoundationModelsExecutionMode: String, Sendable, Equatable {
-    /// Swarm owns the tool loop. Foundation Models tools throw a capture error so
-    /// Swarm can execute tools with guardrails, observers, retries, and
-    /// per-iteration memory injection. This is the default.
-    case capture
-
-    /// Let the Foundation Models adapter run a provider-owned tool loop on a
-    /// persistent `LanguageModelSession`.
-    ///
-    /// - Experiment: Opt-in. Unlocks parallel tool calls, transcript/KV reuse, and
-    ///   real token streaming with tools. Loses per-iteration memory injection,
-    ///   Swarm-side max-iteration caps, mid-loop checkpoints, and per-turn
-    ///   guardrail interception (guardrails move inside tool bodies).
-    case nativeSession
-}
-
 // MARK: - AgentConfiguration
 
 /// Configuration settings for agent execution.
@@ -206,10 +155,10 @@ public enum FoundationModelsExecutionMode: String, Sendable, Equatable {
 /// - ``includeReasoning(_:)`` - Set reasoning inclusion
 /// - ``sessionHistoryLimit(_:)`` - Set history limit
 /// - ``parallelToolCalls(_:)`` - Set parallel execution
+/// - ``maxConcurrentToolCalls(_:)`` - Cap concurrent tool calls
 /// - ``autoPreviousResponseId(_:)`` - Set auto response tracking
 /// - ``defaultTracingEnabled(_:)`` - Set default tracing
 /// - ``autoAttachMetricsCollector(_:)`` - Auto-attach a ``MetricsCollector``
-/// - ``foundationModelsExecution(_:)`` - Set Foundation Models execution mode (experimental)
 /// - ``resilience(_:)`` - Set retry, circuit-breaker, and rate-limit policies for inference
 ///
 /// ## Thread Safety
@@ -528,6 +477,23 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// - SeeAlso: ``Agent/tools``, ``AgentConfiguration/stopOnToolError``
     public var parallelToolCalls: Bool
 
+    /// Maximum number of tool calls that run at the same time when
+    /// ``parallelToolCalls`` is enabled.
+    ///
+    /// A model can request many tool calls in one turn. Without a cap each
+    /// becomes a concurrent task, which can exhaust sockets, file handles, or
+    /// rate limits. Calls beyond the cap start as earlier calls finish; result
+    /// order is unchanged.
+    ///
+    /// Default: ``defaultMaxConcurrentToolCalls`` (8). Values below 1, from the
+    /// initializer or a later write, are coerced to 1.
+    public var maxConcurrentToolCalls: Int {
+        didSet { maxConcurrentToolCalls = Self.coercedMaxConcurrentToolCalls(maxConcurrentToolCalls) }
+    }
+
+    /// Default for ``maxConcurrentToolCalls``.
+    public static let defaultMaxConcurrentToolCalls = 8
+
     // MARK: - Response Tracking Settings
 
     /// Explicit previous response ID pinned for a single run.
@@ -624,16 +590,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///   ``Agent/metricsCollector``
     public var autoAttachMetricsCollector: Bool
 
-    // MARK: - Foundation Models Execution
-
-    /// Ignored. Construct a provider-owned tool loop adapter instead of setting this flag.
-    ///
-    /// Default: ``FoundationModelsExecutionMode/capture``.
-    ///
-    /// - SeeAlso: ``InferenceProvider/foundationModelsOwningToolLoop()``
-    @available(*, deprecated, message: "Choose a provider-owned tool loop by constructing the InferenceProvider adapter. This flag is ignored.")
-    public var foundationModelsExecution: FoundationModelsExecutionMode
-
     // MARK: - Resilience Settings
 
     /// Retry, circuit-breaker, and rate-limit policies for **provider inference**.
@@ -667,10 +623,10 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///   - contextProfile: Context budgeting profile. Default: `.platformDefault`
     ///   - inferencePolicy: Inference routing policy hints. Default: nil
     ///   - parallelToolCalls: Enable parallel tool execution. Default: false
+    ///   - maxConcurrentToolCalls: Cap on tool calls running at once. Default: ``defaultMaxConcurrentToolCalls``
     ///   - autoPreviousResponseId: Enable auto response ID tracking. Default: false
     ///   - defaultTracingEnabled: Enable default tracing when no tracer configured. Default: true
     ///   - autoAttachMetricsCollector: Auto-attach a ``MetricsCollector``. Default: false
-    ///   - foundationModelsExecution: Foundation Models tool-loop mode. Default: ``FoundationModelsExecutionMode/capture``
     ///   - resilience: Retry / circuit-breaker / rate-limit policies for inference. Default: ``ResilienceConfiguration/disabled``
     public init(
         name: String = "Agent",
@@ -686,10 +642,10 @@ public struct AgentConfiguration: Sendable, Equatable {
         includeReasoning: Bool = true,
         sessionHistoryLimit: Int? = 50,
         parallelToolCalls: Bool = false,
+        maxConcurrentToolCalls: Int = AgentConfiguration.defaultMaxConcurrentToolCalls,
         autoPreviousResponseId: Bool = false,
         defaultTracingEnabled: Bool = true,
         autoAttachMetricsCollector: Bool = false,
-        foundationModelsExecution: FoundationModelsExecutionMode = .capture,
         resilience: ResilienceConfiguration = .disabled
     ) {
         self.name = name
@@ -706,11 +662,11 @@ public struct AgentConfiguration: Sendable, Equatable {
         self.includeReasoning = includeReasoning
         self.sessionHistoryLimit = sessionHistoryLimit
         self.parallelToolCalls = parallelToolCalls
+        self.maxConcurrentToolCalls = Self.coercedMaxConcurrentToolCalls(maxConcurrentToolCalls)
         self.pinnedPreviousResponseId = nil
         self.autoPreviousResponseId = autoPreviousResponseId
         self.defaultTracingEnabled = defaultTracingEnabled
         self.autoAttachMetricsCollector = autoAttachMetricsCollector
-        self.foundationModelsExecution = foundationModelsExecution
         self.resilience = resilience
     }
 }
@@ -725,6 +681,12 @@ private extension AgentConfiguration {
         guard value < 1 else { return value }
         Log.agents.warning("AgentConfiguration: maxIterations \(value) must be >= 1; using 1")
         return max(1, value)
+    }
+
+    static func coercedMaxConcurrentToolCalls(_ value: Int) -> Int {
+        guard value < 1 else { return value }
+        Log.agents.warning("AgentConfiguration: maxConcurrentToolCalls \(value) must be >= 1; using 1")
+        return 1
     }
 
     static func coercedMaxConsecutiveToolRepeats(_ value: Int) -> Int {
@@ -762,44 +724,12 @@ extension AgentConfiguration: CustomStringConvertible {
             includeReasoning: \(includeReasoning),
             sessionHistoryLimit: \(sessionHistoryLimit.map(String.init) ?? "nil"),
             parallelToolCalls: \(parallelToolCalls),
+            maxConcurrentToolCalls: \(maxConcurrentToolCalls),
             autoPreviousResponseId: \(autoPreviousResponseId),
             defaultTracingEnabled: \(defaultTracingEnabled),
             autoAttachMetricsCollector: \(autoAttachMetricsCollector),
-            foundationModelsExecution: \(foundationModelsExecution),
             resilience: \(String(describing: resilience))
         )
         """
-    }
-
-    func warnIfDeprecatedNativeSessionFlag() {
-        FoundationModelsExecutionModeNag.warnIfNeeded(foundationModelsExecution)
-    }
-}
-
-enum FoundationModelsExecutionModeNag {
-    private static let once = OnceFlag()
-
-    static func warnIfNeeded(_ mode: FoundationModelsExecutionMode) {
-        guard mode == .nativeSession else { return }
-        guard once.take() else { return }
-        Log.agents.warning(
-            """
-            AgentConfiguration.foundationModelsExecution is ignored. \
-            Construct .foundationModelsOwningToolLoop() for a provider-owned tool loop.
-            """
-        )
-    }
-}
-
-private final class OnceFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var done = false
-
-    func take() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if done { return false }
-        done = true
-        return true
     }
 }

@@ -168,6 +168,11 @@ public actor MCPClient {
     /// }
     /// ```
     ///
+    /// ## Names
+    /// A tool keeps the name its server gave it. When two servers offer the same
+    /// name, both tools get the server's name in front, such as `github_search`.
+    /// Characters that model providers reject, such as `.` or `/`, become `_`.
+    ///
     /// ## Caching Behavior
     /// Tools are cached after the first call. Use `refreshTools()` or
     /// `invalidateCache()` to force a refresh.
@@ -232,12 +237,10 @@ public actor MCPClient {
                 let baseName = discovered.schema.name
                 let hasCollision = (baseNameCounts[baseName] ?? 0) > 1
                 let preferredName = hasCollision
-                    ? "\(discovered.serverName).\(baseName)"
+                    ? "\(discovered.serverName)_\(baseName)"
                     : baseName
                 let visibleName = reserveUniqueToolName(
                     preferred: preferredName,
-                    serverName: discovered.serverName,
-                    baseName: baseName,
                     usedNames: &usedNames
                 )
 
@@ -706,29 +709,23 @@ public actor MCPClient {
         let server: any MCPServerConnection
     }
 
+    /// Reserves a tool name that model providers accept: ASCII letters, digits,
+    /// `_` and `-`, at most 64 characters.
     private func reserveUniqueToolName(
         preferred: String,
-        serverName: String,
-        baseName: String,
         usedNames: inout Set<String>
     ) -> String {
-        if usedNames.insert(preferred).inserted {
-            return preferred
-        }
-
+        let allowed = String(preferred.map { character in
+            character.isASCII && (character.isLetter || character.isNumber || character == "-") ? character : "_"
+        })
+        var candidate = String(allowed.prefix(64))
         var suffix = 2
-        let maxSuffix = 10_000
-        while suffix <= maxSuffix {
-            let candidate = "\(serverName).\(baseName)#\(suffix)"
-            if usedNames.insert(candidate).inserted {
-                return candidate
-            }
+        while !usedNames.insert(candidate).inserted {
+            let ending = "_\(suffix)"
+            candidate = allowed.prefix(64 - ending.count) + ending
             suffix += 1
         }
-        // Fallback: use UUID to guarantee uniqueness
-        let fallback = "\(serverName).\(baseName)#\(UUID().uuidString)"
-        usedNames.insert(fallback)
-        return fallback
+        return candidate
     }
 
     private func isResourceNotFound(_ error: Error) -> Bool {

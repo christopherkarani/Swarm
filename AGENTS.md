@@ -1,5 +1,8 @@
 # Agent Instructions
 
+These are rules for changing Swarm itself. To build an app with Swarm, read
+[USING_SWARM.md](USING_SWARM.md) instead.
+
 ## Public Repository Hygiene
 
 This is the front-facing Swarm GitHub repository. Keep tracked files limited to

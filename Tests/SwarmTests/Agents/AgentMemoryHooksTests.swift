@@ -49,23 +49,28 @@ struct AgentMemoryHooksTests {
         let provider = MockInferenceProvider(responses: ["first", "second"])
         let agent = try Agent(
             "You are helpful.",
-            configuration: AgentConfiguration(name: "default-identity", defaultTracingEnabled: false),
+            configuration: AgentConfiguration(name: "default-identity", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
             inferenceProvider: provider
         )
 
         let sessionA = InMemorySession(sessionId: "default-session-a")
-        try await sessionA.addItems([.user("alpha-session-marker")])
+        try await sessionA.addItems([
+            .user("alpha-session-marker"), .assistant("noted"), .user("recent"), .assistant("recent"),
+        ])
         _ = try await agent.run("turn-a", session: sessionA)
 
         let sessionB = InMemorySession(sessionId: "default-session-b")
-        try await sessionB.addItems([.user("beta-session-marker")])
+        try await sessionB.addItems([
+            .user("beta-session-marker"), .assistant("noted"), .user("recent"), .assistant("recent"),
+        ])
         _ = try await agent.run("turn-b", session: sessionB)
 
         let calls = await provider.generateMessageCalls
         #expect(calls.count == 2)
-        let secondSystem = try #require(calls[1].messages.first(where: { $0.role == .system })?.content)
-        #expect(!secondSystem.contains("alpha-session-marker"))
-        #expect(secondSystem.contains("beta-session-marker"))
+        let secondPrompt = calls[1].messages.map(\.content).joined(separator: "\n")
+        #expect(!secondPrompt.contains("alpha-session-marker"))
+        #expect(secondPrompt.contains("beta-session-marker"))
     }
 
     @Test("Composite tracked session identity clears only the tracked layer")
@@ -85,17 +90,22 @@ struct AgentMemoryHooksTests {
         let provider = MockInferenceProvider(responses: ["first", "second"])
         let agent = try Agent(
             "You are helpful.",
-            configuration: AgentConfiguration(name: "composite-identity", defaultTracingEnabled: false),
+            configuration: AgentConfiguration(name: "composite-identity", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
             memory: composite,
             inferenceProvider: provider
         )
 
         let sessionA = InMemorySession(sessionId: "composite-session-a")
-        try await sessionA.addItems([.user("alpha-session-marker")])
+        try await sessionA.addItems([
+            .user("alpha-session-marker"), .assistant("noted"), .user("recent"), .assistant("recent"),
+        ])
         _ = try await agent.run("turn-a", session: sessionA)
 
         let sessionB = InMemorySession(sessionId: "composite-session-b")
-        try await sessionB.addItems([.user("beta-session-marker")])
+        try await sessionB.addItems([
+            .user("beta-session-marker"), .assistant("noted"), .user("recent"), .assistant("recent"),
+        ])
         _ = try await agent.run("turn-b", session: sessionB)
 
         let trackedContents = await tracked.allMessages().map(\.content)
@@ -120,12 +130,14 @@ struct AgentMemoryHooksTests {
 
         _ = try await agent.run("hello")
 
-        let system = try #require(
-            await provider.generateMessageCalls.last?.messages.first(where: { $0.role == .system })?.content
-        )
-        #expect(system.contains("Custom Hook Title"))
-        #expect(system.contains("Treat hooks as primary."))
-        #expect(system.contains("titled-context-marker"))
+        let messages = try #require(await provider.generateMessageCalls.last?.messages)
+        #expect(messages.map(\.role) == [.system, .user, .user])
+        // The app wrote the guidance. The recalled text can come from anywhere.
+        #expect(messages[0].content.contains("Treat hooks as primary."))
+        #expect(!messages[0].content.contains("titled-context-marker"))
+        #expect(messages[1].content.contains("Custom Hook Title"))
+        #expect(messages[1].content.contains("titled-context-marker"))
+        #expect(messages[2].content == "hello")
     }
 }
 

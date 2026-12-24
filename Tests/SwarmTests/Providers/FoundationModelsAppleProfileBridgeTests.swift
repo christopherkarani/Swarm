@@ -37,13 +37,13 @@ struct FoundationModelsAppleProfileBridgeTests {
             baseInstructions: nil
         )
 
-        #expect(plan.instructions == "Be precise.")
+        #expect(plan.instructions == "sys\n\nBe precise.")
         #expect(plan.tools.map(\.name) == ["calc"])
         #expect(plan.messages.contains(where: { $0.role == .tool }) == false)
         #expect(plan.messages.contains(where: { !$0.toolCalls.isEmpty }) == false)
         #expect(plan.canRehydrateTranscript)
         #expect(plan.entries.contains { if case .toolOutput = $0 { true } else { false } } == false)
-        #expect(plan.entries.contains(.instructions("Be precise.")))
+        #expect(plan.entries.contains(.instructions("sys\n\nBe precise.")))
         #expect(plan.entries.contains(.prompt(text: "look it up", images: [])))
         #expect(plan.entries.contains(.response("thinking")))
         #expect(plan.entries.contains(.prompt(text: "thanks", images: [])))

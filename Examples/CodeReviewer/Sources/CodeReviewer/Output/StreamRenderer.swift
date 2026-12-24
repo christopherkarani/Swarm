@@ -48,7 +48,7 @@ public enum StreamRenderer {
     public static func printToken(_ text: String, agent: AgentRole) {
         let formatted = "\(agent.color)\(text)\(ANSICode.reset)"
         print(formatted, terminator: "")
-        fflush(stdout)
+        fflush(nil)
     }
 
     public static func printLine(_ text: String, agent: AgentRole) {

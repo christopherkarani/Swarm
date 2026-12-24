@@ -123,7 +123,7 @@ public struct CapabilityShowcase: Sendable {
     /// Families the matrix must cover in the current build configuration.
     /// Durable Hive checkpointing requires the Integrations trait.
     public static var requiredFamilies: Set<CapabilityFamily> {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         Set(CapabilityFamily.allCases)
         #else
         Set(CapabilityFamily.allCases).subtracting([.durable])
@@ -327,7 +327,7 @@ private extension CapabilityShowcase {
             ),
         ]
 
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         deterministic.append(
             .init(
                 id: "durable",
@@ -822,7 +822,7 @@ private func runResilienceScenario(context: CapabilityScenarioContext) async thr
     )
 }
 
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 private func runDurableScenario(context: CapabilityScenarioContext) async throws -> CapabilityScenarioResult {
     let provider = ScriptedInferenceProvider(responses: ["running", "done"])
     let agent = try Agent("Checkpoint progress.", memory: makeScenarioMemory(), inferenceProvider: provider)
@@ -832,12 +832,10 @@ private func runDurableScenario(context: CapabilityScenarioContext) async throws
         .step(agent)
         .repeatUntil(maxIterations: 5) { $0.output == "done" }
         .durable
-        .checkpoint(id: "showcase-durable", policy: .everyStep)
-        .durable
-        .checkpointing(checkpointing)
+        .configured(id: WorkflowCheckpointID("showcase-durable"), store: checkpointing, policy: .everyStep)
 
-    _ = try await workflow.durable.execute("start")
-    let resumed = try await workflow.durable.execute("ignored", resumeFrom: "showcase-durable")
+    _ = try await workflow.execute("start")
+    let resumed = try await workflow.resume("ignored", from: WorkflowCheckpointID("showcase-durable"))
 
     try ensure(resumed.output == "done", "Expected resume to continue from the checkpoint.")
 

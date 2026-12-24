@@ -68,8 +68,8 @@ enum HandoffPreparation: Sendable {
         history: HandoffHistory,
         conversation: [AgentTurnTranscript.Message],
         skippingToolCallID: String?
-    ) -> Prepared {
-        let historyProjection = HandoffHistoryApplication.apply(
+    ) async -> Prepared {
+        let historyProjection = await HandoffHistoryApplication.apply(
             history,
             conversation: conversation,
             skippingToolCallID: skippingToolCallID

@@ -87,6 +87,13 @@ public enum AgentEvent: Sendable {
         /// A tool call failed.
         case failed(call: ToolCall, error: AgentError)
 
+        /// A tool call waits for approval. It has not run.
+        ///
+        /// The handler of ``Agent/withToolApproval(_:)`` answers it. A durable
+        /// workflow pauses instead: approve the call with
+        /// `DurableWorkflow.resume(decision:from:)`.
+        case approvalRequested(call: ToolCall)
+
         /// Builds ``completed(call:result:)`` from a paired invocation.
         ///
         /// The enum associated values stay `call` and `result`. Use this when
@@ -331,28 +338,6 @@ public struct ToolResult: Sendable, Equatable, Codable {
         self.outcome = outcome
     }
 
-    /// Creates a new tool result from independently specified success flags.
-    ///
-    /// Prefer ``success(callId:output:duration:)`` or ``failure(callId:error:duration:)``.
-    /// A failure with a nil message is stored as `"Tool execution failed"`.
-    /// Success ignores `errorMessage`; failure ignores `output`.
-    @available(*, deprecated, message: "Use ToolResult.success(...) or .failure(callId:error:duration:)")
-    public init(
-        callId: UUID,
-        isSuccess: Bool,
-        output: SendableValue,
-        duration: Duration,
-        errorMessage: String? = nil
-    ) {
-        self.callId = callId
-        self.duration = duration
-        if isSuccess {
-            outcome = .success(output)
-        } else {
-            outcome = .failure(message: errorMessage ?? "Tool execution failed")
-        }
-    }
-
     /// Creates a successful result.
     /// - Parameters:
     ///   - callId: The ID of the tool call.
@@ -485,6 +470,8 @@ extension AgentEvent.Tool: Equatable {
             lCall == rCall && lResult == rResult
         case let (.failed(lCall, lError), .failed(rCall, rError)):
             lCall == rCall && lError == rError
+        case let (.approvalRequested(l), .approvalRequested(r)):
+            l == r
         default:
             false
         }

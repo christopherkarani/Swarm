@@ -73,17 +73,23 @@ public struct StructuredOutputResult: Sendable, Equatable, Codable {
     /// ``StructuredAgentResult/structuredOutput`` and as
     /// `structured_output.source` on ``AgentResult/metadata``.
     public var source: Source
+    /// Tokens the request used, when the provider reports them.
+    ///
+    /// An agent moves this value to ``AgentResult/tokenUsage``.
+    public var usage: TokenUsage?
 
     public init(
         format: StructuredOutputFormat,
         rawJSON: String,
         value: SendableValue,
-        source: Source
+        source: Source,
+        usage: TokenUsage? = nil
     ) {
         self.format = format
         self.rawJSON = rawJSON
         self.value = value
         self.source = source
+        self.usage = usage
     }
 }
 
@@ -230,21 +236,3 @@ enum StructuredOutputParser {
         )
     }
 }
-
-/// Native structured-output prompt hook.
-///
-/// Agent dispatches from ``InferenceProviderCapabilities/structuredOutputs`` and
-/// ``InferenceProvider/generateStructured(messages:request:options:)``. This
-/// deprecated protocol remains as a source-compatible marker for existing
-/// providers; it is not the Agent dispatch seam.
-@available(*, deprecated, message: "Declare InferenceProviderCapabilities.structuredOutputs and override generateStructured on InferenceProvider")
-public protocol StructuredOutputInferenceProvider: InferenceProvider {
-    func generateStructured(
-        prompt: String,
-        request: StructuredOutputRequest,
-        options: InferenceOptions
-    ) async throws -> StructuredOutputResult
-}
-
-@available(*, deprecated, renamed: "InferenceProvider")
-public protocol StructuredOutputConversationInferenceProvider: ConversationInferenceProvider {}

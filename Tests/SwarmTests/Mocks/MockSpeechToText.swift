@@ -69,6 +69,8 @@ public actor MockSpeechToText: SpeechToText {
     }
 
     private func waitUntilStopped() async {
+        // The stream's task can get here after stop() already ran.
+        guard stopCount == 0 else { return }
         await withCheckedContinuation { continuation in
             stopWaiters.append(continuation)
         }

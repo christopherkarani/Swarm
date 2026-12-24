@@ -11,7 +11,7 @@ struct FoundationModelsOS27AdapterTests {
     @Test("context budget uses the model context size, not platform 4k/8k defaults")
     func contextBudgetUsesProvidedContextSize() {
         let profile = FoundationModelsContextBudget.profile(contextSize: 32768)
-        #expect(profile.budget.maxInputTokens == 32768)
+        #expect(profile.budget.maxInputTokens == 32768 * 3 / 4)
         #expect(profile.budget.maxInputTokens != ContextProfile.platformDefault.budget.maxInputTokens)
     }
 
@@ -21,7 +21,7 @@ struct FoundationModelsOS27AdapterTests {
         let profile = FoundationModelsContextBudget.profile(
             contextSize: FoundationModelsContextBudget.fallbackContextSize
         )
-        #expect(profile.budget.maxInputTokens == 4096)
+        #expect(profile.budget.maxInputTokens == 4096 * 3 / 4)
     }
 
     @Test("PCC context size is the documented 32K window")
@@ -30,7 +30,7 @@ struct FoundationModelsOS27AdapterTests {
         let profile = FoundationModelsContextBudget.profile(
             contextSize: FoundationModelsContextBudget.privateCloudComputeContextSize
         )
-        #expect(profile.budget.maxInputTokens == 32768)
+        #expect(profile.budget.maxInputTokens == 32768 * 3 / 4)
     }
 
     @Test("quota limit strings map independently of Apple error types")
@@ -77,7 +77,8 @@ struct FoundationModelsOS27AdapterTests {
             }
             let provider = FoundationModelsInferenceProvider(configuration: .default, model: model)
             let expected = FoundationModelsContextBudget.profile(contextSize: model.contextSize)
-            #expect(provider.envelopeProfile.budget.maxInputTokens == expected.budget.maxInputTokens)
+            let envelope = await provider.envelopeProfile()
+            #expect(envelope.budget.maxInputTokens == expected.budget.maxInputTokens)
             #expect(FoundationModelsInferenceProvider.ifAvailable(model: model) != nil)
         } else {
             #expect(FoundationModelsInferenceProvider.ifAvailable(model: model) == nil)
@@ -191,6 +192,56 @@ struct FoundationModelsOS27AdapterTests {
         let delay = try #require(retryAfter)
         #expect(delay > 0)
         #expect(delay <= 45)
+    }
+
+    @Test("PCC network and service failures say what went wrong")
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    func pccNetworkAndServiceFailuresMap() {
+        let network = FoundationModelsErrorMapping.map(
+            PrivateCloudComputeLanguageModel.Error.networkFailure(.init(debugDescription: "offline"))
+        )
+        guard case let .generationFailed(networkReason) = network else {
+            Issue.record("expected generationFailed, got \(network)")
+            return
+        }
+        #expect(networkReason.contains("offline"))
+        let service = FoundationModelsErrorMapping.map(
+            PrivateCloudComputeLanguageModel.Error.serviceUnavailable(.init(debugDescription: "maintenance"))
+        )
+        guard case let .inferenceProviderUnavailable(serviceReason) = service else {
+            Issue.record("expected inferenceProviderUnavailable, got \(service)")
+            return
+        }
+        #expect(serviceReason.contains("maintenance"))
+    }
+
+    @Test("Missing model assets say that the model is not ready")
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    func missingAssetsMapToNotReady() {
+        let mapped = FoundationModelsErrorMapping.map(
+            SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "no assets"))
+        )
+        #expect(mapped == .inferenceProviderUnavailable(
+            reason: FoundationModelsUnavailability.modelNotReady.message
+        ))
+    }
+
+    @Test("Apple's reasons map onto Swarm's")
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    func unavailabilityReasonsMap() {
+        #expect(FoundationModelsUnavailability(SystemLanguageModel.Availability.available) == nil)
+        #expect(FoundationModelsUnavailability(
+            SystemLanguageModel.Availability.unavailable(.deviceNotEligible)
+        ) == .deviceNotEligible)
+        #expect(FoundationModelsUnavailability(
+            SystemLanguageModel.Availability.unavailable(.appleIntelligenceNotEnabled)
+        ) == .appleIntelligenceNotEnabled)
+        #expect(FoundationModelsUnavailability(
+            SystemLanguageModel.Availability.unavailable(.modelNotReady)
+        ) == .modelNotReady)
+        #expect(FoundationModelsUnavailability(
+            PrivateCloudComputeLanguageModel.Availability.unavailable(.systemNotReady)
+        ) == .modelNotReady)
     }
 
     @Test("ifAvailable(model:) follows the concrete LanguageModel, with no on-device fallback")

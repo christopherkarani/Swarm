@@ -28,14 +28,14 @@ public struct WorkflowCheckpointing: Sendable {
     /// Whether durable checkpoint stores are linked in this build.
     ///
     /// Lean builds still type-check these factories so workflow graphs compile, but
-    /// ``Workflow/Durable/execute(_:resumeFrom:)`` throws until you rebuild with
-    /// `--traits Integrations` (or add `traits: ["Integrations"]` to the Swarm
+    /// ``DurableWorkflow/execute(_:)`` throws until you rebuild with
+    /// `--traits Durable` (or add `traits: ["Durable"]` to the Swarm
     /// package dependency).
     public static var isAvailable: Bool {
-        IntegrationsTrait.isEnabled
+        DurableTrait.isEnabled
     }
 
-    #if SWARM_INTEGRATIONS
+    #if SWARM_DURABLE
     let backend: any WorkflowDurableCheckpointStore
 
     init(backend: some WorkflowDurableCheckpointStore) {
@@ -47,11 +47,11 @@ public struct WorkflowCheckpointing: Sendable {
 
     /// In-memory checkpoint persistence.
     public static func inMemory() -> WorkflowCheckpointing {
-        IntegrationsTrait.warnIfUnavailable(
+        DurableTrait.warnIfUnavailable(
             feature: "Durable workflow checkpointing",
             logger: Log.orchestration
         )
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return WorkflowCheckpointing(backend: WorkflowInMemoryCheckpointStore())
         #else
         return WorkflowCheckpointing()
@@ -89,11 +89,11 @@ public struct WorkflowCheckpointing: Sendable {
         directory: URL,
         retention: WorkflowCheckpointRetention = .default
     ) -> WorkflowCheckpointing {
-        IntegrationsTrait.warnIfUnavailable(
+        DurableTrait.warnIfUnavailable(
             feature: "Durable workflow checkpointing",
             logger: Log.orchestration
         )
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return WorkflowCheckpointing(
             backend: WorkflowFileCheckpointStore(directory: directory, retention: retention)
         )
@@ -102,7 +102,7 @@ public struct WorkflowCheckpointing: Sendable {
         #endif
     }
 
-    #if SWARM_INTEGRATIONS
+    #if SWARM_DURABLE
     /// Testing hook that injects a file operator for load/scan assertions.
     static func fileSystem(
         directory: URL,

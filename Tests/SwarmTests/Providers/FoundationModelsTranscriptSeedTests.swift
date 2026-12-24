@@ -248,7 +248,6 @@ extension FoundationModelsTranscriptSeedTests {
             tools: [],
             messages: rehydratable,
             flattenTools: [],
-            instructions: nil,
             options: .default
         )
         let resolvedRehydrate = FoundationModelsTranscriptSeed.resolve(
@@ -271,7 +270,6 @@ extension FoundationModelsTranscriptSeedTests {
             tools: [],
             messages: flattenOnly,
             flattenTools: [],
-            instructions: nil,
             options: .default
         )
         let resolvedFlatten = FoundationModelsTranscriptSeed.resolve(

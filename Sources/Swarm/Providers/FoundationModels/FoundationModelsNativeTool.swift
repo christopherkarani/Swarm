@@ -13,6 +13,11 @@ import FoundationModels
 /// Use this (or pass the Apple tool directly to `@ToolBuilder`) to register
 /// native Foundation Models tools alongside `@Tool` macros and ``FunctionTool``.
 ///
+/// The tool's own parameters are advertised to the model and passed on to
+/// `call(arguments:)`. Names, descriptions, types and required fields carry
+/// over. Number ranges and other guides do not, and a parameter that is an enum
+/// with associated values is not supported.
+///
 /// - Experiment: Intended for ``InferenceProvider/foundationModelsOwningToolLoop()``.
 ///   In capture mode the wrapper still executes via Swarm's loop, converting
 ///   arguments through `GeneratedContent`.
@@ -46,14 +51,7 @@ public struct FoundationModelsNativeTool: AnyJSONTool {
     public init<T: FoundationModels.Tool>(_ tool: T) {
         name = tool.name
         description = tool.description
-        parameters = [
-            ToolParameter(
-                name: "arguments",
-                description: "Arguments for \(tool.name)",
-                type: .object(properties: []),
-                isRequired: false
-            ),
-        ]
+        parameters = Self.parameters(of: tool)
         executor = { arguments in
             let content = FoundationModelsSchemaConversion.generatedContent(from: arguments)
             let typed = try T.Arguments(content)
@@ -67,6 +65,17 @@ public struct FoundationModelsNativeTool: AnyJSONTool {
 
     public func execute(arguments: [String: SendableValue]) async throws -> SendableValue {
         try await executor(arguments)
+    }
+
+    private static func parameters(of tool: some FoundationModels.Tool) -> [ToolParameter] {
+        do {
+            return try FoundationModelsNativeToolSchema.parameters(
+                fromSchemaJSON: JSONEncoder().encode(tool.parameters)
+            )
+        } catch {
+            Log.agents.error("Could not read the parameters of Foundation Models tool '\(tool.name)': \(error)")
+            return []
+        }
     }
 }
 #endif

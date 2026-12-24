@@ -214,7 +214,12 @@ struct ProviderOwnedToolLoopTests {
             Issue.record("Expected AgentError.timeout, got \(error)")
         }
 
-        #expect(await provider.attemptedDetachedTool == true)
+        // The run ends without waiting for the provider, so give it time to try.
+        for _ in 0..<200 {
+            if await provider.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await provider.finished)
         #expect(await provider.detachedToolRan == false)
         #expect(await tool.callCount == 0)
     }
@@ -253,7 +258,12 @@ struct ProviderOwnedToolLoopTests {
             Issue.record("Expected AgentError.cancelled, got \(error)")
         }
 
-        #expect(await provider.attemptedDetachedTool == true)
+        // The run ends without waiting for the provider, so give it time to try.
+        for _ in 0..<200 {
+            if await provider.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await provider.finished)
         #expect(await provider.detachedToolRan == false)
         #expect(await tool.callCount == 0)
     }
@@ -380,45 +390,6 @@ struct ProviderOwnedToolLoopTests {
         let result = try await source.run("route")
         #expect(result.output == "from target")
     }
-
-    @Test("Deprecated nativeSession flag does not stop Agent iterating a capture adapter")
-    func deprecatedFlagDoesNotChooseTheLoop() async throws {
-        let spy = MockTool(
-            name: "test_tool",
-            description: "Test tool",
-            parameters: [ToolParameter(name: "location", description: "Location", type: .string)],
-            result: .string("Tool result")
-        )
-        let mockProvider = MockInferenceProvider()
-        await mockProvider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(
-                        id: "call_123",
-                        name: "test_tool",
-                        arguments: ["location": .string("NYC")]
-                    ),
-                ],
-                finishReason: .toolCall
-            ),
-            InferenceResponse(content: "Done", finishReason: .completed),
-        ])
-
-        let config = AgentConfiguration.default
-            .foundationModelsExecution(.nativeSession)
-            .defaultTracingEnabled(false)
-        let agent = try Agent(
-            tools: [spy],
-            instructions: "You are a helpful assistant.",
-            configuration: config,
-            inferenceProvider: mockProvider
-        )
-
-        let result = try await agent.run("Use the tool")
-        #expect(result.output == "Done")
-        #expect(await mockProvider.toolCallMessageCalls.count == 2)
-    }
 }
 
 #if canImport(FoundationModels)
@@ -438,13 +409,13 @@ struct FoundationModelsFactoryCapabilityTests {
         #expect(provider.capabilities.contains(.providerOwnedToolLoop))
     }
 
-    @Test("Owned-loop adapter throws modelNotAvailable when Apple Intelligence is off")
+    @Test("Owned-loop adapter gives Apple's reason when the model is unavailable")
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
-    func ownedLoopUnavailableThrowsModelNotAvailable() async throws {
-        guard FoundationModelsInferenceProvider.isAvailable == false else { return }
+    func ownedLoopUnavailableGivesReason() async throws {
+        guard let problem = FoundationModelsInferenceProvider.unavailability else { return }
         let provider = FoundationModelsInferenceProvider(ownsToolLoop: true)
         let executor = ToolCallExecutor { _, _ in .string("unused") }
-        await #expect(throws: AgentError.modelNotAvailable(model: "Apple Foundation Models")) {
+        await #expect(throws: AgentError.inferenceProviderUnavailable(reason: problem.message)) {
             _ = try await provider.generateWithToolCalls(
                 messages: [.user("hi")],
                 tools: [],
@@ -675,7 +646,7 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
 
     let toolName: String
     private(set) var startedDelay = false
-    private(set) var attemptedDetachedTool = false
+    private(set) var finished = false
     private(set) var detachedToolRan = false
 
     init(toolName: String) {
@@ -714,7 +685,6 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
         }
         startedDelay = true
         try? await Task.sleep(for: .seconds(5))
-        attemptedDetachedTool = true
         let name = toolName
         detachedToolRan = await Task.detached {
             do {
@@ -724,6 +694,7 @@ private actor ExecutorHonoringLateToolProvider: InferenceProvider, MessagesFromP
                 return false
             }
         }.value
+        finished = true
         return InferenceResponse(content: "late", finishReason: .completed)
     }
 }

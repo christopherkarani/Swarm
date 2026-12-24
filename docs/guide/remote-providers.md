@@ -60,6 +60,10 @@ let provider: any InferenceProvider = .openAICompatible(
 `baseURL` is `https://{resource}.openai.azure.com/openai/deployments/{deployment}`.
 Auth is the `api-key` header. `api-version` is a query item.
 
+For a deployment of a reasoning model, set `tokenLimitField` on the configuration
+to `.maxCompletionTokens`. Those models reject `max_tokens`, which Swarm sends to
+every host except `api.openai.com`.
+
 ### OpenRouter
 
 ```swift
@@ -158,6 +162,15 @@ The provider implements the conversation seams the agent loop prefers:
 - Gemini thought signatures (`extra_content.google.thought_signature`)
   round-trip on tool calls so thinking-model follow-ups are accepted.
 
+## Replies that stop early
+
+- ``AgentResult/finishReason`` is `.maxTokens` when the answer was cut off at the
+  output token limit.
+- Swarm never runs a tool call from a cut-off reply, or one with arguments that
+  aren't valid JSON. The model gets an error as the tool's result and can try again.
+- A stream that ends without a finish reason or `[DONE]` throws
+  ``AgentError/generationFailed(reason:)``.
+
 ## Failover
 
 Wrap providers in ``FailoverProvider`` to try a backup when the primary
@@ -171,6 +184,9 @@ let provider = FailoverProvider(
 )
 let agent = try Agent("Be concise.", inferenceProvider: provider)
 ```
+
+The chain counts as private only when every provider in it is. An agent with
+`privacyRequired` refuses Foundation Models with a cloud fallback.
 
 ## Live Ollama tests
 

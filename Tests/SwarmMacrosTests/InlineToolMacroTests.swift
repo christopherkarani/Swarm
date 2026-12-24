@@ -38,7 +38,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _GreetInput: Codable, Sendable {
                         let name: String
                     }
-                    struct _InlineTool_greet: Tool, Sendable {
+                    struct _InlineTool_greet: SwarmTool {
                         typealias Input = _GreetInput
                         typealias Output = String
                         let name = "greet"
@@ -76,7 +76,7 @@ final class InlineToolMacroTests: XCTestCase {
                         let name: String
                         let age: Int
                     }
-                    struct _InlineTool_greet: Tool, Sendable {
+                    struct _InlineTool_greet: SwarmTool {
                         typealias Input = _GreetInput
                         typealias Output = String
                         let name = "greet"
@@ -115,7 +115,7 @@ final class InlineToolMacroTests: XCTestCase {
                         let name: String
                         let title: String?
                     }
-                    struct _InlineTool_greet: Tool, Sendable {
+                    struct _InlineTool_greet: SwarmTool {
                         typealias Input = _GreetInput
                         typealias Output = String
                         let name = "greet"
@@ -152,7 +152,7 @@ final class InlineToolMacroTests: XCTestCase {
                 {
                     struct _PingInput: Codable, Sendable {
                     }
-                    struct _InlineTool_ping: Tool, Sendable {
+                    struct _InlineTool_ping: SwarmTool {
                         typealias Input = _PingInput
                         typealias Output = String
                         let name = "ping"
@@ -187,7 +187,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _ToggleInput: Codable, Sendable {
                         let enabled: Bool
                     }
-                    struct _InlineTool_toggle: Tool, Sendable {
+                    struct _InlineTool_toggle: SwarmTool {
                         typealias Input = _ToggleInput
                         typealias Output = String
                         let name = "toggle"
@@ -224,7 +224,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _ComputeInput: Codable, Sendable {
                         let score: Double
                     }
-                    struct _InlineTool_compute: Tool, Sendable {
+                    struct _InlineTool_compute: SwarmTool {
                         typealias Input = _ComputeInput
                         typealias Output = String
                         let name = "compute"
@@ -263,7 +263,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _EchoInput: Codable, Sendable {
                         let name: String
                     }
-                    struct _InlineTool_echo: Tool, Sendable {
+                    struct _InlineTool_echo: SwarmTool {
                         typealias Input = _EchoInput
                         typealias Output = String
                         let name = "echo"
@@ -300,7 +300,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _CompareInput: Codable, Sendable {
                         let count: Int
                     }
-                    struct _InlineTool_compare: Tool, Sendable {
+                    struct _InlineTool_compare: SwarmTool {
                         typealias Input = _CompareInput
                         typealias Output = String
                         let name = "compare"
@@ -337,7 +337,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _TagsInput: Codable, Sendable {
                         let tags: [String]
                     }
-                    struct _InlineTool_tags: Tool, Sendable {
+                    struct _InlineTool_tags: SwarmTool {
                         typealias Input = _TagsInput
                         typealias Output = String
                         let name = "tags"
@@ -372,7 +372,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _ValuesInput: Codable, Sendable {
                         let values: Array<Int>
                     }
-                    struct _InlineTool_values: Tool, Sendable {
+                    struct _InlineTool_values: SwarmTool {
                         typealias Input = _ValuesInput
                         typealias Output = String
                         let name = "values"
@@ -407,7 +407,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _GreetInput: Codable, Sendable {
                         let name: Optional<String>
                     }
-                    struct _InlineTool_greet: Tool, Sendable {
+                    struct _InlineTool_greet: SwarmTool {
                         typealias Input = _GreetInput
                         typealias Output = String
                         let name = "greet"
@@ -442,7 +442,7 @@ final class InlineToolMacroTests: XCTestCase {
                     struct _TagsInput: Codable, Sendable {
                         let tags: [String]?
                     }
-                    struct _InlineTool_tags: Tool, Sendable {
+                    struct _InlineTool_tags: SwarmTool {
                         typealias Input = _TagsInput
                         typealias Output = String
                         let name = "tags"

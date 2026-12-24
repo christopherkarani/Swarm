@@ -19,17 +19,54 @@ extension AgentTurnRunner {
         enableStreaming: Bool = false,
         observer: (any AgentObserver)?
     ) async throws -> Agent.FinalAssistantResponse {
+        let options = inferenceOptions
+        let capabilities = agent.providerCapabilities(for: provider)
+        // Without `.streamingToolCalls`, only `stream` below gives live tokens.
+        let keepsFullResponse = capabilities.contains(.emptyToolLists)
+            && (!enableStreaming || capabilities.contains(.streamingToolCalls))
+        if options.structuredOutput == nil, keepsFullResponse {
+            let response = if enableStreaming {
+                try await generateWithToolsStreaming(
+                    agent: agent,
+                    provider: provider,
+                    messages: messages,
+                    tools: [],
+                    inferenceOptions: options,
+                    systemPrompt: systemPrompt,
+                    observer: observer
+                )
+            } else {
+                try await generateWithTools(
+                    agent: agent,
+                    provider: provider,
+                    messages: messages,
+                    tools: [],
+                    inferenceOptions: options,
+                    systemPrompt: systemPrompt,
+                    observer: observer
+                )
+            }
+            return Agent.FinalAssistantResponse(
+                content: response.content ?? "",
+                structuredOutput: nil,
+                usage: response.usage,
+                finishReason: response.finishReason
+            )
+        }
+
         await observer?.notifyLLMStart(context: nil, agent: agent, systemPrompt: systemPrompt, inputMessages: messages)
 
-        let options = inferenceOptions
         let content: String
+        var usage: TokenUsage?
         let structuredOutput: StructuredOutputResult?
         if let request = options.structuredOutput {
-            let result = try await provider.generateStructured(
+            var result = try await provider.generateStructured(
                 messages: messages,
                 request: request,
                 options: options
             )
+            usage = result.usage
+            result.usage = nil
             content = result.rawJSON
             structuredOutput = result
         } else if enableStreaming {
@@ -49,8 +86,8 @@ extension AgentTurnRunner {
             structuredOutput = nil
         }
 
-        await observer?.onLLMEnd(context: nil, agent: agent, response: content, usage: nil)
-        return Agent.FinalAssistantResponse(content: content, structuredOutput: structuredOutput)
+        await observer?.onLLMEnd(context: nil, agent: agent, response: content, usage: usage)
+        return Agent.FinalAssistantResponse(content: content, structuredOutput: structuredOutput, usage: usage)
     }
 
     static func generateWithTools(

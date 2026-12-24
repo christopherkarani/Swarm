@@ -1,6 +1,6 @@
 // P2-1 grandfather: split pending; new files are gated at 1000 lines.
 // swiftlint:disable file_length
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Foundation
 import HiveCore
 
@@ -16,7 +16,7 @@ protocol PreModelHook: Sendable {
     /// - Parameters:
     ///   - messages: The candidate messages for the upcoming model request.
     ///   - systemPrompt: A base system prompt string that callers may augment.
-    ///   - context: LegacyAgent runtime context for model-call preparation.
+    ///   - context: Agent runtime context for model-call preparation.
     /// - Returns: Updated message list and system prompt string.
     func transform(
         messages: [HiveChatMessage],
@@ -332,7 +332,7 @@ struct GraphRunController: Sendable {
     ) async throws -> HiveRunHandle<ChatGraph.Schema> {
         try validateRunOptions(options)
         let handle = await runtime.run(threadID: threadID, input: input, options: options)
-        await stateTracker.markAttemptStarted(threadID: threadID, runID: handle.runID)
+        await stateTracker.markAttemptStarted(threadID: threadID, runID: handle.runID, attemptID: handle.attemptID)
         return decorate(handle: handle, threadID: threadID, eventBufferCapacity: options.eventBufferCapacity)
     }
 
@@ -357,7 +357,7 @@ struct GraphRunController: Sendable {
             payload: payload,
             options: options
         )
-        await stateTracker.markAttemptStarted(threadID: threadID, runID: handle.runID)
+        await stateTracker.markAttemptStarted(threadID: threadID, runID: handle.runID, attemptID: handle.attemptID)
         return decorate(handle: handle, threadID: threadID, eventBufferCapacity: options.eventBufferCapacity)
     }
 

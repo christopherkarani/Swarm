@@ -71,10 +71,14 @@ private extension Agent {
         activatedSkills: [WorkspaceSkill],
         cacheNamespace: String
     ) throws -> any Memory {
-        CompositeMemory([
-            try makeWorkspaceDefaultMemory(workspace: workspace, cacheNamespace: cacheNamespace),
-            WorkspaceMemory(workspace: workspace, activatedSkills: activatedSkills),
-        ])
+        let conversationMemory = try makeWorkspaceDefaultMemory(workspace: workspace, cacheNamespace: cacheNamespace)
+        return CompositeMemory(
+            [
+                conversationMemory,
+                WorkspaceMemory(workspace: workspace, activatedSkills: activatedSkills),
+            ],
+            trackedSessionMemory: conversationMemory
+        )
     }
 
     static func makeWorkspaceDefaultMemory(

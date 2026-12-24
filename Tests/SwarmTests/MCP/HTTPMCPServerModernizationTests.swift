@@ -44,6 +44,50 @@ struct HTTPMCPServerModernizationTests {
         }
     }
 
+    @Test("listTools reads every page")
+    func listToolsFollowsCursor() async throws {
+        let session = try makeSession { _, body in
+            let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let cursor = (request["params"] as? [String: Any])?["cursor"] as? String
+            var result: [String: Any] = ["tools": [["name": cursor ?? "first", "inputSchema": ["type": "object"]]]]
+            result["nextCursor"] = switch cursor {
+            case nil: "second"
+            case "second": "third"
+            default: nil
+            }
+            return try jsonResponse(id: request["id"] as? String ?? "1", result: result)
+        }
+        defer { ModernizationURLProtocol.reset() }
+        let server = try HTTPMCPServer(
+            url: URL(string: "https://mcp.example.com/api")!,
+            name: "pages",
+            maxRetries: 0,
+            session: session
+        )
+
+        #expect(try await server.listTools().map(\.name) == ["first", "second", "third"])
+    }
+
+    @Test("A cursor that repeats ends in an error")
+    func repeatedCursorThrows() async throws {
+        let session = try makeSession { _, body in
+            let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            return try jsonResponse(
+                id: request["id"] as? String ?? "1",
+                result: ["tools": [[String: Any]](), "nextCursor": "again"]
+            )
+        }
+        defer { ModernizationURLProtocol.reset() }
+        let server = try HTTPMCPServer(
+            url: URL(string: "https://mcp.example.com/api")!,
+            name: "loop",
+            maxRetries: 0,
+            session: session
+        )
+
+        await #expect(throws: MCPError.self) { try await server.listTools() }
+    }
+
     @Test("callTool unwraps a single text content block")
     func callToolUnwrapsTextContent() async throws {
         let session = try makeSession { _, body in

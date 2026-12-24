@@ -87,7 +87,7 @@ public extension MetadataKey where Value == Int {
 public extension MetadataKey where Value == Double {
     /// Duration in milliseconds recorded on trace events (`duration_ms`).
     ///
-    /// Written by ``TracingHelper`` spans and `@Traceable` results; readers
+    /// Written by ``TracingHelper`` spans; readers
     /// share this symbol instead of repeating the raw string.
     static let durationMs = MetadataKey("duration_ms")
 }

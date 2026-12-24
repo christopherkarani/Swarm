@@ -75,14 +75,33 @@ struct AgentTurnTranscript: Sendable, Equatable {
 
     private(set) var conversationMessages: [Message]
     private(set) var memoryMessages: [MemoryMessage]
+    /// Audio and images that belong to the user's input. They go to the model
+    /// for this turn only and are not stored.
+    private let inputAttachments: [InferenceMessage.Attachment]
+    private let inputIndex: Int
 
     var inferenceMessages: [InferenceMessage] {
-        conversationMessages.map(\.inferenceMessage)
+        var messages = conversationMessages.map(\.inferenceMessage)
+        if !inputAttachments.isEmpty, messages.indices.contains(inputIndex) {
+            messages[inputIndex] = InferenceMessage(
+                body: messages[inputIndex].body,
+                attachments: inputAttachments
+            )
+        }
+        return messages
     }
 
-    init(conversationMessages: [Message] = [], memoryMessages: [MemoryMessage] = []) {
+    /// - Parameter inputAttachments: Sent with the last of `conversationMessages`,
+    ///   which has to be the user's input then.
+    init(
+        conversationMessages: [Message] = [],
+        memoryMessages: [MemoryMessage] = [],
+        inputAttachments: [InferenceMessage.Attachment] = []
+    ) {
         self.conversationMessages = conversationMessages
         self.memoryMessages = memoryMessages
+        self.inputAttachments = inputAttachments
+        inputIndex = conversationMessages.count - 1
     }
 
     mutating func appendAssistant(
