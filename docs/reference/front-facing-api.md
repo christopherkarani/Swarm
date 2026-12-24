@@ -110,9 +110,14 @@ The concrete agent type. Creates an immutable configuration; execution state liv
 public struct Agent: AgentRuntime
 ```
 
-### Low-level compatibility initializer
+`Agent` has exactly two public initializers: the canonical init in section 4
+(use it by default) and one advanced init for tool lists assembled at runtime.
 
-This initializer remains public for compatibility and generated collections. Most application code should prefer the V3 initializer in section 4, which takes unlabeled instructions and a trailing `@ToolBuilder` closure.
+### Advanced initializer (runtime tool lists)
+
+Use this when you already have the tools in an `[any AnyJSONTool]` array, for
+example from an MCP server or a registry. To combine such an array with other
+tools, use the canonical init's `@ToolBuilder` closure, which accepts both.
 
 <!-- not compiled: signatures only -->
 ```swift
@@ -130,42 +135,11 @@ try Agent(
 )
 ```
 
-### Provider-first convenience
+Removed in 0.7.0: `Agent(_ provider:)`, `Agent(tools: [some Tool])`,
+`Agent(name:...)`, `handoffAgents:`, and `Agent(_:provider:tools:)`. See
+`docs/migration/0.7.0.md`.
 
-<!-- not compiled: signatures only -->
-```swift
-try Agent(
-    _ inferenceProvider: any InferenceProvider,
-    tools: [any AnyJSONTool] = [],
-    instructions: String = "",
-    ...
-)
-```
-
-### Typed-tools convenience
-
-<!-- not compiled: signatures only -->
-```swift
-try Agent(
-    tools: [some Tool] = [],
-    instructions: String = "",
-    ...
-)
-```
-
-### Handoff-agents convenience
-
-<!-- not compiled: signatures only -->
-```swift
-try Agent(
-    tools: [any AnyJSONTool] = [],
-    instructions: String = "",
-    ...,
-    handoffAgents: [any AgentRuntime]
-)
-```
-
-Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values without a configured name, passed as `handoffAgents:`, collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each target its own `AgentConfiguration.name`, or each handoff a distinct `toolNameOverride`.
+Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values without a configured name, passed as `handoffs: [a.asHandoff(), b.asHandoff()]`, collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each target its own `AgentConfiguration.name`, or each handoff a distinct name with `asHandoff { $0.name("...") }`.
 
 ## 4) Agent (V3 canonical init with @ToolBuilder)
 
@@ -201,7 +175,7 @@ let agent = try Agent("You are a helpful assistant.") {
 ```swift
 let agent = try Agent(
     "You are a helpful assistant.",
-    configuration: .init(name: "Assistant"),
+    configuration: .default.name("Assistant"),
     memory: .conversation(maxMessages: 50),
     inferenceProvider: .foundationModels(),
     inputGuardrails: [InputGuard.maxLength(5000)],
@@ -966,7 +940,7 @@ protocols that mirrored these requirements were removed in 0.7.0.
 
 ## 10) HandoffTool
 
-Agents passed via the `handoffs` or `handoffAgents` init parameters are automatically wrapped as tool calls. The LLM can invoke them to delegate control.
+Agents passed via the `handoffs` init parameter (for example `[billing.asHandoff()]`) are automatically wrapped as tool calls. The LLM can invoke them to delegate control.
 
 Default names come from the target's `AgentConfiguration.name`: "Billing Support" becomes `handoff_to_billing_support`. A target without a name uses its type, so an unnamed `Agent` is `handoff_to_agent`. `Agent` initialization, `withHandoffs`, and `withTools` reject duplicate effective names (`AgentError.duplicateHandoffToolName`) and names that collide with a registered tool (`AgentError.handoffToolNameCollidesWithTool`), including disabled tools. After that check, the in-loop handoff map keeps the first entry if a name were ever repeated.
 

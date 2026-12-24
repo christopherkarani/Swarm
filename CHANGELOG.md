@@ -96,6 +96,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 ### Removed
 
+- Five `Agent` initializers: the ones that start with a provider, `name:` or typed
+  `tools:`, and those with `provider:` or `handoffAgents:`. Use
+  `Agent("…") { tools }`, or `Agent(tools:instructions:)` for an array of tools.
 - `ResponseTracker`, `SessionMetadata`, `ToolCallLoopDetector` and `ToolCallLoop` are
   no longer public. Agents use them internally.
 - `@Traceable`. It never compiled as documented. Agents already trace every tool
