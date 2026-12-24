@@ -63,6 +63,26 @@ struct VoiceAppleAdapterTests {
         #endif
     }
 
+    @Test("stop() right after start() ends the stream before anything is prepared")
+    func stopRightAfterStart() async throws {
+        #if canImport(Speech) && canImport(AVFoundation)
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            // Preparing this locale would throw, so an empty stream shows that
+            // the run ended before it got near the microphone.
+            let stt = AppleSpeechToText(
+                configuration: VoiceSessionConfiguration(locale: Locale(identifier: "zz-ZZ"))
+            )
+            let stream = stt.start()
+            await stt.stop()
+            var count = 0
+            for try await _ in stream {
+                count += 1
+            }
+            #expect(count == 0)
+        }
+        #endif
+    }
+
     @Test("appleOnDevice is not declared on VoiceSession.swift")
     func factoryLivesOnAppleExtension() throws {
         let sessionSource = try String(

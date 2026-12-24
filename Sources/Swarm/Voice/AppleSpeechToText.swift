@@ -7,6 +7,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import Synchronization
 
 /// On-device speech-to-text using `SpeechAnalyzer` and `SpeechTranscriber`.
 ///
@@ -18,7 +19,8 @@ import Speech
 @available(watchOS, unavailable)
 public actor AppleSpeechToText: SpeechToText {
     private let configuration: VoiceSessionConfiguration
-    private var activeStop: (@Sendable () async -> Void)?
+    /// Set by ``start()`` itself, so a ``stop()`` right after it finds the run.
+    private let active = Mutex<SessionCoordinator?>(nil)
 
     /// Creates an Apple speech-to-text adapter.
     public init(configuration: VoiceSessionConfiguration = .default) {
@@ -34,11 +36,9 @@ public actor AppleSpeechToText: SpeechToText {
     }
 
     public nonisolated func start() -> AsyncThrowingStream<SpeechTranscript, Error> {
-        StreamHelper.makeTrackedStream { continuation in
-            let session = SessionCoordinator()
-            await self.registerStop {
-                await session.stop()
-            }
+        let session = SessionCoordinator()
+        active.withLock { $0 = session }
+        return StreamHelper.makeTrackedStream { continuation in
             do {
                 try await withTaskCancellationHandler {
                     try await session.run(
@@ -48,6 +48,8 @@ public actor AppleSpeechToText: SpeechToText {
                 } onCancel: {
                     Task { await session.stop() }
                 }
+                // A stopped run returns without finishing the stream itself.
+                continuation.finish()
             } catch let error as VoiceError {
                 continuation.finish(throwing: error)
             } catch is CancellationError {
@@ -55,18 +57,18 @@ public actor AppleSpeechToText: SpeechToText {
             } catch {
                 continuation.finish(throwing: VoiceError.speechFailed(reason: String(describing: error)))
             }
-            await self.registerStop(nil)
+            self.active.withLock { current in
+                if current === session { current = nil }
+            }
         }
     }
 
     public func stop() async {
-        let stop = activeStop
-        activeStop = nil
-        await stop?()
-    }
-
-    private func registerStop(_ stop: (@Sendable () async -> Void)?) {
-        activeStop = stop
+        let session = active.withLock { current in
+            defer { current = nil }
+            return current
+        }
+        await session?.stop()
     }
 }
 
@@ -141,21 +143,22 @@ private actor SessionCoordinator {
     private var silenceTask: Task<Void, Never>?
     private var lastText = ""
     private var finished = false
+    /// Also true for a cancelled run whose `stop()` has not arrived yet.
+    private var isStopped: Bool { finished || Task.isCancelled }
 
     func run(
         configuration: VoiceSessionConfiguration,
         continuation: AsyncThrowingStream<SpeechTranscript, Error>.Continuation
     ) async throws {
+        // Every await below lets `stop()` in.
+        guard !isStopped else { return }
         let locale = try await AppleSpeechPreparation.prepare(
             locale: configuration.locale,
             installAssetsIfNeeded: configuration.installAssetsIfNeeded
         )
+        guard !isStopped else { return }
         try await requestMicrophoneAccess()
-        // `stop()` may have run while the permission prompt was up.
-        guard !finished else {
-            continuation.finish()
-            return
-        }
+        guard !isStopped else { return }
 
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -163,6 +166,10 @@ private actor SessionCoordinator {
 
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw VoiceError.assetUnavailable(reason: "No compatible analyzer audio format.")
+        }
+        guard !isStopped else {
+            await stop()
+            return
         }
 
         resultTask = Task {
@@ -180,22 +187,18 @@ private actor SessionCoordinator {
                 try await startEngine(analyzer: analyzer, format: format)
             }
         } catch {
-            let wasStopped = finished
+            let wasStopped = isStopped
             await stop()
-            guard !wasStopped else {
-                continuation.finish()
-                return
-            }
+            guard !wasStopped else { return }
             throw VoiceError.speechFailed(reason: String(describing: error))
         }
 
         await resultTask?.value
-        if !finished {
-            continuation.finish()
-        }
     }
 
     func stop() async {
+        // First, so a start that resumes during the await below sees it.
+        finished = true
         silenceTask?.cancel()
         silenceTask = nil
         resultTask?.cancel()
@@ -209,7 +212,6 @@ private actor SessionCoordinator {
             await analyzer.cancelAndFinishNow()
         }
         analyzer = nil
-        finished = true
     }
 
     private func requestMicrophoneAccess() async throws {
@@ -288,7 +290,7 @@ private actor SessionCoordinator {
             from: mic,
             compatibleWith: [transcriber]
         )
-        guard !finished else {
+        guard !isStopped else {
             throw CancellationError()
         }
         _ = try await analyzer.analyzeSequence(provider.analyzerInputs)
@@ -307,7 +309,7 @@ private actor SessionCoordinator {
         let (inputs, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         inputContinuation = continuation
         try await analyzer.start(inputSequence: inputs)
-        guard !finished else {
+        guard !isStopped else {
             throw CancellationError()
         }
 
