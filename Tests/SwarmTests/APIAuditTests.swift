@@ -197,18 +197,13 @@ final class APIAuditTests: XCTestCase {
         let billing = try Agent(name: "Billing", instructions: "Handle billing")
         let support = try Agent(name: "Support", instructions: "Handle support")
 
-        XCTAssertThrowsError(
-            try Agent(
-                name: "Triage",
-                instructions: "Route requests",
-                handoffAgents: [billing, support]
-            )
-        ) { error in
-            XCTAssertEqual(
-                error as? AgentError,
-                .duplicateHandoffToolName(name: "handoff_to_agent")
-            )
-        }
+        let triage = try Agent(
+            name: "Triage",
+            instructions: "Route requests",
+            handoffAgents: [billing, support]
+        )
+
+        XCTAssertEqual(triage.handoffs.map(\.effectiveToolName), ["handoff_to_billing", "handoff_to_support"])
     }
 
     func testAgentHandoffAgentsTargetsCorrectAgents() async throws {

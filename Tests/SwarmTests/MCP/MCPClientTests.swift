@@ -187,13 +187,13 @@ struct MCPClientToolAggregationTests {
         let names = Set(tools.map(\.name))
 
         #expect(names.count == 4)
-        #expect(names.contains("alpha.search"))
-        #expect(names.contains("beta.search"))
+        #expect(names.contains("alpha_search"))
+        #expect(names.contains("beta_search"))
         #expect(names.contains("alpha_only"))
         #expect(names.contains("beta_only"))
 
-        guard let alphaSearch = tools.first(where: { $0.name == "alpha.search" }) else {
-            Issue.record("Expected disambiguated tool alpha.search")
+        guard let alphaSearch = tools.first(where: { $0.name == "alpha_search" }) else {
+            Issue.record("Expected disambiguated tool alpha_search")
             return
         }
 
@@ -202,6 +202,29 @@ struct MCPClientToolAggregationTests {
         let alphaHistory = await alpha.callToolHistory
         #expect(alphaHistory.count == 1)
         #expect(alphaHistory[0].name == "search")
+    }
+
+    @Test("Tool names fit what model providers accept")
+    func toolNamesAreValidFunctionNames() async throws {
+        let client = MCPClient()
+        let long = String(repeating: "x", count: 80)
+        for name in ["my server", "other.server"] {
+            try await client.addServer(MockMCPServer(
+                name: name,
+                tools: [
+                    ToolSchema(name: "files/read", description: "", parameters: []),
+                    ToolSchema(name: "files.read", description: "", parameters: []),
+                    ToolSchema(name: long, description: "", parameters: []),
+                ]
+            ))
+        }
+
+        let names = try await client.getAllTools().map(\.name)
+
+        #expect(Set(names).count == 6)
+        #expect(names.contains("my_server_files_read"))
+        #expect(names.contains("my_server_files_read_2"))
+        #expect(names.filter { $0.wholeMatch(of: /[A-Za-z0-9_-]{1,64}/) == nil }.isEmpty)
     }
 
     @Test("getAllTools returns empty for no servers")

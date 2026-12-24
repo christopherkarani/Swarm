@@ -157,7 +157,7 @@ try Agent(
 )
 ```
 
-Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values passed as `handoffAgents:` without overrides collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each handoff a distinct `toolNameOverride` when targets share a runtime type.
+Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values without a configured name, passed as `handoffAgents:`, collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each target its own `AgentConfiguration.name`, or each handoff a distinct `toolNameOverride`.
 
 ## 4) Agent (V3 canonical init with @ToolBuilder)
 
@@ -355,6 +355,37 @@ approval, and parallel eligibility. ``ToolExecutionSemantics/automatic`` stays
 approval-free and parallel-eligible. `ParallelToolExecutor` serializes each
 explicit `externalMutation` so it does not overlap another call; consecutive
 parallel-eligible tools still run concurrently.
+
+### Tool approval
+
+```swift
+agent.withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent
+
+public typealias ToolApprovalHandler =
+    @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision
+
+public enum ToolApprovalDecision { case approve, deny(reason: String? = nil) }
+
+public struct ToolApprovalRequest {
+    public let call: ToolCall
+    public let toolDescription: String
+    public let sideEffectLevel: ToolSideEffectLevel
+    public let agentName: String
+}
+```
+
+The agent asks the handler before it runs a tool with
+`approvalRequirement: .always`. `call` has the arguments the tool will get, with
+defaults filled in. One run asks one question at a time, and the waiting time
+doesn't count against `AgentConfiguration.timeout`. Agents used as tools and
+handoff targets use the same handler unless they have their own.
+
+After `.deny`, the call's result tells the model that the user declined, with
+your reason, and the run goes on even with `stopOnToolError`. Without a handler,
+the run throws `AgentError.toolApprovalUnavailable(toolName:)` and the tool
+doesn't run. In a durable workflow the run pauses instead, see
+[Durable tool approvals](#durable-tool-approvals). Calls your app makes itself
+through `ToolRegistry` or `ParallelToolExecutor` are not gated.
 
 ### `@ToolBuilder` result builder
 
@@ -914,7 +945,7 @@ protocols that mirrored these requirements were removed in 0.7.0.
 
 Agents passed via the `handoffs` or `handoffAgents` init parameters are automatically wrapped as tool calls. The LLM can invoke them to delegate control.
 
-Default names come from the target runtime type (`handoff_to_` + snake_case of `type(of:)`). `Agent` initialization, `withHandoffs`, and `withTools` reject duplicate effective names (`AgentError.duplicateHandoffToolName`) and names that collide with a registered tool (`AgentError.handoffToolNameCollidesWithTool`), including disabled tools. After that check, the in-loop handoff map keeps the first entry if a name were ever repeated.
+Default names come from the target's `AgentConfiguration.name`: "Billing Support" becomes `handoff_to_billing_support`. A target without a name uses its type, so an unnamed `Agent` is `handoff_to_agent`. `Agent` initialization, `withHandoffs`, and `withTools` reject duplicate effective names (`AgentError.duplicateHandoffToolName`) and names that collide with a registered tool (`AgentError.handoffToolNameCollidesWithTool`), including disabled tools. After that check, the in-loop handoff map keeps the first entry if a name were ever repeated.
 
 `AnyHandoffConfiguration` and `HandoffConfiguration` store a ``HandoffHistory`` value (`none`, `nested`, or `summarized(maxTokens:)`) so history strategy survives type erasure. ``nestHandoffHistory`` is a read-only boolean projection of `history`.
 
@@ -924,7 +955,7 @@ let agent = try Agent("Route requests to the right specialist.") {
     // tools
 }
 
-// Distinct overrides when targets share a runtime type
+// Or choose the tool names yourself
 let triage = try Agent(
     "Route requests.",
     handoffs: [
@@ -934,13 +965,13 @@ let triage = try Agent(
     ]
 )
 
-// Typed options preserve summarized history after erasure
+// Carry over the newest 600 tokens of the conversation
 let specialist = supportAgent.asHandoff {
     $0.policy(.strict) // .summarized(maxTokens: 600) by default for strict
 }
 ```
 
-Use ``HandoffOptions/history(_:)`` or ``HandoffConfiguration``'s `history:` parameter to choose the history strategy.
+Use ``HandoffOptions/history(_:)`` or ``HandoffConfiguration``'s `history:` parameter to choose the history strategy. `nested` passes the conversation without the source agent's instructions. `summarized(maxTokens:)` passes only the newest part that fits the budget: it drops older turns and shortens long tool results. No model writes a summary.
 
 Coordinator and in-loop dispatch always call ``AgentRuntime/handleHandoff(_:context:session:observer:)``. The default implementation filters reserved request-context prefixes (`auth`, `user_id`, `authorization`, `session`, `internal.`), writes `handoff_source` and optional `handoff_reason`, records execution, and runs the target with the supplied session and observer. `HandoffHistory.nested` and `.summarized` pass a nested session; `.none` passes `nil`. Override `handleHandoff` on any `AgentRuntime`.
 
@@ -1326,7 +1357,7 @@ public case structuredOutputDecodingFailed(reason: String, underlying: (any Erro
 
 `VoiceSession` is a turn-based actor around `any AgentRuntime`. VoiceSession
 sends text to `Agent.stream`; audio attachments are opt-in and
-capability-gated. Inject `SpeechToText` and `TextToSpeech`. Barge-in is opt-in
+capability-gated, and they go through the agent with the text. Inject `SpeechToText` and `TextToSpeech`. Barge-in is opt-in
 via `bargeInEnabled`.
 
 ```swift
@@ -1484,7 +1515,10 @@ is enforced when `initialize()` launches the child), and must stay inside
 `allowedWorkingDirectoryRoot` when that sandbox root is set.
 `callTool` unwraps MCP content blocks; `callToolRaw` returns the envelope.
 Swarm does not implement prompts or sampling — those capability flags stay
-`false` on connections. `MCPClient` aggregates multiple connections and
+`false` on connections. Lists are read page by page until the server has no
+`nextCursor` left. When two servers offer a tool with the same name,
+`MCPClient` puts the server's name in front (`github_search`), and it replaces
+characters that model providers reject with `_`. `MCPClient` aggregates multiple connections and
 `MCPToolBridge` exposes remote MCP tools as Swarm JSON tools.
 
 `SwarmMCPServerService` requires the **MCP** SwiftPM trait

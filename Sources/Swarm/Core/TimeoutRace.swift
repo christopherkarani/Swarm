@@ -146,6 +146,9 @@ final class TimeoutRace<T: Sendable>: @unchecked Sendable {
 /// priority so actor-context work cannot deadlock the race; `nil` keeps the
 /// inherited-context `Task {}` flavor.
 ///
+/// `extraTime` is time that doesn't count, read again whenever the timeout is
+/// due. The race goes on until the operation has had its full `timeout`.
+///
 /// Sleep failures other than cancellation surface through the continuation;
 /// `LiveSwarmClock` suspension only ever throws `CancellationError`.
 ///
@@ -157,6 +160,7 @@ func withTimeoutRace<T: Sendable>(
     clock: any SwarmClock = LiveSwarmClock.live,
     cancelsOnParentCancellation: Bool = true,
     priority: TaskPriority? = nil,
+    extraTime: (@Sendable () -> Duration)? = nil,
     timeoutError: @autoclosure @escaping @Sendable () -> Error,
     onSettle: (@Sendable (_ error: Error?) -> Void)? = nil,
     operation: @escaping @Sendable () async throws -> T
@@ -186,6 +190,14 @@ func withTimeoutRace<T: Sendable>(
             let timeoutTask = spawn {
                 do {
                     try await clock.sleep(nanoseconds: timeout.swarmNanoseconds)
+                    var granted = Duration.zero
+                    while let extra = extraTime?(), extra > granted {
+                        // An open wait grows while this sleeps, so don't sleep
+                        // for the tiny remainders.
+                        let rest = max(extra - granted, .milliseconds(20))
+                        granted = extra
+                        try await clock.sleep(nanoseconds: rest.swarmNanoseconds)
+                    }
                 } catch is CancellationError {
                     return
                 } catch {

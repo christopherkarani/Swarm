@@ -104,7 +104,6 @@ public extension AnyHandoffConfiguration {
         if let description = toolDescription {
             return description
         }
-        let typeName = String(describing: type(of: targetAgent))
-        return "Hand off execution to \(typeName)"
+        return HandoffToolName.defaultDescription(for: targetAgent)
     }
 }

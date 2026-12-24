@@ -87,10 +87,11 @@ public enum AgentEvent: Sendable {
         /// A tool call failed.
         case failed(call: ToolCall, error: AgentError)
 
-        /// A durable run paused for human approval of a tool call.
+        /// A tool call waits for approval. It has not run.
         ///
-        /// Emitted instead of executing the tool. The call has not run; approve
-        /// it with `DurableWorkflow.resume(decision:from:)`.
+        /// The handler of ``Agent/withToolApproval(_:)`` answers it. A durable
+        /// workflow pauses instead: approve the call with
+        /// `DurableWorkflow.resume(decision:from:)`.
         case approvalRequested(call: ToolCall)
 
         /// Builds ``completed(call:result:)`` from a paired invocation.

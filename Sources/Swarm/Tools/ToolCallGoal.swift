@@ -43,6 +43,7 @@ extension ToolExecutionEngine {
     /// Executes a tool call goal through the shared tool execution path.
     func execute(
         _ goal: some ToolCallGoal,
+        approval: ToolApprovalScope? = nil,
         registry: ToolRegistry,
         agent: any AgentRuntime,
         context: AgentContext?,
@@ -56,6 +57,7 @@ extension ToolExecutionEngine {
             arguments: goal.arguments,
             providerCallId: goal.providerCallId,
             invalidReason: goal.invalidReason,
+            approval: approval,
             registry: registry,
             agent: agent,
             context: context,

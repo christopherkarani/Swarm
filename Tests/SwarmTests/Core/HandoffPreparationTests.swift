@@ -117,7 +117,7 @@ struct HandoffPreparationTests {
     }
 
     @Test("prepare applies summarized metadata and filters reserved context keys")
-    func prepareAnnotatesSummarizedHistoryAndFiltersContext() {
+    func prepareAnnotatesSummarizedHistoryAndFiltersContext() async {
         let conversation: [AgentTurnTranscript.Message] = [
             .user("please route this"),
             .assistant(
@@ -131,7 +131,7 @@ struct HandoffPreparationTests {
                 ]
             ),
         ]
-        let prepared = HandoffPreparation.prepare(
+        let prepared = await HandoffPreparation.prepare(
             sourceAgentName: "source-agent",
             targetAgentName: "target-agent",
             lastUserText: "please route this",
@@ -165,8 +165,8 @@ struct HandoffPreparationTests {
     }
 
     @Test("prepare with .none does not nest a session or project messages")
-    func prepareNoneDoesNotNest() {
-        let prepared = HandoffPreparation.prepare(
+    func prepareNoneDoesNotNest() async {
+        let prepared = await HandoffPreparation.prepare(
             sourceAgentName: "source",
             targetAgentName: "target",
             lastUserText: "hi",

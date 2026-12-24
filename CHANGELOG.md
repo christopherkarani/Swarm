@@ -19,6 +19,11 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   `ScriptedProvider` gives scripted replies and records what the model was asked.
 - `Memory.recordsConversationTurns`: return `true` to have the agent store every
   finished turn in your memory.
+- `Agent.withToolApproval(_:)` asks your app before a tool with
+  `approvalRequirement: .always` runs. The waiting time doesn't count against the
+  agent's timeout.
+- `Agent.run(_:attachments:)` and `stream(_:attachments:)` send images or audio
+  with the input.
 - `AgentResult.finishReason`. It is `.maxTokens` when the answer was cut off at
   the output token limit.
 - `InferenceProviderCapabilities.emptyToolLists`, for providers whose
@@ -54,6 +59,16 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - The `strict4k` profile keeps tool descriptions. It used to replace each one with
   the tool's name.
 - An optional tool argument sent as `null` counts as missing.
+- A tool with `approvalRequirement: .always` no longer runs unasked outside a
+  durable workflow. Without `withToolApproval(_:)` the run throws
+  `AgentError.toolApprovalUnavailable(toolName:)`.
+- The model sees a handoff by the target's `AgentConfiguration.name`, such as
+  `handoff_to_billing_support`, instead of `handoff_to_agent`. Two named agents no
+  longer collide.
+- `HandoffHistory.nested` and `.summarized` leave out the source agent's
+  instructions, and `.summarized(maxTokens:)` keeps to its budget.
+- `MCPClient` puts the server's name in front of a colliding tool name with `_`
+  instead of `.`, and replaces characters that model providers reject.
 
 ### Removed
 
@@ -92,6 +107,14 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   synthesis now ends with `VoiceError.cancelled` on Linux instead of
   completing normally. Already-cancelled callers now fail with
   `VoiceError.cancelled` before any request is sent.
+
+- Voice turns with audio attachments go through the agent. Before, they skipped
+  its instructions, tools, guardrails and session.
+- `FileSession` files are readable by their owner only, and encrypted until the
+  first unlock on iOS. A failed write no longer leaves the session ahead of its file.
+- MCP tool and resource lists that span several pages are read completely.
+- `agent.asTool()` gives an agent with spaces or punctuation in its name a valid
+  tool name.
 
 ## [0.6.6] - 2026-09-26
 

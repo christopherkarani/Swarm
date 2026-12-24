@@ -204,6 +204,39 @@ struct FileSessionTests {
         #expect(try await slash.getAllItems().map(\.content) == ["slash history"])
     }
 
+    @Test("Only the owner can read the file, also after an older release wrote it")
+    func fileIsPrivate() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { removeTemporaryDirectory(directory) }
+        let session = FileSession(sessionId: "private", directory: directory)
+        try await session.addItem(.user("secret"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: session.fileURL.path)
+
+        try await session.addItem(.assistant("also secret"))
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: session.fileURL.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+
+    @Test("A failed write keeps the session as it was")
+    func failedWriteKeepsItems() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { removeTemporaryDirectory(directory) }
+        let session = FileSession(sessionId: "full", directory: directory)
+        try await session.addItem(.user("first"))
+        // A folder in place of the file makes the write fail.
+        try FileManager.default.removeItem(at: session.fileURL)
+        try FileManager.default.createDirectory(
+            at: session.fileURL.appendingPathComponent("blocked"),
+            withIntermediateDirectories: true
+        )
+
+        await #expect(throws: SessionError.self) {
+            try await session.addItem(.assistant("second"))
+        }
+        #expect(try await session.getAllItems().map(\.content) == ["first"])
+    }
+
     private func makeTemporaryDirectory() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("swarm-file-session-tests", isDirectory: true)

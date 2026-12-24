@@ -542,6 +542,7 @@ public struct Agent: AgentRuntime, Sendable {
     // MARK: Private
 
     private(set) var _handoffs: [AnyHandoffConfiguration]
+    private(set) var toolApprovalHandler: ToolApprovalHandler?
 
     // MARK: - Internal State
 
@@ -674,11 +675,41 @@ public extension Agent {
         return copy
     }
 
+    /// Asks the app before a tool that needs approval runs.
+    ///
+    /// The handler is called for tools whose ``ToolExecutionSemantics`` have
+    /// ``ToolApprovalRequirement/always``. The run waits for its answer, and the
+    /// wait doesn't count against ``AgentConfiguration/timeout``.
+    ///
+    /// ```swift
+    /// let agent = try Agent("Manage my calendar.") { DeleteEventTool() }
+    ///     .withToolApproval { request in
+    ///         await dialogs.confirm("Allow \(request.call.toolName)?")
+    ///             ? .approve
+    ///             : .deny()
+    ///     }
+    /// ```
+    ///
+    /// One run asks one question at a time. Agents that this agent calls as
+    /// tools use the same handler unless they have their own. When the run is
+    /// cancelled, so is the task that runs the handler.
+    ///
+    /// Without a handler, a call to such a tool ends the run with
+    /// ``AgentError/toolApprovalUnavailable(toolName:)``. In a durable workflow
+    /// the handler isn't used: the workflow pauses with
+    /// ``WorkflowApprovalRequired``.
+    @discardableResult
+    func withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent {
+        var copy = self
+        copy.toolApprovalHandler = handler
+        return copy
+    }
+
     /// Sets handoff agents for multi-agent orchestration.
     ///
-    /// Two ``Agent`` values without overrides share `handoff_to_agent` and throw.
-    /// Build the parent with ``AnyHandoffConfiguration`` overrides when targets
-    /// share a runtime type.
+    /// The model sees each target by its ``AgentConfiguration/name``, as
+    /// `handoff_to_billing` for "Billing". Two ``Agent`` values without a name
+    /// share `handoff_to_agent` and throw.
     ///
     /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two agents share
     ///   an effective handoff tool name.

@@ -206,6 +206,7 @@ swift run OnDeviceChat --demo
 | Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. |
 | Resilience | Retry provider inference (`maxAttempts` counts total attempts, minimum 1), circuit breakers, rate limits, fallback chains. |
 | Durable execution | Checkpoint workflow progress and resume after a process restart when the `Integrations` trait is enabled. Approval-required tools pause for human review. |
+| Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
 | MCP | Discover and bridge Model Context Protocol tools. |
 | Observability | Export agent and inference traces with OpenTelemetry or Swift logging. |
 

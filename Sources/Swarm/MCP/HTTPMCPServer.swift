@@ -200,18 +200,11 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Returns: An array of tool schemas describing available tools.
     /// - Throws: `MCPError` if the request fails.
     public func listTools() async throws -> [ToolSchema] {
-        let request = try MCPRequest(method: "tools/list")
-        let response = try await sendRequest(request)
-
-        if let error = response.error {
-            throw MCPError(code: error.code, message: error.message, data: error.data)
-        }
-
-        guard let result = response.result else {
-            throw MCPError.internalError("No result in tools/list response")
-        }
-
-        return try MCPWireCodec.parseTools(from: result)
+        try await MCPWireCodec.listAll(
+            method: "tools/list",
+            send: { try await result(of: $0) },
+            parse: MCPWireCodec.parseTools
+        )
     }
 
     /// Calls a tool and returns unwrapped content blocks.
@@ -246,18 +239,11 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Returns: An array of resource metadata objects.
     /// - Throws: `MCPError` if the request fails.
     public func listResources() async throws -> [MCPResource] {
-        let request = try MCPRequest(method: "resources/list")
-        let response = try await sendRequest(request)
-
-        if let error = response.error {
-            throw MCPError(code: error.code, message: error.message, data: error.data)
-        }
-
-        guard let result = response.result else {
-            throw MCPError.internalError("No result in resources/list response")
-        }
-
-        return try MCPWireCodec.parseResources(from: result)
+        try await MCPWireCodec.listAll(
+            method: "resources/list",
+            send: { try await result(of: $0) },
+            parse: MCPWireCodec.parseResources
+        )
     }
 
     /// Reads the content of a resource from the MCP server.
@@ -310,6 +296,17 @@ public actor HTTPMCPServer: MCPServerConnection {
         }
 
         return try MCPWireCodec.parseResourceContent(from: result)
+    }
+
+    private func result(of request: MCPRequest) async throws -> SendableValue {
+        let response = try await sendRequest(request)
+        if let error = response.error {
+            throw MCPError(code: error.code, message: error.message, data: error.data)
+        }
+        guard let result = response.result else {
+            throw MCPError.internalError("No result in \(request.method) response")
+        }
+        return result
     }
 
     /// Closes the connection to the MCP server.

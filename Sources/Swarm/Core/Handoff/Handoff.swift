@@ -266,7 +266,7 @@ actor HandoffCoordinator {
                 }
             }
 
-            let prepared = HandoffPreparation.prepare(
+            let prepared = await HandoffPreparation.prepare(
                 sourceAgentName: request.sourceAgentName,
                 targetAgentName: request.targetAgentName,
                 lastUserText: request.input,

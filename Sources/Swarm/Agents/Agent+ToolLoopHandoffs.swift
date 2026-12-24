@@ -169,7 +169,7 @@ extension AgentTurnRunner {
                     response.toolCalls[(callIndex + 1)...],
                     handoffToolName: parsedCall.name
                 )
-                let prepared = HandoffPreparation.prepare(
+                let prepared = await HandoffPreparation.prepare(
                     sourceAgentName: handoffData.sourceAgentName,
                     targetAgentName: handoffData.targetAgentName,
                     lastUserText: lastUserText,

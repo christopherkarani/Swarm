@@ -15,10 +15,38 @@ extension Agent {
     /// - Returns: The result of the agent's execution.
     /// - Throws: `AgentError` if execution fails, or `GuardrailError` if guardrails trigger.
     public func run(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult {
+        try await run(input, attachments: [], session: session, observer: observer)
+    }
+
+    /// Executes the agent with the given input and images or audio.
+    ///
+    /// The model gets the attachments with the input, for this run only. A
+    /// session keeps the text of the input, not the attachments.
+    ///
+    /// - Parameters:
+    ///   - input: The user's input/query. It can't be empty.
+    ///   - attachments: Images or audio that belong to the input.
+    ///   - session: Optional session for conversation history management.
+    ///   - observer: Optional run observer for observing agent execution events.
+    /// - Returns: The result of the agent's execution.
+    /// - Throws: ``AgentError/invalidInput(reason:)`` if the provider can't read
+    ///   one of the attachments, and the errors of ``run(_:session:observer:)``.
+    public func run(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)? = nil,
+        observer: (any AgentObserver)? = nil
+    ) async throws -> AgentResult {
         let runID = UUID()
         await activeRuns.reserve(runID)
         let task = Task { [self] in
-            try await runInternal(input, session: session, observer: observer, structuredOutputRequest: nil)
+            try await runInternal(
+                input,
+                attachments: attachments,
+                session: session,
+                observer: observer,
+                structuredOutputRequest: nil
+            )
         }
         await activeRuns.attach(runID) { [task] in
             task.cancel()
@@ -129,6 +157,27 @@ extension Agent {
     /// - Returns: A stream of ``AgentEvent`` values that ends after the
     ///   terminal lifecycle event, or throws the run's error.
     public func stream(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, Error> {
+        stream(input, attachments: [], session: session, observer: observer)
+    }
+
+    /// Executes the agent with images or audio and streams its events.
+    ///
+    /// Attachments work as in ``run(_:attachments:session:observer:)``, and
+    /// events as in ``stream(_:session:observer:)``.
+    ///
+    /// - Parameters:
+    ///   - input: The user's input/query. It can't be empty.
+    ///   - attachments: Images or audio that belong to the input.
+    ///   - session: Optional session for conversation history management.
+    ///   - observer: Optional observer that also receives every callback.
+    /// - Returns: A stream of ``AgentEvent`` values that ends after the
+    ///   terminal lifecycle event, or throws the run's error.
+    public func stream(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)? = nil,
+        observer: (any AgentObserver)? = nil
+    ) -> AsyncThrowingStream<AgentEvent, Error> {
         let agent = self
         return StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { continuation in
             // Create event bridge observer
@@ -145,7 +194,12 @@ extension Agent {
             }
 
             do {
-                _ = try await agent.run(input, session: session, observer: combinedObserver)
+                _ = try await agent.run(
+                    input,
+                    attachments: attachments,
+                    session: session,
+                    observer: combinedObserver
+                )
                 continuation.finish()
             } catch {
                 // Error is handled by EventStreamObserver.onError
@@ -164,8 +218,28 @@ extension Agent {
         return makeResponse(from: result, responseID: responseID)
     }
 
+    /// Fails before anything is sent when the provider would skip an attachment.
+    private func checkAttachments(
+        _ attachments: [InferenceMessage.Attachment],
+        provider: any InferenceProvider
+    ) throws {
+        let capabilities = InferenceProviderCapabilities.resolved(for: provider)
+        for attachment in attachments {
+            let readable = switch attachment.kind {
+            case .audio: capabilities.contains(.multimodalAudio)
+            case .image: capabilities.contains(.multimodalImages)
+            }
+            guard readable else {
+                throw AgentError.invalidInput(
+                    reason: "The inference provider can't read \(attachment.kind.rawValue) attachments"
+                )
+            }
+        }
+    }
+
     func runInternal(
         _ input: String,
+        attachments: [InferenceMessage.Attachment] = [],
         session: (any Session)? = nil,
         observer: (any AgentObserver)? = nil,
         structuredOutputRequest: StructuredOutputRequest?
@@ -175,6 +249,7 @@ extension Agent {
         }
 
         let resolvedDependencies = try await resolveTurnDependencies()
+        try checkAttachments(attachments, provider: resolvedDependencies.provider)
         // Set once memory is attached, and released on every exit below.
         var memoryHooks = MemoryHooks.empty
         var trackedMemoryKey: ObjectIdentifier?
@@ -235,6 +310,7 @@ extension Agent {
                     agent: self,
                     request: AgentTurnRequest(
                         input: input,
+                        attachments: attachments,
                         dependencies: dependencies,
                         sessionHistory: sessionHistory,
                         session: session,
@@ -248,7 +324,10 @@ extension Agent {
                     )
                 )
                 do {
-                    return try await turnRunner.run()
+                    let approval = ToolApprovalScope.current.entering(handler: toolApprovalHandler)
+                    return try await ToolApprovalScope.$current.withValue(approval) {
+                        try await turnRunner.run()
+                    }
                 } catch {
                     await recordInterruptedTurn(
                         userMessage: userMessage,
@@ -362,3 +441,15 @@ extension Agent {
         )
     }
 }
+
+/// A runtime that can pass images and audio to its model with the input.
+protocol AttachmentRuntime: AgentRuntime {
+    func stream(
+        _ input: String,
+        attachments: [InferenceMessage.Attachment],
+        session: (any Session)?,
+        observer: (any AgentObserver)?
+    ) -> AsyncThrowingStream<AgentEvent, Error>
+}
+
+extension Agent: AttachmentRuntime {}

@@ -72,7 +72,7 @@ public extension AgentTool {
     ) {
         self.agent = agent
         let agentName = agent.name
-        self.name = name ?? (agentName.isEmpty ? "agent_tool" : agentName.camelCaseToSnakeCase())
+        self.name = name ?? agentName.toolNameIdentifier() ?? "agent_tool"
         self.description = description ?? "Delegates to the \(agentName.isEmpty ? "agent" : agentName) agent for processing"
         parameters = [
             ToolParameter(

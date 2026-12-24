@@ -77,6 +77,9 @@ import Foundation
 /// - ``duplicateHandoffToolName(name:)``
 /// - ``handoffToolNameCollidesWithTool(name:)``
 ///
+/// ### Approval Errors
+/// - ``toolApprovalUnavailable(toolName:)``
+///
 /// ### Model Errors
 /// - ``inferenceProviderUnavailable(reason:)``
 /// - ``authenticationFailed(reason:)``
@@ -352,13 +355,13 @@ public enum AgentError: Error, Sendable, Equatable {
     /// Two handoffs resolved to the same LLM-facing tool name.
     ///
     /// This error is thrown at `Agent` initialization when effective handoff
-    /// tool names are not unique. The default name is derived from the target
-    /// runtime's type, so two ``Agent`` values without `toolNameOverride` always
-    /// collide as `handoff_to_agent`.
+    /// tool names are not unique. The default name comes from the target's
+    /// ``AgentConfiguration/name``, so two ``Agent`` values without a name collide
+    /// as `handoff_to_agent`.
     ///
     /// ## Recovery
     ///
-    /// Give each handoff a unique override:
+    /// Give each target its own name, or give each handoff a unique override:
     ///
     /// ```swift
     /// let triage = try Agent(
@@ -386,6 +389,20 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// - Parameter name: The shared tool and handoff name
     case handoffToolNameCollidesWithTool(name: String)
+
+    /// A tool needs approval, but nobody can give it.
+    ///
+    /// This error is thrown when the model calls a tool with
+    /// ``ToolApprovalRequirement/always`` and the agent has no approval handler.
+    /// The tool did not run.
+    ///
+    /// ## Recovery
+    ///
+    /// Add a handler with ``Agent/withToolApproval(_:)``, or run the agent in a
+    /// durable workflow, which pauses until you resume it.
+    ///
+    /// - Parameter toolName: The tool that needs approval
+    case toolApprovalUnavailable(toolName: String)
 
     // MARK: - Model Errors
 
@@ -742,6 +759,8 @@ public enum AgentError: Error, Sendable, Equatable {
             a == b
         case let (.handoffToolNameCollidesWithTool(a), .handoffToolNameCollidesWithTool(b)):
             a == b
+        case let (.toolApprovalUnavailable(a), .toolApprovalUnavailable(b)):
+            a == b
         case let (.inferenceProviderUnavailable(a), .inferenceProviderUnavailable(b)):
             a == b
         case let (.authenticationFailed(a), .authenticationFailed(b)):
@@ -833,6 +852,8 @@ extension AgentError: LocalizedError {
             "Duplicate handoff tool name: '\(name)'"
         case let .handoffToolNameCollidesWithTool(name):
             "Handoff tool name collides with a registered tool: '\(name)'"
+        case let .toolApprovalUnavailable(toolName):
+            "The tool '\(toolName)' needs approval, but the agent has no approval handler"
         case let .inferenceProviderUnavailable(reason):
             "Inference provider unavailable: \(reason)"
         case let .authenticationFailed(reason):
@@ -911,6 +932,8 @@ extension AgentError: LocalizedError {
             "Give each handoff a unique toolNameOverride; '\(name)' is used more than once."
         case .handoffToolNameCollidesWithTool(let name):
             "Rename the tool or set a distinct toolNameOverride so '\(name)' is not shared."
+        case .toolApprovalUnavailable:
+            "Add a handler with withToolApproval(_:), or run the agent in a durable workflow."
         case .structuredOutputDecodingFailed:
             "Ensure the model returned JSON that matches the requested Output type."
         default:
@@ -951,6 +974,8 @@ extension AgentError: CustomDebugStringConvertible {
             "AgentError.duplicateHandoffToolName(name: \(name))"
         case let .handoffToolNameCollidesWithTool(name):
             "AgentError.handoffToolNameCollidesWithTool(name: \(name))"
+        case let .toolApprovalUnavailable(toolName):
+            "AgentError.toolApprovalUnavailable(toolName: \(toolName))"
         case let .inferenceProviderUnavailable(reason):
             "AgentError.inferenceProviderUnavailable(reason: \(reason))"
         case let .authenticationFailed(reason):
@@ -1011,6 +1036,7 @@ extension AgentError {
              .invalidToolArguments,
              .duplicateHandoffToolName,
              .handoffToolNameCollidesWithTool,
+             .toolApprovalUnavailable,
              .toolFailure,
              .toolNotFound,
              .contextWindowExceeded,

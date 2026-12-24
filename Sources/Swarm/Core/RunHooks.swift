@@ -114,10 +114,11 @@ public protocol AgentObserver: Sendable {
     ///     ``ToolResult/callId``.
     func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async
 
-    /// Called when a durable run pauses for human approval of a tool call.
+    /// Called when a tool call needs approval.
     ///
-    /// The tool has not executed. Fires instead of ``onToolStart(context:agent:call:)``
-    /// for the paused call.
+    /// The tool has not executed. Fires before the handler of
+    /// ``Agent/withToolApproval(_:)`` is asked, and ``onToolStart(context:agent:call:)``
+    /// follows with the answer. A durable run pauses instead, so nothing follows.
     ///
     /// - Parameters:
     ///   - context: Optional agent context for orchestration scenarios.
