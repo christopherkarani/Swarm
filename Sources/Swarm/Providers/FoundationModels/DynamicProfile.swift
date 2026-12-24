@@ -389,16 +389,12 @@ enum DynamicProfileResolution {
 // MARK: - Names before 0.7
 
 // `unavailable`, not `deprecated`: a deprecated alias would still make Apple's
-// types of the same name ambiguous in files that import both modules.
-
-/// Renamed to ``AgentProfile``. FoundationModels has its own `Profile`.
-@available(*, unavailable, renamed: "AgentProfile")
-public typealias Profile = AgentProfile
-
-/// Renamed to ``DynamicAgentProfile``. FoundationModels has its own
-/// `LanguageModelSession.DynamicProfile`.
-@available(*, unavailable, renamed: "DynamicAgentProfile")
-public typealias DynamicProfile = DynamicAgentProfile
+// type of the same name ambiguous in files that import both modules.
+//
+// `Profile` and `DynamicProfile` have no alias at all. Apple's are members of
+// `LanguageModelSession.DynamicProfile`, and even an unavailable alias here
+// hides them in the declarations of types that conform to it, such as
+// `var body: some DynamicProfile`.
 
 /// Renamed to ``AgentInstructions``. FoundationModels has its own
 /// `DynamicInstructions`.
