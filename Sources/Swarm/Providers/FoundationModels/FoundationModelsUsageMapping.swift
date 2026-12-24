@@ -16,6 +16,18 @@ enum FoundationModelsUsageMapping: Sendable {
         )
     }
 
+    /// Usage of a session whose turn ended with an error, such as a captured
+    /// tool call.
+    @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    static func tokenUsage(of session: LanguageModelSession) -> TokenUsage? {
+        if #available(macOS 27.0, iOS 27.0, visionOS 27.0, *) {
+            return tokenUsage(from: session.usage)
+        }
+        return nil
+    }
+
     static func tokenUsage<Content: Generable>(
         from response: LanguageModelSession.Response<Content>
     ) -> TokenUsage? {

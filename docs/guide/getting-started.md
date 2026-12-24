@@ -142,6 +142,9 @@ enables Macros). Combine with Integrations as
 
 ### Xcode
 
+Building for Apple platforms needs Xcode 27: the Foundation Models provider uses
+types from the OS 27 SDK. Your app can still run on OS 26.
+
 **File → Add Package Dependencies →** `https://github.com/christopherkarani/Swarm.git`
 
 Select only the `Swarm` product for a lean app. Enable package traits under
@@ -179,15 +182,18 @@ let result = try await agent.run("What is AAPL trading at?")
 print(result.output)
 ```
 
-If the system model might be missing (Simulator, Linux CI, older OS), prefer the safe factory:
+The system model can be missing: the device may not support Apple Intelligence, the
+user may have turned it off, or the model may still be downloading. Check before you
+create the agent:
 
 ```swift
-guard let provider = FoundationModelsInferenceProvider.ifAvailable() else {
-    // Inject a custom InferenceProvider, or fail with a clear user message.
-    throw AgentError.inferenceProviderUnavailable(reason: "Foundation Models unavailable")
+if let problem = FoundationModelsInferenceProvider.unavailability {
+    // .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady or .unknown
+    print(problem.message)
 }
-let agent = try Agent("You are helpful.", inferenceProvider: provider)
 ```
+
+`FoundationModelsInferenceProvider.ifAvailable()` returns `nil` in the same cases.
 
 ### OpenAI-compatible remote provider (Linux / no Apple Intelligence)
 

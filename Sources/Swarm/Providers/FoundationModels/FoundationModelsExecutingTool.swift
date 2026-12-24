@@ -7,6 +7,7 @@ import Foundation
 
 #if canImport(FoundationModels)
 import FoundationModels
+import Synchronization
 
 /// Error thrown from a native-mode tool so Foundation Models can surface a
 /// recoverable tool failure without crashing the process.
@@ -68,6 +69,20 @@ actor FoundationModelsNativeToolRuntime {
     }
 }
 
+/// Whether any tool of one owned-loop turn was called.
+///
+/// Read by the native profile between model calls and by the overflow retry,
+/// both outside the tool runtime's actor.
+final class FoundationModelsToolActivity: Sendable {
+    private let started = Atomic(false)
+
+    var hasStarted: Bool { started.load(ordering: .acquiring) }
+
+    func markStarted() {
+        started.store(true, ordering: .releasing)
+    }
+}
+
 /// A genuine `FoundationModels.Tool` whose `call(arguments:)` executes the
 /// matching Swarm tool instead of capturing-and-throwing.
 @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
@@ -82,21 +97,27 @@ struct FoundationModelsExecutingTool: FoundationModels.Tool {
     let parameters: GenerationSchema
     var includesSchemaInInstructions: Bool { true }
 
+    /// Shared by every tool made for the same turn.
+    let activity: FoundationModelsToolActivity
+
     private let runtime: FoundationModelsNativeToolRuntime
 
     init(
         name: String,
         description: String,
         parameters: GenerationSchema,
-        runtime: FoundationModelsNativeToolRuntime
+        runtime: FoundationModelsNativeToolRuntime,
+        activity: FoundationModelsToolActivity = FoundationModelsToolActivity()
     ) {
         self.name = name
         self.description = description
         self.parameters = parameters
         self.runtime = runtime
+        self.activity = activity
     }
 
     func call(arguments: GeneratedContent) async throws -> String {
+        activity.markStarted()
         let parsed = FoundationModelsSchemaConversion.argumentDictionary(from: arguments)
         return try await runtime.execute(name: name, arguments: parsed)
     }
@@ -115,15 +136,22 @@ extension FoundationModelsToolBridge {
         executor: ToolCallExecutor
     ) throws -> [any FoundationModels.Tool] {
         let runtime = FoundationModelsNativeToolRuntime(executor: executor)
+        let activity = FoundationModelsToolActivity()
         return try tools.map { schema in
             let parameters = try FoundationModelsSchemaConversion.argumentSchema(for: schema)
             return FoundationModelsExecutingTool(
                 name: schema.name,
                 description: schema.description,
                 parameters: parameters,
-                runtime: runtime
+                runtime: runtime,
+                activity: activity
             )
         }
+    }
+
+    /// Whether the model called one of these executing tools.
+    static func hasRunTool(in tools: [any FoundationModels.Tool]) -> Bool {
+        tools.contains { ($0 as? FoundationModelsExecutingTool)?.activity.hasStarted == true }
     }
 }
 #endif
