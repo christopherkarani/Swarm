@@ -5,7 +5,7 @@ Generated from `Sources/Swarm/` on 2026-04-30; source-verified and refreshed for
 Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That command does not regenerate exhaustive rows; update high-risk public rows by hand after source changes.
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
-- Source files scanned: 282 (289 including `Internal/GraphRuntime/`)
+- Source files scanned: 285 (292 including `Internal/GraphRuntime/`)
 - Public/open symbols cataloged: 2470
 
 ## 1. Swarm (entry point)
@@ -174,6 +174,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 85 | case | public | AgentEvent.Tool.completed(call:result:) | `public case completed(call: ToolCall, result: ToolResult)` |
 | 88 | case | public | AgentEvent.Tool.failed(call:error:) | `public case failed(call: ToolCall, error: AgentError)` |
 | 94 | case | public | AgentEvent.Tool.approvalRequested(call:) | `public case approvalRequested(call: ToolCall)` |
+| 99 | case | public | AgentEvent.Tool.denied(call:reason:) | `public case denied(call: ToolCall, reason: String?)` |
 | 94 | func | public | AgentEvent.Tool.completed(_:) | `public static func completed(_ invocation: ToolInvocation) -> Self` |
 | 100 | enum | public | AgentEvent.Output | `public enum Output` |
 | 102 | case | public | AgentEvent.Output.token(_:) | `public case token(String)` |
@@ -904,11 +905,13 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 59 | func | public | AgentObserver.onAgentEnd(context:agent:result:) | `public func onAgentEnd(context: AgentContext?, agent: any AgentRuntime, result: AgentResult) async` |
 | 67 | func | public | AgentObserver.onError(context:agent:error:) | `public func onError(context: AgentContext?, agent: any AgentRuntime, error: any Error) async` |
 | 75 | func | public | AgentObserver.onHandoff(context:fromAgent:toAgent:) | `public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async` |
+| 91 | func | public | AgentObserver.onHandoff(context:fromAgent:toAgent:reason:) | `public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason: String?) async` |
 | 84 | func | public | AgentObserver.onToolStart(context:agent:call:) | `public func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async` |
 | 89 | func | public | AgentObserver.onToolCallPartial(context:agent:update:) | `public func onToolCallPartial(context: AgentContext?, agent: any AgentRuntime, update: PartialToolCallUpdate) async` |
 | 98 | func | public | AgentObserver.onToolEnd(context:agent:result:) | `public func onToolEnd(context: AgentContext?, agent: any AgentRuntime, result: ToolResult) async` |
 | 117 | func | public | AgentObserver.onToolEnd(context:agent:invocation:) | `public func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async` |
 | 128 | func | public | AgentObserver.onToolApprovalRequested(context:agent:call:) | `public func onToolApprovalRequested(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async` |
+| 153 | func | public | AgentObserver.onToolDenied(context:agent:call:reason:) | `public func onToolDenied(context: AgentContext?, agent: any AgentRuntime, call: ToolCall, reason: String?) async` |
 | 129 | func | public | AgentObserver.onLLMStart(context:agent:systemPrompt:inputMessages:) | `public func onLLMStart(context: AgentContext?, agent: any AgentRuntime, systemPrompt: String?, inputMessages: [InferenceMessage]) async` |
 | 154 | func | public | AgentObserver.onLLMEnd(context:agent:response:usage:) | `public func onLLMEnd(context: AgentContext?, agent: any AgentRuntime, response: String, usage: TokenUsage?) async` |
 | 125 | func | public | AgentObserver.onGuardrailTriggered(context:guardrailName:guardrailType:result:) | `public func onGuardrailTriggered(context: AgentContext?, guardrailName: String, guardrailType: GuardrailType, result: GuardrailResult) async` |
@@ -921,11 +924,13 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 175 | func | public | AgentObserver.onAgentEnd(context:agent:result:) | `public func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result _: AgentResult) async` |
 | 178 | func | public | AgentObserver.onError(context:agent:error:) | `public func onError(context _: AgentContext?, agent _: any AgentRuntime, error _: any Error) async` |
 | 181 | func | public | AgentObserver.onHandoff(context:fromAgent:toAgent:) | `public func onHandoff(context _: AgentContext?, fromAgent _: any AgentRuntime, toAgent _: any AgentRuntime) async` |
+| 255 | func | public | AgentObserver.onHandoff(context:fromAgent:toAgent:reason:) | `public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime, reason _: String?) async` _(forwards to the hook without a reason)_ |
 | 184 | func | public | AgentObserver.onToolStart(context:agent:call:) | `public func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async` |
 | 187 | func | public | AgentObserver.onToolCallPartial(context:agent:update:) | `public func onToolCallPartial(context: AgentContext?, agent: any AgentRuntime, update: PartialToolCallUpdate) async` |
 | 190 | func | public | AgentObserver.onToolEnd(context:agent:result:) | `public func onToolEnd(context: AgentContext?, agent: any AgentRuntime, result: ToolResult) async` |
 | 244 | func | public | AgentObserver.onToolEnd(context:agent:invocation:) | `public func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async` |
 | 260 | func | public | AgentObserver.onToolApprovalRequested(context:agent:call:) | `public func onToolApprovalRequested(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall) async` |
+| 277 | func | public | AgentObserver.onToolDenied(context:agent:call:reason:) | `public func onToolDenied(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall, reason _: String?) async` |
 | 249 | func | public | AgentObserver.onLLMStart(context:agent:systemPrompt:inputMessages:) | `public func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [InferenceMessage]) async` |
 | 256 | func | public | AgentObserver.onLLMEnd(context:agent:response:usage:) | `public func onLLMEnd(context _: AgentContext?, agent _: any AgentRuntime, response _: String, usage _: TokenUsage?) async` |
 | 199 | func | public | AgentObserver.onGuardrailTriggered(context:guardrailName:guardrailType:result:) | `public func onGuardrailTriggered(context _: AgentContext?, guardrailName _: String, guardrailType _: GuardrailType, result _: GuardrailResult) async` |
@@ -963,6 +968,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 495 | func | public | LoggingObserver.onToolEnd(context:agent:result:) | `public func onToolEnd(context: AgentContext?, agent _: any AgentRuntime, result: ToolResult) async` |
 | 628 | func | public | LoggingObserver.onToolEnd(context:agent:invocation:) | `public func onToolEnd(context: AgentContext?, agent _: any AgentRuntime, invocation: ToolInvocation) async` |
 | 664 | func | public | LoggingObserver.onToolApprovalRequested(context:agent:call:) | `public func onToolApprovalRequested(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async` |
+| 699 | func | public | LoggingObserver.onToolDenied(context:agent:call:reason:) | `public func onToolDenied(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall, reason _: String?) async` |
 | 640 | func | public | LoggingObserver.onLLMStart(context:agent:systemPrompt:inputMessages:) | `public func onLLMStart(context: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages: [InferenceMessage]) async` |
 | 649 | func | public | LoggingObserver.onLLMEnd(context:agent:response:usage:) | `public func onLLMEnd(context: AgentContext?, agent _: any AgentRuntime, response _: String, usage: TokenUsage?) async` |
 | 530 | func | public | LoggingObserver.onGuardrailTriggered(context:guardrailName:guardrailType:result:) | `public func onGuardrailTriggered(context: AgentContext?, guardrailName: String, guardrailType: GuardrailType, result: GuardrailResult) async` |
@@ -2962,6 +2968,7 @@ Provider-facing conversation message. The payload is a closed `Body`; `role`, `c
 | 150 | var | public | InferenceMessage.toolCallID | `public var toolCallID: String? { get }` |
 | 160 | var | public | InferenceMessage.toolCalls | `public var toolCalls: [InferenceMessage.ToolCall] { get }` |
 | 114 | struct | public | InferenceMessage.Attachment | `public struct Attachment: Sendable, Equatable` |
+| 154 | func | public | InferenceMessage.Attachment.init(id:kind:mimeType:data:fileURL:) | `public init(id: String = UUID().uuidString, kind: InferenceMessage.Attachment.Kind, mimeType: String, data: Data? = nil, fileURL: URL? = nil)` |
 | 172 | func | public | InferenceMessage.init(body:attachments:) | `public init(body: InferenceMessage.Body, attachments: [InferenceMessage.Attachment] = [])` |
 | 211 | func | public | InferenceMessage.system(_:) | `public static func system(_ content: String) -> InferenceMessage` |
 | 215 | func | public | InferenceMessage.user(_:attachments:) | `public static func user(_ content: String, attachments: [InferenceMessage.Attachment] = []) -> InferenceMessage` |
@@ -2984,6 +2991,8 @@ OpenAI-compatible Chat Completions provider (`URLSession` only). Covers OpenAI, 
 | struct | public | OpenAICompatibleProvider | `public struct OpenAICompatibleProvider` |
 | var | public | OpenAICompatibleProviderConfiguration.apiKeyReference | `public var apiKeyReference: SecretReference?` |
 | 91 | var | public | OpenAICompatibleProviderConfiguration.supportsMultimodalAudio | `public var supportsMultimodalAudio: Bool` |
+| 112 | var | public | OpenAICompatibleProviderConfiguration.supportsMultimodalImages | `public var supportsMultimodalImages: Bool` |
+| 121 | var | public | OpenAICompatibleProviderConfiguration.requestTimeout | `public var requestTimeout: Duration?` |
 | 109 | var | public | OpenAICompatibleProviderConfiguration.tokenLimitField | `public var tokenLimitField: OpenAICompatibleTokenLimitField` |
 | 13 | enum | public | OpenAICompatibleTokenLimitField | `public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable` |
 | func | public | OpenAICompatibleProviderConfiguration.resolveAPIKey(using:reference:) | `public func resolveAPIKey(using store: (any SecretStore)?, reference: SecretReference? = nil) async throws -> String?` |
@@ -3234,7 +3243,7 @@ Integrations links on all platforms: Linux uses the portable ContextCore/Membran
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 99 | macro | public | Tool(_:) | `public @attached(member, names: named(name), named(description), named(parameters), named(init), named(execute), named(_userExecute), named(Input), named(Output)) @attached(extension, conformances: Tool, Sendable) macro Tool(_ description: String)` |
+| 99 | macro | public | Tool(_:name:) | `public @attached(member, names: named(name), named(description), named(parameters), named(init), named(execute), named(_userExecute), named(Input), named(Output)) @attached(extension, conformances: Tool, Sendable) macro Tool(_ description: String, name: String? = nil)` |
 | 146 | macro | public | Parameter(_:default:oneOf:) | `public @attached(peer) macro Parameter(_ description: String, default defaultValue: Any? = nil, oneOf options: [String]? = nil)` |
 | 188 | macro | public | AgentActor(instructions:generateBuilder:) | `public @attached(member, names: named(tools), named(instructions), named(configuration), named(memory), named(inferenceProvider), named(tracer), named(_memory), named(_defaultMemory), named(resolvedMemory), named(makeDefaultMemory), named(_inferenceProvider), named(_tracer), named(isCancelled), named(lastTokenUsage), named(init), named(run), named(stream), named(cancel), named(Builder)) @attached(extension, conformances: AgentRuntime) macro AgentActor(instructions: String, generateBuilder: Bool = true)` |
 | 256 | macro | public | AgentActor(_:) | `public @attached(member, names: named(tools), named(instructions), named(configuration), named(memory), named(inferenceProvider), named(tracer), named(_memory), named(_defaultMemory), named(resolvedMemory), named(makeDefaultMemory), named(_inferenceProvider), named(_tracer), named(isCancelled), named(lastTokenUsage), named(init), named(run), named(stream), named(cancel), named(Builder)) @attached(extension, conformances: AgentRuntime) macro AgentActor(_ instructions: String)` |

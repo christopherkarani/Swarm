@@ -221,7 +221,8 @@ Factories: `.openAI(apiKey:model:)`, `.azureOpenAI(resource:deployment:apiKey:)`
 
 For non–Foundation Models / non–OpenAI-compatible backends, implement or inject
 any type that conforms to `InferenceProvider` and pass it explicitly (or via
-`await Swarm.configure(provider:)`):
+`await Swarm.configure(provider:)`). [Custom Providers](custom-providers.md) has a
+complete one:
 
 ```swift
 let agent = try Agent(
@@ -364,7 +365,8 @@ let agent = try Agent("Manage the user's notes.") { deleteNote }
 
 The run waits for the answer, and the wait doesn't count against the agent's
 timeout. After a denial the tool doesn't run, the model learns that the user
-declined, and the run goes on. Without a handler, the run fails with
+declined, and the run goes on. A stream gets `.tool(.denied)` instead of
+`.tool(.started)`. Without a handler, the run fails with
 `AgentError.toolApprovalUnavailable` and the tool doesn't run either.
 
 A `@Tool` struct sets the same thing with a property:
@@ -684,11 +686,49 @@ let config = AgentConfiguration.default
     ))
 ```
 
-Retries wrap **provider calls only** (not tools), share the run's remaining timeout, and skip permanent failures such as guardrail rejection. See ``InferenceRetryability``.
+Retries wrap **provider calls only** (not tools), share the run's remaining timeout, and skip permanent failures such as guardrail rejection. See ``InferenceRetryability``. When the last attempt fails, the run throws the provider's own error, such as `AgentError.rateLimitExceeded(retryAfter:)`.
+
+Choose your own delays with a `BackoffStrategy`: `.fixed`, `.linear`, `.exponential`, `.exponentialWithJitter`, `.decorrelatedJitter`, `.immediate` or `.custom`.
+
+```swift
+let patient = RetryPolicy(
+    maxAttempts: 5,
+    backoff: .exponentialWithJitter(base: 0.5, multiplier: 2, maxDelay: 20)
+)
+```
 
 `maxAttempts` counts total attempts including the initial attempt and must be at least 1 (`noRetry` is 1, `standard` is 3 total). The same budget applies to `AsyncThrowingStream.retry` and `HiveRetryPolicy`; values below 1 throw `ResilienceError.invalidMaxAttempts`.
 
 ### Structured output
+
+`runStructured` returns a value of your own `Decodable` type. Describe it with a JSON
+Schema:
+
+```swift
+struct Plan: Decodable, Sendable {
+    var title: String
+    var steps: [String]
+}
+
+let schema = """
+{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string" },
+    "steps": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["title", "steps"]
+}
+"""
+
+let planner = try Agent("Plan the work.", inferenceProvider: myProvider)
+let answer = try await planner.runStructured(
+    Plan.self,
+    "Plan a birthday party",
+    request: StructuredOutputRequest(format: .jsonSchema(name: "plan", schemaJSON: schema))
+)
+print(answer.output.steps)
+```
 
 `runStructured` uses Foundation Models guided generation when the JSON Schema
 maps onto `GenerationSchema` (result `source` is `.providerNative`). `.jsonObject`
@@ -702,6 +742,39 @@ and unmappable schemas stay prompt-instruction + parse (`.promptFallback`).
 4. `Swarm.defaultProvider` from `await Swarm.configure(provider:)`  
 5. Foundation Models when the system model is available  
 6. Else `AgentError.inferenceProviderUnavailable`
+
+## See what an agent does
+
+Swarm logs retries, tool failures and run errors through
+[swift-log](https://github.com/apple/swift-log). To log every step, give the agent a
+tracer. To log nothing, turn the default off:
+
+```swift
+let verbose = agent.withTracer(SwiftLogTracer(minimumLevel: .debug))
+let silent = agent.withConfiguration(.default.defaultTracingEnabled(false))
+```
+
+To act on what happens, pass an `AgentObserver`. Every method is optional:
+
+```swift
+struct UsageLog: AgentObserver {
+    func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async {
+        print("\(invocation.call.toolName) took \(invocation.result.duration)")
+    }
+
+    func onLLMEnd(context: AgentContext?, agent: any AgentRuntime, response: String, usage: TokenUsage?) async {
+        print("\(usage?.totalTokens ?? 0) tokens")
+    }
+}
+
+let result = try await agent.run("What is 2 + 2?", observer: UsageLog())
+```
+
+A run with an observer streams from the provider, like `agent.stream(_:)`. Without
+one, `agent.run(_:)` waits for complete replies.
+
+For traces in a backend such as Grafana or Honeycomb, see
+[OpenTelemetry Tracing](opentelemetry-tracing.md).
 
 ## Requirements
 
@@ -722,6 +795,7 @@ The default Swarm graph is CI-tested on Ubuntu with Swift 6.2. Apple-only featur
 - **[Foundation Models](foundation-models.md)** -- Capture vs provider-owned tool loop
 - **[Voice](voice.md)** -- Turn-based `VoiceSession` around an existing Agent
 - **[Remote Providers](remote-providers.md)** -- OpenAI-compatible HTTP (OpenAI, Azure, OpenRouter, Ollama, LM Studio)
+- **[Custom Providers](custom-providers.md)** -- Connect any other model
 - **[Tools](../reference/front-facing-api.md#5-tool-and-functiontool)** -- `@Tool` macro, `FunctionTool`, `ToolCollection`, and `@ToolBuilder`
 - **[Workflow](../reference/front-facing-api.md#7-workflow)** -- Sequential, parallel, and routed last-answer chain
 - **[Job](../reference/front-facing-api.md#7b-job)** -- Shared notes, per-helper briefs, late N fan-out

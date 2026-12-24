@@ -24,6 +24,7 @@ Prefer the front-facing API page for user-facing examples and the API catalog fo
 | [MCP](/reference/api-catalog) | Model Context Protocol client and server |
 | [Providers](/reference/front-facing-api) | Foundation Models (on-device plus OS 27 `LanguageModel` / PCC), OpenAI-compatible remote, `InferenceProvider`, text-only backend wrap, `MultiProvider` routing, `FailoverProvider` chains |
 | [Remote providers](/guide/remote-providers) | OpenAI / Azure / OpenRouter / Ollama / LM Studio |
+| [Custom providers](/guide/custom-providers) | A complete `InferenceProvider` for any other model, and the errors to throw |
 | [Secret storage](/guide/secret-storage) | Keychain-backed API keys, redaction, checkpoint file permissions |
 | [Foundation Models modes](/guide/foundation-models) | Capture vs provider-owned tool loop; OS 27 PCC via `.foundationModels(model:)` / `.privateCloudCompute()`; owned-loop `reasoningLevel` and native profile sessions; image attachments; Swarm profile / history → `Transcript`; capture `Transcript` rehydration; `.specific` tool-choice stays prompt-only |
 | [Voice](/guide/voice) | Turn-based `VoiceSession` coordinator; `SpeechToText` / `TextToSpeech` adapters |

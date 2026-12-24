@@ -50,6 +50,16 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   why the Apple model can't be used: the device isn't eligible, Apple Intelligence
   is off, or the model isn't ready. `FoundationModelsUnavailability.message` tells
   what the app can do.
+- `@Tool("…", name: "…")` sets the name that the model sees.
+- `OpenAICompatibleProviderConfiguration.supportsMultimodalImages` sends images to
+  models that read them. It is on for `.openAI(…)`.
+- `OpenAICompatibleProviderConfiguration.requestTimeout` gives up on a silent server
+  before the agent's timeout passes.
+- `AgentEvent.Tool.denied(call:reason:)` and `AgentObserver.onToolDenied` report a
+  tool call that the app declined.
+- `AgentObserver.onHandoff(context:fromAgent:toAgent:reason:)` has the reason that
+  the model gave for the handoff.
+- A guide to writing your own `InferenceProvider`, with a complete example.
 
 ### Changed
 
@@ -90,6 +100,14 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - The `@Environment` property wrapper is now `@AgentEnvironmentValue`. The old name
   clashed with SwiftUI's in files that import both.
 - Log messages and trace events say "Agent" instead of "LegacyAgent".
+- `@Tool` treats a run of capitals as one word: `SearchFAQTool` is `search_faq`. It
+  used to be `search_f_a_q`.
+- When every retry fails, an agent run throws the provider's last error, such as
+  `AgentError.rateLimitExceeded(retryAfter:)`, instead of
+  `ResilienceError.retriesExhausted`.
+- A declined tool call no longer reports a start and an end to streams, observers and
+  tracers.
+- The default tracer logs warnings and errors only. It used to log every step.
 
 ### Removed
 
@@ -100,6 +118,26 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 ### Fixed
 
+- MCP servers over stdio work on Linux. Swarm used to wait for 4,096 bytes before it
+  read a reply, so shorter ones arrived only when the server quit.
+- On Linux, a cancelled or timed-out request no longer freezes the process. A race
+  inside Foundation's `URLSession` could block every request for good.
+- On Linux, replies of an OpenAI-compatible server stream as they arrive. They used
+  to come all at once at the end.
+- A request to an OpenAI-compatible server may take as long as the agent's timeout.
+  It used to fail after 60 seconds.
+- `Agent.withConfiguration(_:)` applies new circuit breaker and rate limit settings.
+- A custom provider that implements
+  `streamWithToolCalls(messages:tools:options:)` is asked to stream. Agents used to
+  skip it and call `generateWithToolCalls`.
+- Token usage of replies that call a tool is counted for providers that don't stream
+  them.
+- An attachment with a `fileURL` is sent. It used to reach the server without content.
+- A wrong `baseURL` is reported as such instead of "model not available".
+- `AgentError.contextWindowExceeded` no longer says "0 tokens (limit: 0)" when the
+  server gave no numbers.
+- Writing to an MCP server that has quit throws instead of ending your process, and a
+  server that stops reading no longer blocks other work.
 - On Linux, ids of stored web pages and hashes of workflow state are SHA-256, as on
   Apple platforms. They used to change with every launch.
 - `@Tool` with a required `@Parameter` compiles outside Swarm's own tests. The

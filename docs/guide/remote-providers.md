@@ -137,6 +137,45 @@ Use ``KeychainSecretStore`` on Apple platforms and
 as `[redacted]`. See the [Secret Storage guide](secret-storage.md) for the
 full contract, including MCP and web-search wiring.
 
+## Images
+
+`agent.run(_:attachments:)` sends images to a model that can read them. `.openAI(…)`
+has this on. For another host, turn it on when the model supports it:
+
+```swift
+var configuration = OpenAICompatibleProviderConfiguration.ollama(model: "llava")
+configuration.supportsMultimodalImages = true
+
+let agent = try Agent("Describe pictures.", inferenceProvider: .openAICompatible(configuration))
+let photo = InferenceMessage.Attachment(
+    kind: .image,
+    mimeType: "image/jpeg",
+    fileURL: URL(fileURLWithPath: "/tmp/photo.jpg")
+)
+let result = try await agent.run("What is in this picture?", attachments: [photo])
+```
+
+Pass `data:` instead of `fileURL:` for an image in memory.
+
+## Timeouts
+
+A request may take as long as `AgentConfiguration.timeout` allows, 60 seconds by
+default. Raise it for models that think for minutes. To give up on a silent server
+earlier, so that a retry or a `FailoverProvider` can take over, set `requestTimeout`:
+
+```swift
+var configuration = OpenAICompatibleProviderConfiguration.openAI(apiKey: key, model: "gpt-4o")
+configuration.requestTimeout = .seconds(20)
+
+let agent = try Agent(
+    "Think it through.",
+    configuration: .default.timeout(.seconds(300)),
+    inferenceProvider: .openAICompatible(configuration)
+)
+```
+
+A timeout that you set on your own `URLSession` stays as it is.
+
 ## When to use which provider
 
 | Provider | Use when | Data leaves the device? |
@@ -144,7 +183,7 @@ full contract, including MCP and web-search wiring.
 | ``FoundationModelsInferenceProvider`` | Apple platforms with Apple Intelligence | No |
 | OpenAI / Azure / OpenRouter | Cloud models, Linux, or no Apple Intelligence | Yes — to that host |
 | Ollama / LM Studio | Local HTTP models, Linux CI, offline labs | Yes — to `localhost` (still HTTP) |
-| Your own `InferenceProvider` | A non–OpenAI-compatible backend | Depends on the implementation |
+| [Your own `InferenceProvider`](custom-providers.md) | A non–OpenAI-compatible backend | Depends on the implementation |
 
 ## Capabilities
 
@@ -170,6 +209,17 @@ The provider implements the conversation seams the agent loop prefers:
   aren't valid JSON. The model gets an error as the tool's result and can try again.
 - A stream that ends without a finish reason or `[DONE]` throws
   ``AgentError/generationFailed(reason:)``.
+
+## When a request fails
+
+| Error | Usual cause |
+|---|---|
+| `invalidInput`, "endpoint not found (404)" | A wrong `baseURL`. Most servers expect it to end in `/v1`. |
+| `modelNotAvailable` | The server doesn't have the model. With Ollama, run `ollama pull` first. |
+| `authenticationFailed` | A missing or wrong API key |
+| `rateLimitExceeded(retryAfter:)` | Too many requests. A `RetryPolicy` waits for `retryAfter`. |
+| `contextWindowExceeded` | The prompt is longer than the model accepts |
+| `URLError.cannotConnectToHost` | The server isn't running |
 
 ## Failover
 

@@ -69,7 +69,10 @@ for try await event in conversation.stream("Remember to buy milk.") {
   `.openAICompatible(…)` for a server. `.foundationModels()` doesn't exist on Linux.
 - A stored property without `@Parameter` is a dependency. It becomes an argument of
   the tool's initializer, and the model never sees it.
-- `@Tool` makes the tool's name from the type's name: `SaveNoteTool` is `save_note`.
+- `@Tool` makes the tool's name from the type's name: `SaveNoteTool` is `save_note`
+  and `SearchFAQTool` is `search_faq`. To choose it, write `@Tool("…", name: "search")`.
+- `execute()` returns a `String`, a number, a `Bool`, or your own `Codable` struct.
+- On Linux, flush streamed text with `fflush(nil)`. Swift 6 rejects `fflush(stdout)`.
 - `.lifecycle(.completed)` has the final text. Use it as the message to keep, and
   tokens only to show progress.
 
@@ -84,6 +87,8 @@ do {
     // The user stopped the reply.
 } catch AgentError.timeout {
     // The run took longer than `AgentConfiguration.timeout`, 60 seconds by default.
+} catch AgentError.rateLimitExceeded(let retryAfter) {
+    print("Try again in \(Int(retryAfter ?? 60)) seconds")
 } catch AgentError.inferenceProviderUnavailable(let reason) {
     print("No model is available: \(reason)")
 } catch let error as GuardrailError {
@@ -96,9 +101,21 @@ do {
 A turn that fails before a tool ran isn't kept in the history, so you can send the
 same message again.
 
+Agents don't retry by themselves. Turn it on, and give slow models more time:
+
+```swift
+let configuration = AgentConfiguration.default
+    .timeout(.seconds(180))
+    .resilience(ResilienceConfiguration(retryPolicy: .standard))
+```
+
+`.standard` tries three times and honors the server's `Retry-After`. After the last
+attempt, the run throws the provider's own error.
+
 ## Test it without a model
 
-Add the `SwarmTesting` product to your test target. `ScriptedProvider` gives the
+Add the `SwarmTesting` product of the Swarm package to your test target:
+`.product(name: "SwarmTesting", package: "Swarm")`. `ScriptedProvider` gives the
 replies you list and records what the agent sent.
 
 <!-- not compiled here: Tests/SwarmConsumerTests/UsingSwarmTests.swift has the same test -->
@@ -122,6 +139,14 @@ import Testing
 }
 ```
 
+| Reply | The model |
+|---|---|
+| `.text("…")`, or just a string | answers |
+| `.toolCall("name", ["argument": "value"])` | calls one tool |
+| `.toolCalls([…])` | calls several tools at once |
+| `.failure(AgentError.rateLimitExceeded(retryAfter: 1))` | fails, to test retries and error messages |
+| `.response(InferenceResponse(…))` | answers with token usage or a finish reason |
+
 ## Choose what to use
 
 | You want | Use |
@@ -131,6 +156,10 @@ import Testing
 | One answer without history | `agent.run(_:)` |
 | A tool | A struct with `@Tool`; `FunctionTool` for a closure or a parameter type that `@Tool` rejects |
 | To ask the user before a tool runs | `approvalRequirement: .always` on the tool and `withToolApproval(_:)` on the agent |
+| An answer as a Swift value | `agent.runStructured(_:_:request:)` |
+| An agent that another agent can call | `agent.asTool(name:description:)` among the other agent's tools |
+| Token counts and tool durations | `agent.run(_:observer:)` with an `AgentObserver` |
+| Another model | [Custom Providers](docs/guide/custom-providers.md) |
 | Facts the agent can look up | `memory:` |
 | A fixed order of agents | `Workflow` |
 | An agent that passes the user on to another | `handoffs:` |
@@ -158,6 +187,8 @@ import Testing
   its output limit.
 - **Durable workflows without the `Durable` trait.** They compile, and fail when
   they run.
+- **`execute` to continue a durable workflow.** It starts over. Call `resume` first,
+  and `execute` when that throws `WorkflowError.checkpointNotFound`.
 
 ## On a phone
 
@@ -178,6 +209,7 @@ import Testing
 
 - [Getting started](docs/guide/getting-started.md)
 - [Foundation Models](docs/guide/foundation-models.md)
+- [Remote providers](docs/guide/remote-providers.md) and [custom providers](docs/guide/custom-providers.md)
 - [Public API](docs/reference/front-facing-api.md)
 - [Moving to 0.7.0](docs/migration/0.7.0.md)
 - [Examples](Examples)

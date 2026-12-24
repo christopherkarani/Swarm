@@ -392,7 +392,9 @@ doesn't count against `AgentConfiguration.timeout`. Agents used as tools and
 handoff targets use the same handler unless they have their own.
 
 After `.deny`, the call's result tells the model that the user declined, with
-your reason, and the run goes on even with `stopOnToolError`. Without a handler,
+your reason, and the run goes on even with `stopOnToolError`. The tool never ran, so
+streams get `AgentEvent.Tool.denied(call:reason:)` and observers get
+`onToolDenied(context:agent:call:reason:)` instead of a start and an end. Without a handler,
 the run throws `AgentError.toolApprovalUnavailable(toolName:)` and the tool
 doesn't run. In a durable workflow the run pauses instead, see
 [Durable tool approvals](#durable-tool-approvals). Calls your app makes itself
@@ -1044,6 +1046,9 @@ public protocol InferenceProvider: Sendable {
         options: InferenceOptions
     ) async throws -> StructuredOutputResult
 
+    // Only `generate(messages:options:)` is required. Implement the methods without
+    // `toolExecutor:`, unless your provider runs the whole tool loop itself.
+    // See docs/guide/custom-providers.md.
     // Prompt-string methods remain for one minor so existing backends compile.
     // Agent and tests call the messages methods only.
     // Prompt-string methods default to wrapping `prompt` as a user message.

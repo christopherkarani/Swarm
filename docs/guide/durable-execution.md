@@ -29,6 +29,25 @@ let again = try await durable.resume("Create this week's report", from: Workflow
 
 This page is the contract for what resume does — and what it does not do.
 
+### Continue after a crash
+
+`execute` always starts at the first step, even when a checkpoint exists. `resume`
+throws `WorkflowError.checkpointNotFound` when there is none. To continue if there is
+something to continue, and start otherwise:
+
+```swift
+func runReport(_ workflow: DurableWorkflow, id: WorkflowCheckpointID, input: String) async throws -> AgentResult {
+    do {
+        return try await workflow.resume(input, from: id)
+    } catch WorkflowError.checkpointNotFound {
+        return try await workflow.execute(input)
+    }
+}
+```
+
+Use one checkpoint id per piece of work, such as `report-2026-12-24`. Resuming a run
+that already finished returns its stored result and ignores the new input.
+
 ## Step-granularity semantics
 
 A durable checkpoint is written **after a workflow step completes**, not in the
