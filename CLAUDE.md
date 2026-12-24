@@ -275,9 +275,10 @@ swift package plugin --allow-writing-to-package-directory swiftformat
 - Swarm `DynamicAgentProfile` / `AgentProfile` / `AgentInstructions` /
   `ProfileMode` are Swarm types used by `.foundationModels(profile:)`. They
   are **not** Apple's `LanguageModelSession.DynamicProfile` / `Profile` /
-  `DynamicInstructions` (OS 27). The old Swarm names are unavailable
-  typealiases that only offer the rename. Capture still re-resolves the Swarm
-  profile each turn.
+  `DynamicInstructions` (OS 27). The old name `DynamicInstructions` is an
+  unavailable typealias that only offers the rename. `Profile` and
+  `DynamicProfile` have no alias, because one would hide Apple's. Capture still
+  re-resolves the Swarm profile each turn.
 
 ### Mocks & Test Helpers
 

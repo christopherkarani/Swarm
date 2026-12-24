@@ -8,14 +8,22 @@ import Testing
 // names must mean Apple's types.
 
 @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
-private typealias AppleInstructions = DynamicInstructions
+private struct BriefInstructions: DynamicInstructions {
+    var body: some DynamicInstructions {
+        Instructions("Be brief.")
+    }
+}
 
 @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
 private struct BriefProfile: LanguageModelSession.DynamicProfile {
-    var body: some LanguageModelSession.DynamicProfile {
+    var brief: Profile {
         Profile {
-            Instructions("Be brief.")
+            BriefInstructions()
         }
+    }
+
+    var body: some DynamicProfile {
+        brief
     }
 }
 

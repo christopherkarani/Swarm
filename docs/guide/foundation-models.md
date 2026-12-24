@@ -188,7 +188,8 @@ OS 27 FoundationModels names when a file imports both modules:
 | `DynamicProfile` | ``DynamicAgentProfile`` | `LanguageModelSession.DynamicProfile` |
 | `DynamicInstructions` | ``AgentInstructions`` | `DynamicInstructions` |
 
-The compiler reports the old names as renamed and offers a fix-it. `ProfileMode`,
+The compiler offers a fix-it for `DynamicInstructions`. The other two old names are
+gone, so replace them by hand. `ProfileMode`,
 `ProfileToolFilter`, `ProfileHistoryPolicy`, `ProfileGenerationOverrides`,
 `StaticDynamicProfile`, `ClosureDynamicProfile`, and `ModeSwitchingDynamicProfile`
 keep their names.
