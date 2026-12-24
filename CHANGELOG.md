@@ -15,6 +15,10 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   resume (#262).
 - Explicit turn-step boundary API on `AgentTurnKernel` (#265).
 - `ToolFailureCause` factory for turn-path errors (#267).
+- `SwarmTesting`, a library product for your test targets. Its
+  `ScriptedProvider` gives scripted replies and records what the model was asked.
+- `Memory.recordsConversationTurns`: return `true` to have the agent store every
+  finished turn in your memory.
 - `SwarmTool`, another name for the `Tool` protocol. Use it in files that also
   import Apple's `FoundationModels`, where `Tool` alone is ambiguous.
 - `@Tool` structs can hold dependencies: a stored property without `@Parameter`
@@ -26,6 +30,16 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 ### Changed
 
 - Conversation history rendering goes through one unified renderer (#266).
+- With the `Integrations` trait, an agent's default memory stays in the process.
+  Before, every agent shared one file in Application Support. Pass a
+  `DefaultAgentMemory` with your own store URL to keep turns on disk.
+- Recalled memory reaches the model as a separate user message instead of being
+  part of the system message, so tool output and earlier turns no longer carry
+  the authority of the agent's instructions.
+- With a session, an agent copies only turns that no longer fit in the prompt
+  window into memory, and never those of a second session.
+- Calls to `send`, `stream` and `streamText` on one `Conversation` run one at a
+  time, in order.
 
 ### Removed
 
@@ -38,6 +52,17 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   generated initializer left required properties unset.
 - `@Tool` compiles in files that import Apple's `FoundationModels`.
 - `#Tool` accepts its closure argument. Before, no use of it compiled.
+- `Conversation` remembers earlier turns when the agent has a `memory:`, and
+  conversations that share an agent no longer see each other's messages.
+- `Conversation.stream(_:)` updates `messages` and calls the conversation's
+  observer. `streamText(_:)` returns the final answer, without text from before a
+  tool call or a retried request.
+- A turn that fails after a tool ran is kept in the session, so the next turn
+  knows about the tool call.
+- A history window never starts in the middle of a turn.
+- Two agents with the `Integrations` trait no longer block each other on the same
+  store file. Opening one Wax store twice in a process throws after 5 seconds
+  instead of waiting forever.
 - `stop()` on the HTTP and ElevenLabs voice adapters no longer deadlocks on
   Linux when it races a response that is finishing, and streamed ElevenLabs
   synthesis now ends with `VoiceError.cancelled` on Linux instead of

@@ -27,7 +27,8 @@ Enable Integrations when you need any of:
 
 | Capability | Without Integrations (lean) | With `traits: ["Integrations"]` |
 |------------|----------------------------|----------------------------------|
-| Default agent memory | `SlidingWindowMemory` | ContextCore + Wax `DefaultAgentMemory` |
+| Default agent memory (in process) | `SlidingWindowMemory` | `ContextCoreMemory` |
+| Memory that survives a restart | Your own `Memory` or `Session` | `DefaultAgentMemory` (ContextCore + Wax) at a store URL you choose |
 | Durable Hive checkpoint/resume | Configuration type-checks; factories warn immediately; execute with checkpoint/resume configured throws | Full durable engine |
 | Membrane adapters | No-op / unavailable backends | Real Membrane session adapters (`import Swarm`) |
 | Web helpers (`websearch`, page fetch/HTML parse) | Not injected / gated | Full web tool support |
@@ -58,8 +59,7 @@ drops the integration package block entirely.
 **Platform note:** ContextCore and the full Membrane session stack link on
 all platforms with Integrations. Linux uses portable CPU scoring/compression
 engines, the brute-force vector index, hash embeddings, and
-passthrough/in-memory Membrane backends, so `Agent.makeDefaultMemory()` still
-returns `DefaultAgentMemory` (ContextCore + Wax) there. Apple builds
+passthrough/in-memory Membrane backends. Apple builds
 accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS. On Linux,
 Integrations also needs the lz4 and zlib headers (`apt-get install liblz4-dev
 zlib1g-dev` on Ubuntu) because Wax compiles a small C compression shim.
@@ -67,9 +67,9 @@ zlib1g-dev` on Ubuntu) because Wax compiles a small C compression shim.
 **Embeddings:** the CoreML MiniLM model is not bundled with Swarm. Call
 `SemanticEmbeddingAvailability.ensureModelAvailable()` to download it on
 demand (SHA-256 verified, compiled into `~/Library/Application Support/Swarm/Embeddings/`).
-Without it, Integrations `DefaultAgentMemory` uses deterministic
-pseudo-embeddings, logs a once-per-process warning naming that API, and
-`isSemanticMemoryAvailable` is `false`. Set
+Without it, `ContextCoreMemory` and `DefaultAgentMemory` use deterministic
+pseudo-embeddings, log a once-per-process warning naming that API, and
+`DefaultAgentMemory.isSemanticMemoryAvailable` is `false`. Set
 `downloadsEmbeddingModelAutomatically` on the memory configuration to opt in
 to auto-download (default `off`). A failed auto-download logs a warning and
 starts the session with fallback embeddings; call `ensureModelAvailable()` to
@@ -394,6 +394,28 @@ for message in await conversation.messages {
     print("\(message.role): \(message.text)")
 }
 ```
+
+Each conversation keeps its own history, so you can create one agent and open a
+conversation per chat. To continue a chat after a restart, pass a session that
+is stored on disk:
+
+```swift
+let session = FileSession(sessionId: chatID, directory: chatsFolder)
+let conversation = Conversation(with: agent, session: session)
+```
+
+`stream(_:)` sends a message the same way and gives you the events for a live
+display. Calls on one conversation run one after another.
+
+| You want | Use |
+|---|---|
+| The agent to follow a chat | `Conversation` (or pass the same `session:` to every `run`) |
+| A single answer with no history | `agent.run(_:)` |
+| Facts or documents the agent can look up | `memory:` |
+| Recall of past chats after a restart | `DefaultAgentMemory` with a store URL per person (`Integrations` trait) |
+
+An agent without a session keeps its recent runs in its own default memory. Don't
+use session-less runs of one shared agent for different people.
 
 ### Voice (`VoiceSession`)
 

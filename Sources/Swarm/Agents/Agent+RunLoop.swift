@@ -174,24 +174,13 @@ extension Agent {
             throw AgentError.invalidInput(reason: "Input cannot be empty")
         }
 
-        let dependencies = try await resolveTurnDependencies()
-        let activeTracer = dependencies.tracer
-        let activeMemory = dependencies.memory
-        let memoryHooks = dependencies.memoryHooks
-        var defaultMemoryRunKey: ObjectIdentifier?
-
-        if let session,
-           let trackedSessionMemory = dependencies.trackedSessionMemory
-        {
-            let memoryKey = memoryObjectIdentifier(trackedSessionMemory)
-            defaultMemoryRunKey = memoryKey
-            if try await runEnvironment.defaultMemorySessionTracker.beginRun(for: memoryKey, sessionID: session.sessionId) {
-                await trackedSessionMemory.clear()
-            }
-        }
+        let resolvedDependencies = try await resolveTurnDependencies()
+        // Set once memory is attached, and released on every exit below.
+        var memoryHooks = MemoryHooks.empty
+        var trackedMemoryKey: ObjectIdentifier?
 
         let tracing = TracingHelper(
-            tracer: activeTracer,
+            tracer: resolvedDependencies.tracer,
             agentName: configuration.name.isEmpty ? "Agent" : configuration.name
         )
         await tracing.traceStart(input: input)
@@ -199,11 +188,18 @@ extension Agent {
         // Notify observer of agent start
         await observer?.onAgentStart(context: nil, agent: self, input: input)
 
-        if let beginMemorySession = memoryHooks.beginMemorySession {
-            await beginMemorySession()
-        }
-
         do {
+            let sessionWindow: SessionHistoryWindow = if let session {
+                try await SessionHistoryWindow.load(from: session, limit: configuration.sessionHistoryLimit)
+            } else {
+                .empty
+            }
+            let attachedMemory = try await attachMemory(resolvedDependencies, session: session, window: sessionWindow)
+            let dependencies = attachedMemory.dependencies
+            trackedMemoryKey = attachedMemory.trackedMemoryKey
+            memoryHooks = dependencies.memoryHooks
+            await memoryHooks.beginMemorySession?()
+
             // Run input guardrails (with observer for event emission)
             let runner = GuardrailRunner(configuration: guardrailRunnerConfiguration, observer: observer)
             _ = try await runner.runInputGuardrails(inputGuardrails, input: input, context: nil)
@@ -220,19 +216,9 @@ extension Agent {
                 )
             }
 
-            // Load conversation history from session (limit to recent messages)
-            var sessionHistory: [MemoryMessage] = []
-            if let session {
-                sessionHistory = try await session.getItems(limit: configuration.sessionHistoryLimit)
-            }
-
+            let sessionHistory = sessionWindow.messages
             let replayTranscript = SwarmTranscript(memoryMessages: sessionHistory)
             try replayTranscript.validateReplayCompatibility()
-
-            // Seed memory with session history once when the memory is eligible.
-            if let activeMemory, session != nil {
-                await activeMemory.seedSessionHistoryIfNeeded(sessionHistory)
-            }
 
             // Create user message for this turn
             let userMessage = SwarmTranscriptCodec.encodeMessage(role: .user, content: input)
@@ -261,22 +247,50 @@ extension Agent {
                         pendingHandoff: pendingHandoff
                     )
                 )
-                return try await turnRunner.run()
+                do {
+                    return try await turnRunner.run()
+                } catch {
+                    await recordInterruptedTurn(
+                        userMessage: userMessage,
+                        transcriptMessages: turnRunner.turnTranscript.memoryMessages,
+                        resultBuilder: resultBuilder,
+                        session: session,
+                        dependencies: dependencies
+                    )
+                    throw error
+                }
             }
 
             _ = resultBuilder.setOutput(toolLoopOutcome.output)
             applyStructuredOutputMetadata(toolLoopOutcome.structuredOutput, to: resultBuilder)
 
             // Run output guardrails BEFORE storing in session/memory
-            _ = try await runner.runOutputGuardrails(
-                outputGuardrails,
-                output: toolLoopOutcome.output,
-                agent: self,
-                context: nil
-            )
+            do {
+                _ = try await runner.runOutputGuardrails(
+                    outputGuardrails,
+                    output: toolLoopOutcome.output,
+                    agent: self,
+                    context: nil
+                )
+            } catch {
+                // Keep the record of tools that ran, without the blocked reply.
+                var allowedMessages = toolLoopOutcome.transcriptMessages
+                if allowedMessages.last?.role == .assistant {
+                    allowedMessages.removeLast()
+                }
+                await recordInterruptedTurn(
+                    userMessage: userMessage,
+                    transcriptMessages: allowedMessages,
+                    resultBuilder: resultBuilder,
+                    session: session,
+                    dependencies: dependencies
+                )
+                throw error
+            }
 
             // Store turn in session for conversation persistence
             // Session is the source of truth for conversation history
+            let turnItems = [userMessage] + toolLoopOutcome.transcriptMessages
             if let session {
                 // Describe only this turn's items instead of re-reading the whole
                 // session every run. The turn transcript is always built at the
@@ -284,7 +298,6 @@ extension Agent {
                 // invariant check that runs before the write; it does not detect
                 // incompatible items already stored in the session.
                 // `swarm.transcript.hash` is the hash of the items this turn appended.
-                let turnItems = [userMessage] + toolLoopOutcome.transcriptMessages
                 let turnTranscript = SwarmTranscript(memoryMessages: turnItems)
                 try turnTranscript.validateReplayCompatibility()
                 try await session.addItems(turnItems)
@@ -296,16 +309,8 @@ extension Agent {
                 if let transcriptHash = try? turnTranscript.transcriptHash() {
                     _ = resultBuilder.setMetadata(Self.transcriptHashMetadataKey, .string(transcriptHash))
                 }
-            } else if let activeMemory, dependencies.shouldPersistNoSessionTurnToDefaultMemory {
-                await persistNoSessionTurn(
-                    userMessage: userMessage,
-                    transcriptMessages: toolLoopOutcome.transcriptMessages,
-                    to: activeMemory
-                )
             }
-
-            // Session remains the transcript source of truth. When no session is supplied,
-            // the default memory keeps user/assistant turns available for subsequent runs.
+            await recordTurnInMemory(turnItems, session: session, dependencies: dependencies)
 
             _ = resultBuilder.setMetadata(RuntimeMetadata.runtimeEngineKey, .string(RuntimeMetadata.nativeRuntimeEngineName))
             let result = resultBuilder.build()
@@ -318,11 +323,9 @@ extension Agent {
             // Notify observer of agent completion
             await observer?.onAgentEnd(context: nil, agent: self, result: result)
 
-            if let endMemorySession = memoryHooks.endMemorySession {
-                await endMemorySession()
-            }
-            if let defaultMemoryRunKey {
-                await runEnvironment.defaultMemorySessionTracker.endRun(for: defaultMemoryRunKey)
+            await memoryHooks.endMemorySession?()
+            if let trackedMemoryKey {
+                await runEnvironment.defaultMemorySessionTracker.endRun(for: trackedMemoryKey)
             }
             return InternalRunResult(agentResult: result, structuredOutput: toolLoopOutcome.structuredOutput)
         } catch {
@@ -330,11 +333,9 @@ extension Agent {
             // Notify observer of error
             await observer?.onError(context: nil, agent: self, error: normalizedError)
             await tracing.traceError(normalizedError)
-            if let endMemorySession = memoryHooks.endMemorySession {
-                await endMemorySession()
-            }
-            if let defaultMemoryRunKey {
-                await runEnvironment.defaultMemorySessionTracker.endRun(for: defaultMemoryRunKey)
+            await memoryHooks.endMemorySession?()
+            if let trackedMemoryKey {
+                await runEnvironment.defaultMemorySessionTracker.endRun(for: trackedMemoryKey)
             }
             throw normalizedError
         }

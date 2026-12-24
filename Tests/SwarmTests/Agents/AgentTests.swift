@@ -16,7 +16,7 @@ struct ReActAgentTests {
     func makeDefaultMemoryMatchesIntegrationsTrait() throws {
         let memory = try Agent.makeDefaultMemory()
         #if SWARM_INTEGRATIONS && canImport(ContextCore)
-        #expect(memory is DefaultAgentMemory)
+        #expect(memory is ContextCoreMemory)
         #else
         #expect(memory is SlidingWindowMemory)
         #endif

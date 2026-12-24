@@ -155,13 +155,17 @@ struct AgentWorkspaceTests {
 
         let session = InMemorySession(sessionId: "workspace-seed")
         try await session.addItems([
-            .user("Session history includes the violet-signal marker.")
+            .user("Session history includes the violet-signal marker."),
+            .assistant("Noted."),
+            .user("A newer question that fills the history window."),
+            .assistant("A newer answer.")
         ])
 
         let agent = try Agent.onDevice(
             "Local agent instructions.",
             workspace: workspace,
-            configuration: AgentConfiguration(name: "workspace-seed", defaultTracingEnabled: false),
+            configuration: AgentConfiguration(name: "workspace-seed", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
             inferenceProvider: MockInferenceProvider(responses: ["ok"])
         )
 
