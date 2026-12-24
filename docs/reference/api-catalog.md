@@ -6,7 +6,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
 - Source files scanned: 282 (289 including `Internal/GraphRuntime/`)
-- Public/open symbols cataloged: 2463
+- Public/open symbols cataloged: 2470
 
 ## 1. Swarm (entry point)
 
@@ -778,6 +778,18 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 27 | case | public | InferenceStreamEvent.finishReason(_:) | `public case finishReason(String)` |
 | 30 | case | public | InferenceStreamEvent.usage(promptTokens:completionTokens:) | `public case usage(promptTokens: Int, completionTokens: Int)` |
 | 33 | case | public | InferenceStreamEvent.done | `public case done` |
+
+### Core/IntegrationsTrait.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 10 | enum | public | IntegrationsTrait | `public enum IntegrationsTrait` |
+| 12 | var | public | IntegrationsTrait.isEnabled | `public static var isEnabled: Bool { get }` |
+| 24 | func | public | IntegrationsTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String) -> String` |
+| 36 | func | public | IntegrationsTrait.warnIfUnavailable(feature:logger:) | `public static func warnIfUnavailable(feature: String, logger: Logger = Log.agents)` |
+| 47 | enum | public | DurableTrait | `public enum DurableTrait` |
+| 49 | var | public | DurableTrait.isEnabled | `public static var isEnabled: Bool { get }` |
+| 60 | func | public | DurableTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String) -> String` |
 
 ### Core/Logger+Swarm.swift
 

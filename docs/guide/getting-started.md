@@ -29,7 +29,7 @@ Enable Integrations when you need any of:
 |------------|----------------------------|----------------------------------|
 | Default agent memory (in process) | `SlidingWindowMemory` | `ContextCoreMemory` |
 | Memory that survives a restart | Your own `Memory` or `Session` | `DefaultAgentMemory` (ContextCore + Wax) at a store URL you choose |
-| Durable Hive checkpoint/resume | Configuration type-checks; factories warn immediately; execute with checkpoint/resume configured throws | Full durable engine |
+| Durable Hive checkpoint/resume (or `traits: ["Durable"]` alone) | Configuration type-checks; factories warn immediately; execute with checkpoint/resume configured throws | Full durable engine |
 | Membrane adapters | No-op / unavailable backends | Real Membrane session adapters (`import Swarm`) |
 | Web helpers (`websearch`, page fetch/HTML parse) | Not injected / gated | Full web tool support |
 
@@ -544,15 +544,16 @@ or text). A custom `JobStore` only has to hold records (`ingest`,
 
 ### Durable: checkpoint and resume
 
-Durable Hive checkpoint/resume requires the **`Integrations`** SwiftPM trait
-(`--traits Integrations` or `.package(..., traits: ["Integrations"])`).
+Checkpoint/resume requires the **`Durable`** SwiftPM trait
+(`--traits Durable` or `.package(..., traits: ["Durable"])`), new in 0.7.0.
+`Integrations` includes it.
 
-Without Integrations:
+Without it:
 
 - `.durable.configured(id:store:policy:)` and `WorkflowCheckpointing.*` still
   type-check (configuration-only APIs) and emit a once-per-process warning
   naming the missing trait and the rebuild remedy
-  (`--traits Integrations` / `traits: ["Integrations"]`).
+  (`--traits Durable` / `traits: ["Durable"]`).
 - `DurableWorkflow.execute` / `resume` **throw**
   `WorkflowError.durableRuntimeUnavailable`, with the same remedy in the error
   message.
@@ -560,7 +561,7 @@ Without Integrations:
   non-durable workflow.
 
 ```swift
-// Requires Integrations trait for checkpoint/resume at execute time.
+// Requires the Durable trait for checkpoint/resume at execute time.
 // Lean builds warn at `.configured` and throw on execute.
 let result = try await Workflow()
     .step(fetchAgent)

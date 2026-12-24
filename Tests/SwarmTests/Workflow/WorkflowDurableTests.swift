@@ -399,7 +399,7 @@ struct WorkflowDurableLeanTests {
                 return
             }
             #expect(reason.contains("Durable workflow execution"))
-            #expect(reason.contains("Integrations trait"))
+            #expect(reason.contains("Durable trait"))
         } catch {
             Issue.record("expected WorkflowError, got \(error)")
         }

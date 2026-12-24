@@ -93,7 +93,7 @@ for identity, _version, location in rows:
             bad_urls.append((identity, location))
             break
 
-blocked = sorted(LEAN_BLOCKED_IDS & ids)
+blocked = sorted((LEAN_BLOCKED_IDS & ids) - allowed)
 unexpected = sorted(ids - allowed)
 
 failed = False

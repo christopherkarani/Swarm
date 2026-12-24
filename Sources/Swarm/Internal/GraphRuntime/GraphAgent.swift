@@ -1,4 +1,4 @@
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 // GraphAgent.swift
 // HiveSwarm
 //

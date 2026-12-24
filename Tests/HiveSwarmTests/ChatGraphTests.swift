@@ -653,6 +653,43 @@ struct HiveAgentsTests {
         _ = try await writeHandle.outcome.value
     }
 
+    @Test("Late events of an earlier attempt do not bring back an answered interruption")
+    func stateTracker_ignoresLateEvents() async {
+        let tracker = HiveAgentsStateTracker()
+        let threadID = HiveThreadID("late-events")
+        let runID = HiveRunID(UUID())
+        let first = HiveRunAttemptID(UUID())
+        let second = HiveRunAttemptID(UUID())
+        let interruptID = HiveInterruptID("interrupt")
+
+        func event(_ attemptID: HiveRunAttemptID, _ kind: HiveEventKind) -> HiveEvent {
+            HiveEvent(
+                id: HiveEventID(runID: runID, attemptID: attemptID, eventIndex: 0, stepIndex: nil, taskOrdinal: nil),
+                kind: kind,
+                metadata: [:]
+            )
+        }
+
+        await tracker.markAttemptStarted(threadID: threadID, runID: runID, attemptID: first)
+        await tracker.record(event: event(first, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == interruptID)
+
+        // The next attempt answers the interruption; the first attempt's event arrives again, late.
+        await tracker.markAttemptStarted(threadID: threadID, runID: runID, attemptID: second)
+        await tracker.record(event: event(second, .runResumed(interruptID: interruptID)), threadID: threadID)
+        await tracker.record(event: event(first, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == nil)
+
+        // An event that arrives after its own attempt's outcome does not override the outcome.
+        await tracker.record(
+            outcome: .cancelled(output: .channels([]), checkpointID: nil),
+            threadID: threadID,
+            attemptID: second
+        )
+        await tracker.record(event: event(second, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == nil)
+    }
+
     @Test("External writes validate schema and reject atomically")
     func externalWrites_validationAndAtomicity() async throws {
         let graph = try ChatGraph.makeToolUsingChatAgent()

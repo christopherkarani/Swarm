@@ -30,6 +30,11 @@ swift build \
   --product SwarmOpenTelemetry \
   --product SwarmCapabilityShowcase
 
+echo "lean-build-test: phase 1a — Durable trait without the memory stack"
+swift build --product SwarmCapabilityShowcase --traits Durable
+SWARM_LEAN_ALLOWED_IDS=swift-syntax,swift-log,swift-crypto,swift-asn1,swift-mutex \
+  bash scripts/ci/verify-lean-resolve.sh
+
 echo "lean-build-test: phase 1b — MCP and OpenTelemetry opt-in (omit integration orphans)"
 SWARM_OMIT_INTEGRATION_TARGETS=1 swift test --no-parallel --traits MCP --filter SwarmMCPServerService
 SWARM_OMIT_INTEGRATION_TARGETS=1 swift test --no-parallel --traits OpenTelemetry --filter SwarmOpenTelemetry

@@ -60,7 +60,7 @@ Swarm/
 │   │   ├── Macros/                # Public macro declarations
 │   │   ├── Integration/           # Membrane and Wax integrations
 │   │   └── Internal/GraphRuntime/ # Compiled DAG runtime (internal)
-│   ├── HiveCore/                  # In-tree durable graph (Integrations only)
+│   ├── HiveCore/                  # In-tree durable graph (Durable trait)
 │   ├── MembraneCore/              # In-tree Membrane core (Integrations only)
 │   ├── Membrane/                  # In-tree Membrane session (Integrations only)
 │   ├── MembraneContextCore/       # In-tree Membrane↔ContextCore (Integrations)
@@ -111,17 +111,18 @@ swift test --filter SwarmTests.WorkflowTests   # Run a single suite
 # lean-build-test.sh or --traits Integrations on this package root.
 ```
 
-### Integrations trait (off by default)
+### Durable and Integrations traits (off by default)
 
-Default consumers get lean Swarm (core + Foundation Models). Enable the
-`Integrations` trait for durable Hive workflows, ContextCore and Wax
-memory, Membrane adapters, and web helpers.
+Default consumers get lean Swarm (core + Foundation Models). The `Durable` trait
+(`SWARM_DURABLE`) links HiveCore for workflows that checkpoint and resume. The
+`Integrations` trait (`SWARM_INTEGRATIONS`) adds ContextCore and Wax memory, Membrane
+adapters and web helpers, and enables `Durable`.
 
 HiveCore, Membrane (`MembraneCore` / `Membrane` / `MembraneContextCore`), and
 ContextCore (`ContextCoreTypes` / `ContextCoreShaders` / `ContextCoreEngine` /
 `ContextCore`) are **native in-tree** `Sources/` targets — internal modules
-only (no separate library products). They are linked into Swarm only when
-Integrations is on. ContextCore / full Membrane session stack are Apple-only
+only (no separate library products). HiveCore is linked into Swarm when Durable is on,
+the others when Integrations is on. ContextCore / full Membrane session stack are Apple-only
 (Metal/CoreML); Linux Integrations still links Hive + MembraneCore + web.
 Wax remains a remote package + trait-gated product; MetalANNS stays remote for
 the ContextCore chain. Lean resolve must not pull package identities `hive`,

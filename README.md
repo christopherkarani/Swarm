@@ -62,7 +62,14 @@ Lean resolve pins **swift-syntax** (via the default-on Macros trait) and
 optional surfaces:
 
 ```swift
-// Durable graph, ContextCore/Wax memory, Membrane, web helpers
+// Workflows that checkpoint and resume (0.7.0; in 0.6 use Integrations)
+.package(
+    url: "https://github.com/christopherkarani/Swarm.git",
+    branch: "main",
+    traits: ["Durable"]
+)
+
+// ContextCore/Wax memory, Membrane, web helpers. Includes Durable.
 .package(
     url: "https://github.com/christopherkarani/Swarm.git",
     from: "0.6.6",
@@ -207,7 +214,7 @@ swift run OnDeviceChat --demo
 | Guardrails | Validate inputs, outputs, and tool arguments before they reach your application. |
 | Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. With Apple Foundation Models, an agent that has tools gets its answer in one piece. |
 | Resilience | Retry provider inference (`maxAttempts` counts total attempts, minimum 1), circuit breakers, rate limits, fallback chains. |
-| Durable execution | Checkpoint workflow progress and resume after a process restart when the `Integrations` trait is enabled. Approval-required tools pause for human review. |
+| Durable execution | Checkpoint workflow progress and resume after a process restart when the `Durable` trait is enabled. Approval-required tools pause for human review. |
 | Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
 | MCP | Discover and bridge Model Context Protocol tools. |
 | Observability | Export agent and inference traces with OpenTelemetry or Swift logging. |

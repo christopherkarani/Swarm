@@ -32,6 +32,9 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - `OpenAICompatibleProviderConfiguration.tokenLimitField` chooses between
   `max_tokens` and `max_completion_tokens`. OpenAI requests now use the latter,
   which its reasoning models require.
+- A `Durable` package trait for workflows that checkpoint and resume. It adds
+  swift-crypto and swift-mutex instead of the 16 packages of `Integrations`, which
+  still includes it.
 - `USING_SWARM.md`, a one-page guide for developers and coding agents who build an
   app with Swarm.
 - `Examples/ChatScreen`, a SwiftUI chat for iOS and macOS. The command-line examples
@@ -97,6 +100,8 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 
 ### Fixed
 
+- On Linux, ids of stored web pages and hashes of workflow state are SHA-256, as on
+  Apple platforms. They used to change with every launch.
 - `@Tool` with a required `@Parameter` compiles outside Swarm's own tests. The
   generated initializer left required properties unset.
 - `@Tool` compiles in files that import Apple's `FoundationModels`.
@@ -137,6 +142,12 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   completing normally. Already-cancelled callers now fail with
   `VoiceError.cancelled` before any request is sent.
 
+- `VoiceSession.stop()` ends the turn even when the recognizer or synthesizer had
+  not started yet. Before, the call could wait forever.
+- After a barge-in, a slow `TextToSpeech.stop()` no longer cancels the replacement
+  turn's agent run.
+- A resumed durable chat run could still report the interruption that was just
+  answered, and then refuse new writes with `interruptPending`.
 - Voice turns with audio attachments go through the agent. Before, they skipped
   its instructions, tools, guardrails and session.
 - `FileSession` files are readable by their owner only, and encrypted until the

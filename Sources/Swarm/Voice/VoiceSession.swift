@@ -33,6 +33,12 @@ public actor VoiceSession {
     private var spokenUtterances: [String] = []
     private var speakFailure: VoiceError?
     private var bargeInWatcher: Task<Void, Never>?
+    /// The current utterance being heard. Cancelling it ends the adapter's stream.
+    private var listening: Task<String, Error>?
+    /// Speaks the current reply's sentences in order.
+    private var speaker: Task<Void, Never>?
+    /// Stops the interrupted turn's speech and agent run after a barge-in.
+    private var bargeInCleanup: Task<Void, Never>?
 
     /// Creates a voice coordinator around an existing agent.
     ///
@@ -103,10 +109,15 @@ public actor VoiceSession {
         pendingBargeIn = false
         bargeInWatcher?.cancel()
         bargeInWatcher = nil
+        // An adapter that has not started yet ignores its `stop()`.
+        listening?.cancel()
+        speaker?.cancel()
         await voiceActivityDetector?.stop()
         await speechToText.stop()
         await agent.cancel()
         await textToSpeech.stop()
+        await bargeInCleanup?.value
+        bargeInCleanup = nil
         emit(.phase(.idle))
     }
 
@@ -173,6 +184,12 @@ public actor VoiceSession {
     }
 
     private func replaceAfterBargeIn() async throws -> VoiceTurnResult {
+        // Cancelling the old agent run must not reach the replacement's run.
+        await bargeInCleanup?.value
+        bargeInCleanup = nil
+        guard pendingBargeIn else {
+            throw VoiceError.cancelled
+        }
         pendingBargeIn = false
         isCancelled = false
         speakFailure = nil
@@ -190,6 +207,17 @@ public actor VoiceSession {
             throw VoiceError.cancelled
         }
 
+        let listening = Task { try await self.transcribeUtterance() }
+        self.listening = listening
+        defer { self.listening = nil }
+        return try await withTaskCancellationHandler {
+            try await listening.value
+        } onCancel: {
+            listening.cancel()
+        }
+    }
+
+    private func transcribeUtterance() async throws -> String {
         let stream = speechToText.start()
         var lastPartial: String?
         var lastFinal: String?
@@ -217,7 +245,7 @@ public actor VoiceSession {
             throw VoiceError.speechFailed(reason: String(describing: error))
         }
 
-        if isCancelled, !pendingBargeIn {
+        if Task.isCancelled || (isCancelled && !pendingBargeIn) {
             throw VoiceError.cancelled
         }
 
@@ -259,6 +287,8 @@ public actor VoiceSession {
                 }
             }
         }
+        self.speaker = speaker
+        defer { self.speaker = nil }
 
         func enqueue(_ sentences: [String]) {
             for sentence in sentences {
@@ -373,7 +403,7 @@ public actor VoiceSession {
             do {
                 for try await event in detector.start() {
                     if case .speechStarted = event {
-                        await self.commitBargeIn()
+                        self.commitBargeIn()
                         break
                     }
                 }
@@ -388,13 +418,16 @@ public actor VoiceSession {
         bargeInWatcher = nil
     }
 
-    private func commitBargeIn() async {
+    private func commitBargeIn() {
         guard configuration.bargeInEnabled, !pendingBargeIn else { return }
         pendingBargeIn = true
         isCancelled = true
         emit(.interrupted(transcriptSoFar: spokenUtterances.joined(separator: " ")))
-        await textToSpeech.stop()
-        await agent.cancel()
+        speaker?.cancel()
+        bargeInCleanup = Task {
+            await self.textToSpeech.stop()
+            await self.agent.cancel()
+        }
     }
 
     private func speakUtterance(_ sentence: String) async throws {
