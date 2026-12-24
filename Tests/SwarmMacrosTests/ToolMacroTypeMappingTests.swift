@@ -88,6 +88,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.tags = []
                     }
 
                     public struct Input: Codable, Sendable {
@@ -103,7 +104,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension TagTool: Tool, Sendable {
+                extension TagTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -149,6 +150,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.values = []
                     }
 
                     public struct Input: Codable, Sendable {
@@ -164,7 +166,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension ValuesTool: Tool, Sendable {
+                extension ValuesTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -210,6 +212,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.name = nil
                     }
 
                     public struct Input: Codable, Sendable {
@@ -225,7 +228,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension OptionalNameTool: Tool, Sendable {
+                extension OptionalNameTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -286,7 +289,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension OptionalTagsTool: Tool, Sendable {
+                extension OptionalTagsTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -347,7 +350,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension OptionalScoresTool: Tool, Sendable {
+                extension OptionalScoresTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -393,6 +396,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.rows = []
                     }
 
                     public struct Input: Codable, Sendable {
@@ -408,7 +412,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension NestedArrayTool: Tool, Sendable {
+                extension NestedArrayTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -454,6 +458,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                         ]
 
                     public init() {
+                        self.flags = nil
                     }
 
                     public struct Input: Codable, Sendable {
@@ -469,7 +474,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension OptionalWrappedArrayTool: Tool, Sendable {
+                extension OptionalWrappedArrayTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()
@@ -530,7 +535,7 @@ final class ToolMacroTypeMappingTests: XCTestCase {
                     }
                 }
 
-                extension DefaultTagsTool: Tool, Sendable {
+                extension DefaultTagsTool: SwarmTool, Sendable {
                 }
                 """,
                 macros: toolMacros()

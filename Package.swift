@@ -245,6 +245,13 @@ var packageTargets: [Target] = [
         resources: [],
         swiftSettings: swarmSwiftSettings
     ),
+    // Uses Swarm the way an app does: no `@testable`, so a missing `public` or a
+    // macro that only looks right as text fails to compile here.
+    .testTarget(
+        name: "SwarmConsumerTests",
+        dependencies: ["Swarm"],
+        swiftSettings: swarmSwiftSettings
+    ),
     .testTarget(
         name: "SwarmMacrosTests",
         dependencies: [
@@ -491,7 +498,7 @@ let package = Package(
         .trait(
             name: macrosTrait,
             description: """
-            Enable Swarm compiler macros (@Tool, @Parameter, #Prompt, @Traceable, \
+            Enable Swarm compiler macros (@Tool, @Parameter, #Tool, #Prompt, \
             and related plugins). On by default. Disable to drop the swift-syntax \
             dependency; use FunctionTool for the macro-free tool path.
             """

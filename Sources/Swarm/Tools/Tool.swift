@@ -328,10 +328,10 @@ public extension AnyJSONTool {
 ///
 /// - SeeAlso: ``AnyJSONTool``, ``ToolParameter``, ``@Tool``
 /// - Important: Apple's FoundationModels framework also declares a public
-///   `Tool` protocol. When both modules are imported in the same file, qualify
-///   the type (`Swarm.Tool` vs `FoundationModels.Tool`) or prefer Swarm's
-///   `@Tool` macro / ``AnyJSONTool`` surface. Swarm bridges to Apple's
-///   protocol internally via ``FoundationModelsInferenceProvider``.
+///   `Tool` protocol. When both modules are imported in the same file, write
+///   ``SwarmTool`` for this protocol. `Swarm.Tool` doesn't work, because the
+///   module also contains a type named ``Swarm``. The `@Tool` macro needs no
+///   qualification.
 public protocol Tool: Sendable {
     /// The input type for this tool.
     ///
@@ -393,6 +393,16 @@ public protocol Tool: Sendable {
     /// - Throws: Any error from the tool implementation.
     func execute(_ input: Input) async throws -> Output
 }
+
+/// Unambiguous name for ``Tool`` in files that also import FoundationModels.
+///
+/// ```swift
+/// import FoundationModels
+/// import Swarm
+///
+/// struct WeatherTool: SwarmTool { /* … */ }
+/// ```
+public typealias SwarmTool = Tool
 
 public extension Tool {
     /// Default input guardrails (none).

@@ -78,7 +78,7 @@ retry. Simulator uses CoreML CPU inference; it is not a special-case fallback.
 ### Disabling the Macros trait
 
 The **`Macros`** SwiftPM trait is **on by default**. It pulls `swift-syntax` so
-`@Tool`, `@Parameter`, `#Prompt`, and `@Traceable` work. Specifying traits on
+`@Tool`, `@Parameter`, `#Tool`, and `#Prompt` work. Specifying traits on
 the package dependency replaces defaults, so `traits: ["Integrations"]` still
 keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 
@@ -90,7 +90,7 @@ keeps macros (Integrations enables Macros). To drop `swift-syntax` entirely:
 )
 ```
 
-You lose `@Tool`, `@Parameter`, `#Prompt`, and `@Traceable`. Everything else
+You lose `@Tool`, `@Parameter`, `#Tool`, and `#Prompt`. Everything else
 stays: agents, workflows, memory, and ``FunctionTool``.
 
 ```swift
