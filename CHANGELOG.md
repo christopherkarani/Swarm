@@ -123,6 +123,13 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   completing normally. Already-cancelled callers now fail with
   `VoiceError.cancelled` before any request is sent.
 
+- `VoiceSession.stop()` ends the turn even when the recognizer or synthesizer had
+  not started yet. Before, the call could wait forever, and `AppleSpeechToText`
+  could open the microphone after `stop()`.
+- After a barge-in, a slow `TextToSpeech.stop()` no longer cancels the replacement
+  turn's agent run.
+- A resumed durable chat run could still report the interruption that was just
+  answered, and then refuse new writes with `interruptPending`.
 - Voice turns with audio attachments go through the agent. Before, they skipped
   its instructions, tools, guardrails and session.
 - `FileSession` files are readable by their owner only, and encrypted until the

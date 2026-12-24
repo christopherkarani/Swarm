@@ -40,10 +40,14 @@ public actor AppleSpeechToText: SpeechToText {
                 await session.stop()
             }
             do {
-                try await session.run(
-                    configuration: self.configuration,
-                    continuation: continuation
-                )
+                try await withTaskCancellationHandler {
+                    try await session.run(
+                        configuration: self.configuration,
+                        continuation: continuation
+                    )
+                } onCancel: {
+                    Task { await session.stop() }
+                }
             } catch let error as VoiceError {
                 continuation.finish(throwing: error)
             } catch is CancellationError {
@@ -147,6 +151,11 @@ private actor SessionCoordinator {
             installAssetsIfNeeded: configuration.installAssetsIfNeeded
         )
         try await requestMicrophoneAccess()
+        // `stop()` may have run while the permission prompt was up.
+        guard !finished else {
+            continuation.finish()
+            return
+        }
 
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -171,7 +180,12 @@ private actor SessionCoordinator {
                 try await startEngine(analyzer: analyzer, format: format)
             }
         } catch {
+            let wasStopped = finished
             await stop()
+            guard !wasStopped else {
+                continuation.finish()
+                return
+            }
             throw VoiceError.speechFailed(reason: String(describing: error))
         }
 
@@ -274,6 +288,9 @@ private actor SessionCoordinator {
             from: mic,
             compatibleWith: [transcriber]
         )
+        guard !finished else {
+            throw CancellationError()
+        }
         _ = try await analyzer.analyzeSequence(provider.analyzerInputs)
         try await analyzer.finalizeAndFinishThroughEndOfInput()
     }
@@ -290,6 +307,9 @@ private actor SessionCoordinator {
         let (inputs, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         inputContinuation = continuation
         try await analyzer.start(inputSequence: inputs)
+        guard !finished else {
+            throw CancellationError()
+        }
 
         inputNode.installTap(onBus: 0, bufferSize: 4096, format: nativeFormat) { buffer, _ in
             let converted = Self.convert(buffer, converter: converter, format: format)
