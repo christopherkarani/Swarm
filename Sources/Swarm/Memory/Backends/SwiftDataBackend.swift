@@ -53,8 +53,7 @@
         // MARK: - PersistentMemoryBackend Protocol
 
         public func store(_ message: MemoryMessage, conversationId: String) async throws {
-            let persisted = PersistedMessage(from: message, conversationId: conversationId)
-            modelContext.insert(persisted)
+            try PersistedMessage.store([message], conversationId: conversationId, in: modelContext)
             try modelContext.save()
             Log.memory.debug("Stored message for conversation: \(conversationId)")
         }
@@ -101,10 +100,7 @@
 
             // For small batches (<=100), use single transaction for efficiency
             if messages.count <= 100 {
-                for message in messages {
-                    let persisted = PersistedMessage(from: message, conversationId: conversationId)
-                    modelContext.insert(persisted)
-                }
+                try PersistedMessage.store(messages, conversationId: conversationId, in: modelContext)
                 try modelContext.save()
             } else {
                 // For large batches, save in chunks to manage memory pressure
@@ -115,10 +111,7 @@
                     let endIndex = messages.index(startIndex, offsetBy: batchSize, limitedBy: messages.endIndex) ?? messages.endIndex
                     let chunk = messages[startIndex..<endIndex]
 
-                    for message in chunk {
-                        let persisted = PersistedMessage(from: message, conversationId: conversationId)
-                        modelContext.insert(persisted)
-                    }
+                    try PersistedMessage.store(Array(chunk), conversationId: conversationId, in: modelContext)
                     try modelContext.save()
 
                     startIndex = endIndex

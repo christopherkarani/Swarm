@@ -21,7 +21,7 @@ internal final class HiveEventStreamController: @unchecked Sendable {
     }
 
     private struct EventRingQueue {
-        private let capacity: Int
+        private var capacity: Int
         private var storage: [HiveEvent?]
         private var headIndex: Int = 0
         private(set) var count: Int = 0
@@ -50,6 +50,14 @@ internal final class HiveEventStreamController: @unchecked Sendable {
             storage[physicalIndex(offset: count)] = event
             count += 1
             return true
+        }
+
+        /// Doubles the capacity, keeping the queued events in order.
+        mutating func grow() {
+            let events = (0 ..< count).map { storage[physicalIndex(offset: $0)] }
+            storage = events + Array(repeating: nil, count: capacity * 2 - count)
+            capacity *= 2
+            headIndex = 0
         }
 
         mutating func replaceLast(with event: HiveEvent) {
@@ -101,6 +109,7 @@ internal final class HiveEventStreamController: @unchecked Sendable {
 
     private var queue: EventRingQueue
     private var finishState: FinishState?
+    private var isBackpressureLifted = false
 
     init(capacity: Int) {
         let normalizedCapacity = max(1, capacity)
@@ -146,6 +155,23 @@ internal final class HiveEventStreamController: @unchecked Sendable {
         condition.unlock()
     }
 
+    /// Wakes blocked producers and keeps later ones from blocking.
+    ///
+    /// Called when the run is cancelled: a producer waiting for a reader that never
+    /// comes would otherwise never observe the cancellation. Events that a
+    /// cancelled run still emits are queued past `capacity` instead of dropped.
+    func liftBackpressure() {
+        condition.lock()
+        isBackpressureLifted = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    /// Ends the stream: drops unread events and ignores later ones.
+    func discardEvents() {
+        terminateStreamAndUnblockProducers()
+    }
+
     func enqueue(
         eventIndex: UInt64,
         runID: HiveRunID,
@@ -180,7 +206,7 @@ internal final class HiveEventStreamController: @unchecked Sendable {
             return .enqueued
         }
 
-        while queue.count >= capacity, finishState == nil {
+        while queue.count >= capacity, finishState == nil, !isBackpressureLifted {
             condition.wait()
         }
 
@@ -195,7 +221,11 @@ internal final class HiveEventStreamController: @unchecked Sendable {
             stepIndex: stepIndex,
             taskOrdinal: taskOrdinal
         )
-        _ = queue.append(HiveEvent(id: id, kind: kind, metadata: metadata))
+        let event = HiveEvent(id: id, kind: kind, metadata: metadata)
+        if !queue.append(event) {
+            queue.grow()
+            _ = queue.append(event)
+        }
         condition.signal()
         return .enqueued
     }

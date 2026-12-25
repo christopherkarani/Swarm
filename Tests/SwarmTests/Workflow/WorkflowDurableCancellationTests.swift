@@ -77,6 +77,26 @@ struct WorkflowDurableCancellationTests {
         #expect(await probe.laterStepInputs == ["start"])
         #expect(try await backend.containsCheckpoint(for: "wf-cancel-flush"))
     }
+
+    @Test("a long run finishes although nobody reads its runtime events")
+    func longRunDoesNotWaitForEventReader() async throws {
+        let probe = CancellationProbe()
+        // About 14 events per iteration; the runtime buffers hold about 8,200.
+        let iterations = 700
+        let durable = Workflow()
+            .step(RecordingStepAgent(probe: probe))
+            .repeatUntil(maxIterations: iterations) { _ in false }
+            .durable
+            .configured(id: WorkflowCheckpointID("wf-long-run"), store: .inMemory(), policy: .onCompletion)
+
+        // Polled, because a blocked run would never return.
+        let task = Task { try await durable.execute("start") }
+        for _ in 0 ..< 600 where await probe.laterStepInputs.count < iterations {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(await probe.laterStepInputs.count == iterations)
+        #expect(try await task.value.output == "later-output")
+    }
 }
 
 private func checkpointCount(_ durable: DurableWorkflow) async -> Int {

@@ -85,10 +85,8 @@
         // MARK: - AgentMemory Conformance
 
         public func add(_ message: MemoryMessage) async {
-            let persisted = PersistedMessage(from: message, conversationId: conversationId)
-            modelContext.insert(persisted)
-
             do {
+                try PersistedMessage.store([message], conversationId: conversationId, in: modelContext)
                 try modelContext.save()
 
                 // Trim if needed
@@ -173,12 +171,8 @@
         ///
         /// - Parameter messages: Messages to add.
         func addAll(_ messages: [MemoryMessage]) async {
-            for message in messages {
-                let persisted = PersistedMessage(from: message, conversationId: conversationId)
-                modelContext.insert(persisted)
-            }
-
             do {
+                try PersistedMessage.store(messages, conversationId: conversationId, in: modelContext)
                 try modelContext.save()
 
                 if maxMessages > 0 {

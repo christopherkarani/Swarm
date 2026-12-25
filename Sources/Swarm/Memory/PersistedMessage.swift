@@ -26,7 +26,10 @@
     /// ```
     @Model
     final class PersistedMessage {
-        /// Unique identifier matching the original MemoryMessage.
+        /// Unique row identifier across all conversations.
+        ///
+        /// See ``ConversationScopedMessageID``. Rows from earlier versions hold the
+        /// message's own ID here.
         @Attribute(.unique) var id: UUID
 
         /// Message role as string (user, assistant, system, tool).
@@ -63,19 +66,12 @@
 
         /// Creates a persisted message from a MemoryMessage.
         convenience init(from message: MemoryMessage, conversationId: String = "default") {
-            let metadataJSON: String = if let data = try? JSONEncoder().encode(message.metadata),
-                                          let json = String(data: data, encoding: .utf8) {
-                json
-            } else {
-                "{}"
-            }
-
             self.init(
                 id: message.id,
                 role: message.role.rawValue,
                 content: message.content,
                 timestamp: message.timestamp,
-                metadataJSON: metadataJSON,
+                metadataJSON: PersistedMessage.metadataJSON(for: message),
                 conversationId: conversationId
             )
         }
@@ -102,13 +98,71 @@
                 metadata = [:]
             }
 
-            return MemoryMessage(
+            return ConversationScopedMessageID.unscoped(MemoryMessage(
                 id: id,
                 role: messageRole,
                 content: content,
                 timestamp: timestamp,
                 metadata: metadata
-            )
+            ))
+        }
+    }
+
+    // MARK: - Storing
+
+    extension PersistedMessage {
+        /// Stores messages in a conversation. The caller saves the context.
+        ///
+        /// A message the conversation already holds is updated. The same message in
+        /// another conversation is left alone.
+        static func store(
+            _ messages: [MemoryMessage],
+            conversationId: String,
+            in context: ModelContext
+        ) throws {
+            // Chunked to keep the ID list of each fetch small.
+            for start in stride(from: 0, to: messages.count, by: 100) {
+                let chunk = messages[start ..< min(start + 100, messages.count)]
+                // Rows from before conversation scoping are under the message's own ID.
+                let rowIDs: [UUID] = chunk.flatMap {
+                    [$0.id, ConversationScopedMessageID.rowID(for: $0.id, conversationId: conversationId)]
+                }
+                let existing = FetchDescriptor<PersistedMessage>(
+                    predicate: #Predicate { $0.conversationId == conversationId && rowIDs.contains($0.id) }
+                )
+                var rows: [UUID: PersistedMessage] = [:]
+                for row in try context.fetch(existing) {
+                    rows[row.id] = row
+                }
+                for message in chunk {
+                    if let row = rows[message.id] {
+                        row.update(from: message)
+                        continue
+                    }
+                    let scoped = ConversationScopedMessageID.scoped(message, conversationId: conversationId)
+                    if let row = rows[scoped.id] {
+                        row.update(from: scoped)
+                    } else {
+                        let row = PersistedMessage(from: scoped, conversationId: conversationId)
+                        context.insert(row)
+                        rows[scoped.id] = row
+                    }
+                }
+            }
+        }
+
+        private func update(from message: MemoryMessage) {
+            role = message.role.rawValue
+            content = message.content
+            timestamp = message.timestamp
+            metadataJSON = PersistedMessage.metadataJSON(for: message)
+        }
+
+        private static func metadataJSON(for message: MemoryMessage) -> String {
+            guard let data = try? JSONEncoder().encode(message.metadata),
+                  let json = String(data: data, encoding: .utf8)
+            else { return "{}" }
+            return json
         }
     }
 

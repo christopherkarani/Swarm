@@ -57,6 +57,15 @@ public struct HiveRunHandle<Schema: HiveSchema>: Sendable {
         self.outcome = outcome
         self.streamController = streamController
     }
+
+    /// Tells the runtime that nobody will read ``events``.
+    ///
+    /// A run waits for its reader once the event buffers are full, so a caller that
+    /// awaits only ``outcome`` must discard the events. Ends ``events``; the run
+    /// itself is unaffected.
+    package func discardEvents() {
+        streamController?.discardEvents()
+    }
 }
 
 /// Structured lineage metadata for a forked thread.

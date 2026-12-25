@@ -158,7 +158,7 @@ struct ToolExecutionEngine: Sendable {
             // and end events stay paired. This call is not journaled, so it
             // gives back its approval for the replay.
             if consumedApproval {
-                await WorkflowDurableApprovalGate.restore(call: call)
+                await WorkflowDurableApprovalGate.restore(call: call, interrupted: false)
             }
             await closePausedCall(
                 call,
@@ -178,9 +178,9 @@ struct ToolExecutionEngine: Sendable {
             let result = ToolResult.failure(callId: call.id, error: errorMessage, duration: measured)
             _ = resultBuilder.addToolResult(result)
             if error is CancellationError || Task.isCancelled {
-                // Not journaled, so the approval stays available to the replay.
+                // Not journaled, so the approval stays available if the step pauses.
                 if consumedApproval {
-                    await WorkflowDurableApprovalGate.restore(call: call)
+                    await WorkflowDurableApprovalGate.restore(call: call, interrupted: true)
                 }
             } else {
                 await WorkflowDurableApprovalGate.record(
