@@ -64,16 +64,35 @@ accelerate the same stack with Metal/CoreML/Accelerate and MetalANNS. On Linux,
 Integrations also needs the lz4 and zlib headers (`apt-get install liblz4-dev
 zlib1g-dev` on Ubuntu) because Wax compiles a small C compression shim.
 
-**Embeddings:** the CoreML MiniLM model is not bundled with Swarm. Call
-`SemanticEmbeddingAvailability.ensureModelAvailable()` to download it on
-demand (SHA-256 verified, compiled into `~/Library/Application Support/Swarm/Embeddings/`).
-Without it, `ContextCoreMemory` and `DefaultAgentMemory` use deterministic
-pseudo-embeddings, log a once-per-process warning naming that API, and
-`DefaultAgentMemory.isSemanticMemoryAvailable` is `false`. Set
-`downloadsEmbeddingModelAutomatically` on the memory configuration to opt in
-to auto-download (default `off`). A failed auto-download logs a warning and
-starts the session with fallback embeddings; call `ensureModelAvailable()` to
-retry. Simulator uses CoreML CPU inference; it is not a special-case fallback.
+**Embeddings:** the CoreML MiniLM model is not bundled with Swarm, and no
+default model is published for download yet. Until you supply a model,
+`ContextCoreMemory` and `DefaultAgentMemory` use deterministic
+pseudo-embeddings, log a once-per-process warning, and
+`DefaultAgentMemory.isSemanticMemoryAvailable` is `false`. To get real
+embeddings, do one of these:
+
+- Host a zipped `minilm-l6-v2.mlpackage` yourself and pass its URL and SHA-256:
+
+  <!-- not compiled: needs the Integrations trait -->
+  ```swift
+  try await SemanticEmbeddingAvailability.ensureModelAvailable(
+      configuration: EmbeddingModelDeliveryConfiguration(
+          sourceURL: modelURL,
+          expectedSHA256: modelSHA256
+      )
+  )
+  ```
+
+  The download is verified and compiled into
+  `~/Library/Application Support/Swarm/Embeddings/`. Called without a
+  configuration, `ensureModelAvailable()` throws without a network request.
+- Bundle `minilm-l6-v2.mlpackage` with the ContextCore module.
+- Set your own `embeddingProvider` on `ContextConfiguration`.
+
+To download at the first session start instead, set
+`downloadsEmbeddingModelAutomatically` (default `off`) and
+`embeddingModelDelivery` on the memory configuration. A failed auto-download
+logs a warning and starts the session with fallback embeddings. Simulator uses CoreML CPU inference; it is not a special-case fallback.
 
 ### Disabling the Macros trait
 
