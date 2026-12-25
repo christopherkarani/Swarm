@@ -411,7 +411,10 @@ struct FoundationModelsFactoryCapabilityTests {
         #expect(provider.capabilities.contains(.providerOwnedToolLoop))
     }
 
-    @Test("Owned-loop adapter gives Apple's reason when the model is unavailable")
+    @Test(
+        "Owned-loop adapter gives Apple's reason when the model is unavailable",
+        .enabled(if: FoundationModelsInferenceProvider.unavailability != nil)
+    )
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
     func ownedLoopUnavailableGivesReason() async throws {
         let problem = try #require(FoundationModelsInferenceProvider.unavailability)
