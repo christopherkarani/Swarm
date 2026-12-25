@@ -147,6 +147,11 @@ public struct ProfileGenerationOverrides: Sendable, Equatable {
 
 /// Transcript / message history policy applied before each prompt
 /// (Apple-style `historyTransform`).
+///
+/// During an agent run the policy covers the conversation up to the current user
+/// message. The tool calls and results that follow it belong to the turn that is
+/// still running, so the model always sees them, and they don't count towards a
+/// `keepLast` limit.
 public enum ProfileHistoryPolicy: Sendable, Equatable {
     /// Leave the message list unchanged.
     case keepAll
@@ -340,7 +345,8 @@ enum DynamicProfileResolution {
     /// instructions, the agent's leading system message, and the profile text.
     /// Nothing replaces the agent's rules. When there are any instructions, the
     /// returned messages start with them as one system message, so they count
-    /// towards the prompt budget. The history policy never sees that message.
+    /// towards the prompt budget. The history policy never sees that message, nor
+    /// the tool calls and results of the current turn.
     static func apply(
         _ profile: AgentProfile?,
         messages: [InferenceMessage],
@@ -361,11 +367,25 @@ enum DynamicProfileResolution {
             return (system + conversation, tools, options, instructions)
         }
         return (
-            system + profile.history.apply(to: conversation),
+            system + applyHistory(profile.history, to: conversation),
             profile.toolFilter.apply(to: tools),
             profile.generation.merging(into: options),
             instructions
         )
+    }
+
+    /// Applies the policy up to the current user message and keeps the turn
+    /// that this message started whole.
+    private static func applyHistory(
+        _ policy: ProfileHistoryPolicy,
+        to conversation: [InferenceMessage]
+    ) -> [InferenceMessage] {
+        guard let current = conversation.lastIndex(where: { $0.role == .user }) else {
+            return policy.apply(to: conversation)
+        }
+        let history = policy.apply(to: Array(conversation[...current]))
+        // Only a limit of zero can drop the current user message.
+        return (history.isEmpty ? [conversation[current]] : history) + conversation[(current + 1)...]
     }
 
     /// Separates a leading system message from the conversation after it.
