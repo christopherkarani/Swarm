@@ -15,6 +15,12 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   resume (#262).
 - Explicit turn-step boundary API on `AgentTurnKernel` (#265).
 - `ToolFailureCause` factory for turn-path errors (#267).
+- `SwarmAppIntents` product: an App Intents bridge. `@IntentTool` generates an
+  `AppIntent` from a `@Tool` struct, `@AgentIntent` exposes an agent to Siri
+  and Shortcuts, and `SwarmAgentEntity` / `AskSwarmAgentIntent` expose agents
+  registered in `SwarmAgentDirectory` as App Entities. Bridged tools run
+  through `ToolRegistry`, so guardrails still apply. See
+  `docs/guide/app-intents.md`.
 - `SwarmTesting`, a library product for your test targets. Its
   `ScriptedProvider` gives scripted replies and records what the model was asked.
 - `Memory.recordsConversationTurns`: return `true` to have the agent store every

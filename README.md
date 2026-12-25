@@ -216,6 +216,7 @@ swift run OnDeviceChat --demo
 | Durable execution | Checkpoint workflow progress and resume after a process restart when the `Durable` trait is enabled. Approval-required tools pause for human review. |
 | Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
 | MCP | Discover and bridge Model Context Protocol tools. |
+| Siri and Shortcuts | Add `@IntentTool` to a `@Tool` struct and it also becomes an App Intent; `@AgentIntent` exposes a whole agent (`SwarmAppIntents` product). |
 | Observability | Export agent and inference traces with OpenTelemetry or Swift logging. |
 
 ## Requirements
@@ -247,6 +248,7 @@ The default Swarm graph is CI-tested on Ubuntu with Swift 6.2. Apple-only featur
 | [Voice](docs/guide/voice.md) | Turn-based `VoiceSession` around an existing Agent |
 | [Durable Execution](docs/guide/durable-execution.md) | Checkpoint and resume semantics, run inspection, fork-from-checkpoint, tool approvals |
 | [OpenTelemetry Tracing](docs/guide/opentelemetry-tracing.md) | Traces and propagation |
+| [App Intents](docs/guide/app-intents.md) | Expose tools and agents to Siri, Shortcuts, and Apple Intelligence |
 | [Front-Facing API](docs/reference/front-facing-api.md) | Public API overview |
 | [API Catalog](docs/reference/api-catalog.md) | Complete symbol reference |
 
