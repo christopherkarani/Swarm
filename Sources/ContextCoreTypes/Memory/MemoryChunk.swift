@@ -34,18 +34,6 @@ public struct MemoryChunk: Identifiable, Codable, Sendable, Hashable {
     public var metadata: [String: String]
 
     /// Creates a memory chunk.
-    ///
-    /// - Parameters:
-    ///   - id: Stable chunk identifier.
-    ///   - content: Text content.
-    ///   - embedding: Embedding vector.
-    ///   - type: Memory tier.
-    ///   - createdAt: Creation timestamp.
-    ///   - lastAccessedAt: Last access timestamp.
-    ///   - accessCount: Access counter.
-    ///   - retentionScore: Retention score in `[0, 1]`.
-    ///   - sourceSessionID: Source session identifier.
-    ///   - metadata: Optional metadata.
     public init(
         id: UUID = UUID(),
         content: String,

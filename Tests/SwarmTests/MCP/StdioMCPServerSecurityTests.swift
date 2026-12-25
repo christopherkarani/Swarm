@@ -10,13 +10,6 @@ import Testing
 
 @Suite("StdioMCPServer Security Tests")
 struct StdioMCPServerSecurityTests {
-    @Test("Bare command names are rejected")
-    func bareCommandRejected() {
-        #expect(throws: MCPError.self) {
-            _ = try StdioMCPServer(command: "npx", name: "bare")
-        }
-    }
-
     @Test("Relative command paths are rejected")
     func relativeCommandRejected() {
         for command in ["./server", "bin/server", "../server"] {

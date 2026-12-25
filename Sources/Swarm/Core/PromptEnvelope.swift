@@ -25,15 +25,18 @@ enum ContextWindow {
         }
     }
 
-    /// Drops oldest unprotected messages until the conversation fits `policy.maxTokens`.
+    /// Drops whole older turns until the conversation fits `policy.maxTokens`.
     ///
     /// Token counts are measured on ``InferenceMessage/flattenPrompt(_:)``. The injected
     /// counter receives that labeled string, not raw message bodies.
     ///
-    /// When `alwaysKeepLast` is true, the latest message is kept. A leading `.system`
-    /// message is kept when `protectLeadingSystem` is true; if system + last still
-    /// overflow, last (and if needed system text) is truncated so a non-empty system
-    /// remains.
+    /// When `alwaysKeepLast` is true, the current turn is kept: the latest user
+    /// message with every tool call and result after it. The question has to stay
+    /// with the results that answer it, and a result without its call is invalid
+    /// for most providers. A leading `.system` message is kept when
+    /// `protectLeadingSystem` is true. If both still overflow, tool results are
+    /// clipped first, then the oldest tool calls of the turn go, then the user
+    /// message and at last the system text are clipped.
     ///
     /// When `alwaysKeepLast` is false, eviction is drop-oldest only (no truncation).
     /// At least one message is always retained.
@@ -60,49 +63,76 @@ enum ContextWindow {
             )
         }
 
-        let lastIndex = messages.count - 1
-        let last = messages[lastIndex]
-        let hasProtectedSystem = policy.protectLeadingSystem && messages[0].role == .system
-        let protectedSystem = hasProtectedSystem ? messages[0] : nil
-        let lastIsProtectedSystem = lastIndex == 0 && hasProtectedSystem
-
-        var droppable = Array(messages.dropLast())
-        if hasProtectedSystem, !droppable.isEmpty {
-            droppable.removeFirst()
+        let sections = sections(of: messages, protectLeadingSystem: policy.protectLeadingSystem)
+        guard !sections.currentTurn.isEmpty else {
+            // The system message is all there is.
+            return [await truncatedMessage(
+                messages[0],
+                prefixedBy: [],
+                maxTokens: maxTokens,
+                keepNonEmpty: true,
+                countTokens: countTokens
+            )]
         }
 
-        var kept: [InferenceMessage] = []
-        while let candidate = droppable.popLast() {
-            let next = assemble(
-                protectedSystem: protectedSystem,
-                older: [candidate] + kept,
-                last: last,
-                lastIsProtectedSystem: lastIsProtectedSystem
+        var kept = sections.currentTurn
+        if await tokenCount(of: sections.system + kept, countTokens: countTokens) > maxTokens {
+            return await fitCurrentTurn(
+                kept,
+                system: sections.system,
+                maxTokens: maxTokens,
+                countTokens: countTokens
             )
-            if await tokenCount(of: next, countTokens: countTokens) <= maxTokens {
-                kept.insert(candidate, at: 0)
-            } else {
+        }
+        for turn in olderTurns(in: sections.older).reversed() {
+            let next = turn + kept
+            guard await tokenCount(of: sections.system + next, countTokens: countTokens) <= maxTokens else {
                 break
             }
+            kept = next
         }
+        return sections.system + kept
+    }
 
-        let windowed = assemble(
-            protectedSystem: protectedSystem,
-            older: kept,
-            last: last,
-            lastIsProtectedSystem: lastIsProtectedSystem
+    /// A conversation split at its latest user message.
+    struct Sections {
+        /// The protected leading system message, or nothing.
+        let system: [InferenceMessage]
+        let older: [InferenceMessage]
+        /// The latest user message and everything after it.
+        let currentTurn: [InferenceMessage]
+    }
+
+    static func sections(of messages: [InferenceMessage], protectLeadingSystem: Bool = true) -> Sections {
+        let systemCount = protectLeadingSystem && messages.first?.role == .system ? 1 : 0
+        let rest = messages.dropFirst(systemCount)
+        let start = rest.lastIndex { $0.role == .user }
+            ?? rest.lastIndex { $0.role != .tool }
+            ?? rest.startIndex
+        return Sections(
+            system: Array(messages.prefix(systemCount)),
+            older: Array(rest[rest.startIndex ..< start]),
+            currentTurn: Array(rest[start...])
         )
-        if await tokenCount(of: windowed, countTokens: countTokens) <= maxTokens {
-            return windowed
+    }
+
+    /// Groups messages into turns that start at a user message.
+    private static func olderTurns(in messages: [InferenceMessage]) -> [[InferenceMessage]] {
+        var turns: [[InferenceMessage]] = []
+        for message in messages {
+            let belongsToPrevious = switch turns.last?.first {
+            case nil: false
+            case let first? where first.role == .user: message.role != .user
+            // Without a user message, only results stay with their call.
+            case let first?: message.role == .tool && !first.toolCalls.isEmpty
+            }
+            if belongsToPrevious {
+                turns[turns.count - 1].append(message)
+            } else {
+                turns.append([message])
+            }
         }
-
-        return await fitProtectedSystemAndLast(
-            protectedSystem,
-            last: last,
-            lastIsProtectedSystem: lastIsProtectedSystem,
-            maxTokens: maxTokens,
-            countTokens: countTokens
-        )
+        return turns
     }
 
     /// Longest character prefix of `text` whose token count is within `maxTokens`.
@@ -251,87 +281,121 @@ enum ContextWindow {
         await countTokens(InferenceMessage.flattenPrompt(messages))
     }
 
-    private static func assemble(
-        protectedSystem: InferenceMessage?,
-        older: [InferenceMessage],
-        last: InferenceMessage,
-        lastIsProtectedSystem: Bool
-    ) -> [InferenceMessage] {
-        if lastIsProtectedSystem {
-            return protectedSystem.map { [$0] } ?? [last]
-        }
-        if let protectedSystem {
-            return [protectedSystem] + older + [last]
-        }
-        return older + [last]
-    }
-
-    /// Fits a protected leading system and the latest turn under `maxTokens`.
-    /// Prefers a full system + truncated last (head-preserving). Only clips
-    /// system text when the system message itself cannot share the budget.
-    private static func fitProtectedSystemAndLast(
-        _ protectedSystem: InferenceMessage?,
-        last: InferenceMessage,
-        lastIsProtectedSystem: Bool,
+    /// Fits the system message and the current turn under `maxTokens`.
+    private static func fitCurrentTurn(
+        _ currentTurn: [InferenceMessage],
+        system: [InferenceMessage],
         maxTokens: Int,
         countTokens: @Sendable (String) async -> Int
     ) async -> [InferenceMessage] {
-        if lastIsProtectedSystem, let system = protectedSystem {
-            return [await truncatedMessage(
-                system,
-                prefixedBy: [],
+        var turn = currentTurn
+        while turn.contains(where: { $0.role == .tool }) {
+            if let fitted = await clippingToolResults(
+                in: turn,
+                system: system,
                 maxTokens: maxTokens,
-                keepNonEmpty: true,
                 countTokens: countTokens
-            )]
-        }
-
-        if let system = protectedSystem {
-            let clippedLast = await truncatedMessage(
-                last,
-                prefixedBy: [system],
-                maxTokens: maxTokens,
-                keepNonEmpty: false,
-                countTokens: countTokens
-            )
-            let withFullSystem = [system, clippedLast]
-            if await tokenCount(of: withFullSystem, countTokens: countTokens) <= maxTokens {
-                return withFullSystem
+            ) {
+                return system + fitted
             }
-
-            // System itself overflows even with an empty last. Keep a non-empty
-            // system head and a last-turn tail, matching the flattened-prompt contract.
-            let tailShare = max(16, maxTokens / 3)
-            let headShare = max(16, maxTokens - tailShare)
-            let clippedSystem = await truncatedMessage(
-                system,
-                prefixedBy: [],
-                maxTokens: headShare,
-                keepNonEmpty: true,
-                countTokens: countTokens
-            )
-            let fittedLast = await truncatedMessage(
-                last,
-                prefixedBy: [clippedSystem],
-                maxTokens: maxTokens,
-                keepNonEmpty: false,
-                countTokens: countTokens
-            )
-            return [clippedSystem, fittedLast]
+            guard let shorter = droppingOldestToolCalls(in: turn) else { break }
+            turn = shorter
         }
 
-        return [await truncatedMessage(
-            last,
-            prefixedBy: [],
+        let first = turn[0]
+        let rest = turn.dropFirst().map { message in
+            message.role == .tool ? replacingContent(of: message, with: clippedToolResultNote) : message
+        }
+        let clippedFirst = await truncatedMessage(
+            first,
+            prefixedBy: system,
+            followedBy: rest,
             maxTokens: maxTokens,
             keepNonEmpty: false,
             countTokens: countTokens
-        )]
+        )
+        let withFullSystem = system + [clippedFirst] + rest
+        guard let systemMessage = system.first,
+              await tokenCount(of: withFullSystem, countTokens: countTokens) > maxTokens
+        else {
+            return withFullSystem
+        }
+
+        // System itself overflows even with an empty turn. Keep a non-empty
+        // system head and the head of the turn, matching the flattened-prompt contract.
+        let tailShare = max(16, maxTokens / 3)
+        let headShare = max(16, maxTokens - tailShare)
+        let clippedSystem = await truncatedMessage(
+            systemMessage,
+            prefixedBy: [],
+            maxTokens: headShare,
+            keepNonEmpty: true,
+            countTokens: countTokens
+        )
+        let fittedFirst = await truncatedMessage(
+            first,
+            prefixedBy: [clippedSystem],
+            followedBy: rest,
+            maxTokens: maxTokens,
+            keepNonEmpty: false,
+            countTokens: countTokens
+        )
+        return [clippedSystem, fittedFirst] + rest
+    }
+
+    static let clippedToolResultNote = "[The rest of this tool result was cut to fit the context.]"
+
+    /// Shortens the tool results of a turn to one common length that fits.
+    ///
+    /// Returns `nil` when the turn is too long even without any result text.
+    private static func clippingToolResults(
+        in turn: [InferenceMessage],
+        system: [InferenceMessage],
+        maxTokens: Int,
+        countTokens: @Sendable (String) async -> Int
+    ) async -> [InferenceMessage]? {
+        func clipped(to length: Int) -> [InferenceMessage] {
+            turn.map { message in
+                guard message.role == .tool, message.content.count > length else { return message }
+                return replacingContent(of: message, with: clippedToolResult(message.content, length: length))
+            }
+        }
+
+        var lower = 0
+        var upper = turn.filter { $0.role == .tool }.map(\.content.count).max() ?? 0
+        var best: [InferenceMessage]?
+        while lower <= upper {
+            let length = (lower + upper) / 2
+            let candidate = clipped(to: length)
+            if await tokenCount(of: system + candidate, countTokens: countTokens) <= maxTokens {
+                best = candidate
+                lower = length + 1
+            } else {
+                upper = length - 1
+            }
+        }
+        return best
+    }
+
+    /// The head of a tool result, followed by a note that it was cut.
+    static func clippedToolResult(_ text: String, length: Int) -> String {
+        guard length > 0 else { return clippedToolResultNote }
+        return "\(text.prefix(length))\n\(clippedToolResultNote)"
+    }
+
+    /// Removes the first tool-calling message of a turn and its results.
+    ///
+    /// Returns `nil` when at most one is left.
+    private static func droppingOldestToolCalls(in turn: [InferenceMessage]) -> [InferenceMessage]? {
+        let calls = turn.indices.filter { !turn[$0].toolCalls.isEmpty }
+        guard calls.count > 1 else { return nil }
+        return Array(turn[..<calls[0]] + turn[calls[1]...])
     }
 
     private static func truncatedMessage(
         _ message: InferenceMessage,
         prefixedBy prefix: [InferenceMessage],
+        followedBy suffix: [InferenceMessage] = [],
         maxTokens: Int,
         keepNonEmpty: Bool,
         countTokens: @Sendable (String) async -> Int
@@ -344,14 +408,14 @@ enum ContextWindow {
             maxTokens: maxTokens,
             minimum: minimum,
             countTokens: { candidate in
-                let next = prefix + [replacingContent(of: message, with: candidate)]
+                let next = prefix + [replacingContent(of: message, with: candidate)] + suffix
                 return await countTokens(InferenceMessage.flattenPrompt(next))
             }
         )
         return replacingContent(of: message, with: clipped)
     }
 
-    private static func replacingContent(of message: InferenceMessage, with content: String) -> InferenceMessage {
+    fileprivate static func replacingContent(of message: InferenceMessage, with content: String) -> InferenceMessage {
         switch message.body {
         case .system:
             InferenceMessage(body: .system(content), attachments: message.attachments)
@@ -375,14 +439,14 @@ enum ContextWindow {
 enum PromptEnvelope {
     static let omittedToolResult = "Tool result omitted to fit context."
 
-    /// Drops oldest non-system messages until the conversation fits the profile budget.
-    /// Roles stay. The latest message is always kept. A leading `.system` message is
-    /// never dropped; if system + last still overflow, last (and if needed system
-    /// text) is truncated so a non-empty system remains.
+    /// Fits the conversation into the profile's input budget.
     ///
-    /// Over-budget tool bodies are stubbed first (all but the last two), then the
-    /// shared ``ContextWindow`` core fits the remainder. This runs for every
-    /// profile, not only ``ContextProfile/strict4k``.
+    /// Nothing changes while the conversation fits. Once it doesn't:
+    ///
+    /// 1. Each tool result is cut to ``ContextProfile/maxToolOutputTokens``.
+    /// 2. All tool results but the last two are replaced by a short note.
+    /// 3. ``ContextWindow`` drops whole older turns. The system message and the
+    ///    current turn, from the latest user message on, always stay.
     static func enforce(messages: [InferenceMessage], profile: ContextProfile) async -> [InferenceMessage] {
         guard !messages.isEmpty else {
             return messages
@@ -390,6 +454,9 @@ enum PromptEnvelope {
 
         let budget = profile.budget.maxInputTokens
         var working = messages
+        if await tokenCount(of: working) > budget {
+            working = await clippingToolResults(working, maxTokens: profile.maxToolOutputTokens)
+        }
         if await tokenCount(of: working) > budget {
             working = stubOlderToolResults(working, keepLast: 2)
         }
@@ -401,16 +468,34 @@ enum PromptEnvelope {
         )
     }
 
-    /// Keeps a leading system message and the latest turn. Used after Apple
+    /// Keeps a leading system message and the current turn. Used after Apple
     /// rejects a prompt that still overflowed the estimated budget.
     static func compactForRetry(_ messages: [InferenceMessage]) -> [InferenceMessage] {
-        guard let last = messages.last else {
-            return messages
+        let sections = ContextWindow.sections(of: messages)
+        return sections.system + sections.currentTurn
+    }
+
+    private static func clippingToolResults(
+        _ messages: [InferenceMessage],
+        maxTokens: Int
+    ) async -> [InferenceMessage] {
+        var clipped = messages
+        for index in messages.indices where messages[index].role == .tool {
+            let content = messages[index].content
+            // A token is at least one character, so short results need no count.
+            guard content.count > maxTokens else { continue }
+            let head = await ContextWindow.longestPrefix(
+                of: content,
+                maxTokens: maxTokens,
+                countTokens: { await PromptTokenBudgeting.countTokens(in: $0) }
+            )
+            guard head.count < content.count else { continue }
+            clipped[index] = ContextWindow.replacingContent(
+                of: messages[index],
+                with: ContextWindow.clippedToolResult(content, length: head.count)
+            )
         }
-        if messages.first?.role == .system, messages[0] != last {
-            return [messages[0], last]
-        }
-        return [last]
+        return clipped
     }
 
     private static func stubOlderToolResults(

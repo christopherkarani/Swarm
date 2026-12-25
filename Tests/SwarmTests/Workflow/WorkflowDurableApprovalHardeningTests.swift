@@ -90,13 +90,6 @@ struct FoundationModelsNativeToolRuntimeApprovalTests {
 
 @Suite("Durable workflow tool approval hardening", .ephemeralDefaultStores)
 struct WorkflowDurableApprovalHardeningTests {
-    private static func makeDirectory(_ prefix: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
-    }
-
     private static func expectPause(
         _ body: () async throws -> AgentResult,
         toolName: String,
@@ -115,11 +108,9 @@ struct WorkflowDurableApprovalHardeningTests {
         }
     }
 
-    // MARK: Fork composition
-
     @Test("fork from a checkpoint before an approval pause, then approve, completes")
     func forkBeforePauseThenApproveCompletes() async throws {
-        let directory = try Self.makeDirectory("swarm-approval-fork")
+        let directory = try makeTemporaryCheckpointDirectory("approval-fork")
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let counter = ApprovalToolCounter()
@@ -205,7 +196,7 @@ struct WorkflowDurableApprovalHardeningTests {
 
     @Test("reject survives a restart over the file store")
     func rejectSurvivesRestart() async throws {
-        let directory = try Self.makeDirectory("swarm-approval-reject-restart")
+        let directory = try makeTemporaryCheckpointDirectory("approval-reject-restart")
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let counter = ApprovalToolCounter()
@@ -431,8 +422,6 @@ struct WorkflowDurableApprovalHardeningTests {
         #expect(result.output == "outer done")
         #expect(await counter.count == 1)
     }
-
-    // MARK: Provider-owned tool loop
 
     @Test("provider-owned tool loop pauses and approve runs the tool once")
     func ownedLoopProviderPauses() async throws {

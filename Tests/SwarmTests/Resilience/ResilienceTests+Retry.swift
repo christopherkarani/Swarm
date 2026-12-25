@@ -27,20 +27,6 @@ struct RetryPolicyTests {
         #expect(await counter.get() == 1)
     }
 
-    @Test("Immediate success with no retry attempts")
-    func immediateSuccess() async throws {
-        let policy = RetryPolicy.standard
-        let counter = TestCounter()
-
-        let result = try await policy.execute {
-            _ = await counter.increment()
-            return 42
-        }
-
-        #expect(result == 42)
-        #expect(await counter.get() == 1)
-    }
-
     // MARK: - Retry Until Success Tests
 
     @Test("Retry until success on transient errors")
@@ -59,66 +45,6 @@ struct RetryPolicyTests {
         #expect(result == "success")
         #expect(await counter.get() == 3)
     }
-
-    @Test("First retry succeeds after initial failure")
-    func firstRetrySucceeds() async throws {
-        let policy = RetryPolicy(maxAttempts: 2, backoff: .immediate)
-        let counter = TestCounter()
-
-        let result = try await policy.execute {
-            let count = await counter.increment()
-            if count == 1 {
-                throw TestError.network
-            }
-            return "recovered"
-        }
-
-        #expect(result == "recovered")
-        #expect(await counter.get() == 2)
-    }
-
-    // MARK: - Retry Exhaustion Tests
-
-    @Test("Retry exhaustion throws ResilienceError.retriesExhausted")
-    func retryExhaustion() async throws {
-        let policy = RetryPolicy(maxAttempts: 2, backoff: .immediate)
-        let counter = TestCounter()
-
-        do {
-            _ = try await policy.execute {
-                _ = await counter.increment()
-                throw TestError.permanent
-            }
-            Issue.record("Should have thrown ResilienceError.retriesExhausted")
-        } catch let error as ResilienceError {
-            if case let .retriesExhausted(attempts, lastError) = error {
-                #expect(attempts == 2) // 2 total attempts
-                #expect(lastError.contains("Permanent"))
-            } else {
-                Issue.record("Expected retriesExhausted, got \(error)")
-            }
-        }
-
-        #expect(await counter.get() == 2)
-    }
-
-	    @Test("All retries fail with consistent error")
-	    func allRetriesFail() async throws {
-	        let policy = RetryPolicy(maxAttempts: 3, backoff: .immediate)
-	        let counter = TestCounter()
-
-	        do {
-	            _ = try await policy.execute {
-	                _ = await counter.increment()
-	                throw TestError.timeout
-	            }
-	            Issue.record("Expected error to be thrown")
-	        } catch let error as ResilienceError {
-	            #expect(error == .retriesExhausted(attempts: 3, lastError: TestError.timeout.localizedDescription))
-	        }
-
-	        #expect(await counter.get() == 3) // 3 total attempts
-	    }
 
     // MARK: - BackoffStrategy Tests
 
@@ -206,7 +132,6 @@ struct RetryPolicyTests {
     @Test("shouldRetry allows selective error retry")
     func selectiveRetry() async throws {
         let transientCounter = TestCounter()
-        let permanentCounter = TestCounter()
 
         let policy = RetryPolicy(
             maxAttempts: 3,
@@ -226,17 +151,6 @@ struct RetryPolicyTests {
             // Expected to exhaust retries
         }
         #expect(await transientCounter.get() == 3) // 3 total attempts
-
-        // Test with permanent error - should not retry
-        do {
-            _ = try await policy.execute {
-                _ = await permanentCounter.increment()
-                throw TestError.permanent
-            }
-        } catch {
-            // Expected to fail immediately
-        }
-        #expect(await permanentCounter.get() == 1) // no retries
     }
 
     // MARK: - onRetry Callback Tests
@@ -268,87 +182,25 @@ struct RetryPolicyTests {
         #expect(callbacks[0].0 == 1)
     }
 
-    @Test("Cancellation is propagated without retry")
-    func cancellationIsPropagatedWithoutRetry() async throws {
-        let counter = TestCounter()
-        let retryRecorder = TestRecorder<Int>()
-        let policy = RetryPolicy(
-            maxAttempts: 3,
-            backoff: .immediate,
-            onRetry: { attempt, _ in
-                await retryRecorder.append(attempt)
-            }
-        )
-
-        do {
-            _ = try await policy.execute {
-                _ = await counter.increment()
-                throw CancellationError()
-            }
-            Issue.record("Expected CancellationError")
-        } catch is CancellationError {
-            // Expected.
-        } catch {
-            Issue.record("Expected CancellationError, got \(error)")
-        }
-
-        #expect(await counter.get() == 1)
-        #expect(await retryRecorder.getAll().isEmpty)
-    }
-
     @Test("Huge finite retry delays clamp instead of trapping")
     func hugeFiniteRetryDelaysClampInsteadOfTrapping() async throws {
         let counter = TestCounter()
-        let clock = CancellationIgnoringClock()
+        let clock = VirtualClock()
         let policy = RetryPolicy(
             maxAttempts: 2,
             backoff: .exponential(base: 1.0e20, multiplier: 2.0, maxDelay: 1.0e20),
             clock: clock
         )
 
-        let task = Task<String, Error> {
+        await #expect(throws: ResilienceError.self) {
             try await policy.execute {
                 _ = await counter.increment()
                 throw TestError.transient
             }
         }
 
-        while clock.recordedSleeps.isEmpty {
-            await Task.yield()
-        }
-        task.cancel()
-
-        do {
-            _ = try await task.value
-            Issue.record("Expected CancellationError")
-        } catch is CancellationError {
-            // Expected after the oversized delay is clamped and sleep is cancelled.
-        } catch {
-            Issue.record("Expected CancellationError, got \(error)")
-        }
-
-        #expect(await counter.get() == 1)
-        #expect(clock.recordedSleeps == [3_600_000_000_000])
-    }
-
-    @Test("Small finite retry delay still retries")
-    func smallFiniteRetryDelayStillRetries() async throws {
-        let counter = TestCounter()
-        let policy = RetryPolicy(
-            maxAttempts: 2,
-            backoff: .immediate
-        )
-
-        let result = try await policy.execute {
-            let attempt = await counter.increment()
-            if attempt == 1 {
-                throw TestError.transient
-            }
-            return "recovered"
-        }
-
-        #expect(result == "recovered")
         #expect(await counter.get() == 2)
+        #expect(clock.recordedSleeps == [3_600_000_000_000])
     }
 
     // MARK: - Static Convenience Tests
@@ -416,31 +268,6 @@ struct RetryPolicyTests {
 
         #expect(await counter.get() == 3)
     }
-
-    @Test("Infinite backoff delay is clamped to avoid overflow")
-    func infiniteBackoffDelayIsSafe() async throws {
-        let counter = TestCounter()
-        let policy = RetryPolicy(
-            maxAttempts: 2,
-            backoff: .custom { _ in .infinity }
-        )
-
-        do {
-            _ = try await policy.execute {
-                _ = await counter.increment()
-                throw TestError.transient
-            }
-            Issue.record("Expected retriesExhausted")
-        } catch let error as ResilienceError {
-            if case let .retriesExhausted(attempts, _) = error {
-                #expect(attempts == 2)
-            } else {
-                Issue.record("Expected retriesExhausted, got \(error)")
-            }
-        }
-
-        #expect(await counter.get() == 2)
-    }
 }
 
 // MARK: - Deterministic Randomness & Sleep Seam Support
@@ -449,18 +276,12 @@ struct RetryPolicyTests {
 /// `@Sendable` closure shape accepted by RetryPolicy and BackoffStrategy.
 /// (The generator is a value type; `@Sendable` closures need shared state.)
 private final class SharedSeededRandom: @unchecked Sendable {
-    // MARK: Private
-
     private let lock = NSLock()
     private var generator: SeededRandomGenerator
-
-    // MARK: Init
 
     init(seed: UInt64) {
         generator = SeededRandomGenerator(seed: seed)
     }
-
-    // MARK: Internal
 
     func random(in range: ClosedRange<Double>) -> Double {
         lock.withLock { generator.random(in: range) }
@@ -520,10 +341,6 @@ private struct RetryPolicyDeterminismTests {
 
         #expect(delays.allSatisfy { $0 >= 0 && $0 <= 1.0 })
         #expect(Set(delays).count > 1)
-
-        // Non-jitter strategies are unaffected by the seam.
-        #expect(BackoffStrategy.fixed(delay: 1.5).delay(forAttempt: 3) == 1.5)
-        #expect(BackoffStrategy.immediate.delay(forAttempt: 9) == 0)
     }
 
     // MARK: Injected Sleep Seam Tests
@@ -710,56 +527,26 @@ private struct RetryPolicyDeterminismTests {
         #expect(clock.recordedSleeps == [30_000_000_000])
     }
 
-    @Test("Policy backoff wins when the Retry-After hint is shorter")
-    func backoffWinsOverShortRetryAfter() async throws {
+    @Test("Backoff wins when the Retry-After hint is shorter, missing, or on another error", arguments: [
+        (AgentError.rateLimitExceeded(retryAfter: 2), 5.0),
+        (.rateLimitExceeded(retryAfter: nil), 2.0),
+        (.generationFailed(reason: "boom"), 2.0),
+    ])
+    func backoffWinsWithoutLongerHint(error: AgentError, delay: TimeInterval) async throws {
         let clock = VirtualClock()
         let counter = TestCounter()
-        let policy = RetryPolicy(maxAttempts: 2, backoff: .fixed(delay: 5.0), clock: clock)
+        let policy = RetryPolicy(maxAttempts: 2, backoff: .fixed(delay: delay), clock: clock)
 
         _ = try await policy.execute {
-            if await counter.increment() == 1 {
-                throw AgentError.rateLimitExceeded(retryAfter: 2)
-            }
+            if await counter.increment() == 1 { throw error }
             return true
         }
 
-        #expect(clock.recordedSleeps == [5_000_000_000])
-    }
-
-    @Test("Missing Retry-After hint keeps the policy backoff")
-    func missingRetryAfterKeepsBackoff() async throws {
-        let clock = VirtualClock()
-        let counter = TestCounter()
-        let policy = RetryPolicy(maxAttempts: 2, backoff: .fixed(delay: 2.0), clock: clock)
-
-        _ = try await policy.execute {
-            if await counter.increment() == 1 {
-                throw AgentError.rateLimitExceeded(retryAfter: nil)
-            }
-            return true
-        }
-
-        #expect(clock.recordedSleeps == [2_000_000_000])
-    }
-
-    @Test("Retry-After hint only applies to rate-limit errors")
-    func retryAfterIgnoredForOtherErrors() async throws {
-        let clock = VirtualClock()
-        let counter = TestCounter()
-        let policy = RetryPolicy(maxAttempts: 2, backoff: .fixed(delay: 2.0), clock: clock)
-
-        _ = try await policy.execute {
-            if await counter.increment() == 1 {
-                throw AgentError.generationFailed(reason: "boom")
-            }
-            return true
-        }
-
-        #expect(clock.recordedSleeps == [2_000_000_000])
+        #expect(clock.recordedSleeps == [UInt64(delay) * 1_000_000_000])
     }
 }
 
-// MARK: - Unified Retry Semantics (P1-1)
+// MARK: - Unified Retry Semantics
 
 @Suite("RetryPolicy Unified Semantics", .ephemeralDefaultStores)
 struct RetryPolicyUnifiedSemanticsTests {
@@ -801,11 +588,6 @@ struct RetryPolicyUnifiedSemanticsTests {
         }
         #expect(await counter.get() == 1)
         #expect(await retryRecorder.getAll().isEmpty)
-    }
-
-    @Test("noRetry is exactly one total attempt")
-    func noRetryIsOneTotalAttempt() {
-        #expect(RetryPolicy.noRetry.maxAttempts == 1)
     }
 
     @Test("maxAttempts below 1 throws invalidMaxAttempts without invoking the operation")

@@ -7,9 +7,8 @@ import Wax
 
 @Suite("Membrane Integration")
 struct MembraneIntegrationTests {
-    #if canImport(Membrane)
-    @Test("strict4k_jitAvoidsPromptEnvelopeTruncation")
-    func strict4k_jitAvoidsPromptEnvelopeTruncation() async throws {
+    @Test("strict4k_jitLoadsOnlyPlannedTools")
+    func strict4k_jitLoadsOnlyPlannedTools() async throws {
         let provider = MockInferenceProvider()
         await provider.setToolCallResponses([
             InferenceResponse(content: "ok", toolCalls: [], finishReason: .completed),
@@ -22,7 +21,7 @@ struct MembraneIntegrationTests {
             instructions: longBlock("instructions", lines: 220),
             configuration: AgentConfiguration(
                 name: "strict4k-membrane",
-                contextMode: .strict4k,
+                contextProfile: .strict4k,
                 defaultTracingEnabled: false
             ),
             inferenceProvider: provider,
@@ -42,10 +41,7 @@ struct MembraneIntegrationTests {
 
         _ = try await agent.run("needle-user-input", session: session, observer: nil)
 
-        let prompt = try #require(await lastToolPrompt(from: provider))
-        let plannedTools = try #require(await lastToolSchemas(from: provider))
-
-        #expect(!prompt.contains("[... context truncated for strict4k budget ...]"))
+        let plannedTools = try #require(await provider.toolCallMessageCalls.last).tools
 
         #expect(plannedTools.count < tools.count)
         #expect((await provider.tokenCountCalls).isEmpty == false)
@@ -59,7 +55,6 @@ struct MembraneIntegrationTests {
         #expect(schemaNames.contains("Remove_Tools"))
         #expect(schemaNames.contains("resolve_pointer"))
     }
-    #endif
 
     @Test("membraneRuntimeFeatureFlagsPropagateToProviderSettings")
     func membraneRuntimeFeatureFlagsPropagateToProviderSettings() async throws {
@@ -68,13 +63,13 @@ struct MembraneIntegrationTests {
             InferenceResponse(content: "ok", toolCalls: [], finishReason: .completed),
         ])
 
-        let tools = [MembraneTestTool(name: "runtime_test_tool")]
+        let tools = [syntheticTool("runtime_test_tool")]
         let agent = try Agent(
             tools: tools,
             instructions: "Runtime flags test",
             configuration: AgentConfiguration(
                 name: "membrane-runtime-flags",
-                contextMode: .strict4k,
+                contextProfile: .strict4k,
                 defaultTracingEnabled: false
             ),
             inferenceProvider: provider,
@@ -98,7 +93,8 @@ struct MembraneIntegrationTests {
 
         _ = try await agent.run("hello")
 
-        let providerSettings = try #require(await lastToolProviderSettings(from: provider))
+        let call = try #require(await provider.toolCallMessageCalls.last)
+        let providerSettings = try #require(call.options.providerSettings)
 
         #expect(providerSettings["conduit.runtime.policy.kv_quantization.enabled"] == .bool(true))
         #expect(providerSettings["conduit.runtime.policy.attention_sinks.enabled"] == .bool(false))
@@ -117,7 +113,7 @@ struct MembraneIntegrationTests {
             instructions: "Fallback test",
             configuration: AgentConfiguration(
                 name: "membrane-fallback",
-                contextMode: .strict4k,
+                contextProfile: .strict4k,
                 defaultTracingEnabled: false
             ),
             inferenceProvider: provider,
@@ -134,12 +130,15 @@ struct MembraneIntegrationTests {
         #expect(result.metadata["membrane.fallback.error"]?.stringValue?.contains("forced membrane failure") == true)
     }
 
-    #if canImport(Membrane)
     @Test("Pointerized structured tool output resolves as JSON")
     func pointerizedStructuredToolOutputResolvesAsJSON() async throws {
         let provider = PointerResolvingInferenceProvider()
         let agent = try Agent(
-            tools: [StructuredPayloadTool()],
+            tools: [MockTool(
+                name: "structured_payload",
+                description: "Returns structured JSON-compatible data large enough to pointerize.",
+                result: structuredPayload
+            )],
             instructions: "Call the structured payload tool, resolve the pointer, then finish.",
             configuration: AgentConfiguration(
                 name: "membrane-structured-tool-output",
@@ -170,17 +169,7 @@ struct MembraneIntegrationTests {
         #expect(dictionary["message"] as? String == "quoted \"value\" with newline\nsecond line")
         #expect(dictionary["count"] as? Int == 42)
     }
-    #endif
 
-    // MARK: - one-8h1.10 characterization (OneWorkspace investigation)
-    //
-    // Manual gate transcript 2026-05-08T05:13Z saw `Tool 'Add_Tools' failed:
-    // ... (Swarm.MembraneAgentAdapterError error 1.)`. These tests prove
-    // what `error 1` actually means and how it's triggered, so callers
-    // (and forks consuming this adapter) can map the error correctly
-    // without a magic-number lookup.
-
-    #if canImport(Membrane)
     @Test("Add_Tools called with missing tool_names argument throws invalidInternalToolArguments (`error 1`)")
     func addToolsMissingArgsThrowsErrorCase1() async throws {
         let adapter = DefaultMembraneAgentAdapter(
@@ -192,7 +181,6 @@ struct MembraneIntegrationTests {
                 arguments: [:]  // No tool_names key at all.
             )
         }
-        // Empty array: same outcome (parseToolNames returns []).
         await #expect(throws: MembraneAgentAdapterError.self) {
             _ = try await adapter.handleInternalToolCall(
                 name: MembraneInternalToolName.addTools,
@@ -219,27 +207,7 @@ struct MembraneIntegrationTests {
             )
         }
     }
-    #endif
 
-    @Test("MembraneAgentAdapterError.invalidInternalToolArguments is the second case (NSError code 1)")
-    func errorCaseOrdinalIsOne() {
-        // Swift bridges enum-with-payload to NSError using the case
-        // declaration order. unsupportedInternalTool is case 0,
-        // invalidInternalToolArguments is case 1. The 'error 1' string
-        // in production transcripts maps to invalidInternalToolArguments.
-        let error = MembraneAgentAdapterError.invalidInternalToolArguments(
-            name: "Add_Tools",
-            reason: "Missing required array argument: tool_names"
-        )
-        let nsError = error as NSError
-        #expect(nsError.code == 1)
-        // unsupportedInternalTool is the other case at code 0.
-        let other = MembraneAgentAdapterError.unsupportedInternalTool(name: "x")
-        let otherNS = other as NSError
-        #expect(otherNS.code == 0)
-    }
-
-    #if canImport(Membrane)
     @Test("Add_Tools with valid tool_names succeeds and returns confirmation message")
     func addToolsValidArgsSucceeds() async throws {
         let adapter = DefaultMembraneAgentAdapter(
@@ -298,7 +266,6 @@ struct MembraneIntegrationTests {
         )
         #expect(planned.toolSchemas.contains(where: { $0.name == "zzz_tool" }) == false)
     }
-    #endif
 
     @Test("strict4k planning does not drop tools when below jit threshold")
     func strict4kPlanningKeepsSmallToolSetsVisible() async throws {
@@ -323,7 +290,6 @@ struct MembraneIntegrationTests {
         #expect(names.contains("gamma"))
     }
 
-    #if canImport(Membrane)
     @Test("strict4k planning enters JIT at the lowered four-tool threshold")
     func strict4kPlanningUsesLoweredJITThreshold() async throws {
         let adapter = DefaultMembraneAgentAdapter(
@@ -353,7 +319,6 @@ struct MembraneIntegrationTests {
         #expect(names.contains(MembraneInternalToolName.removeTools))
         #expect(names.contains(MembraneInternalToolName.resolvePointer))
     }
-    #endif
 
     #if canImport(SQLite3)
     @Test("Wax membrane pointer recall does not index private payload bytes")
@@ -473,58 +438,9 @@ private func defaultAdapterToolSchemas() -> [ToolSchema] {
     }
 }
 
-private func lastToolPrompt(from provider: MockInferenceProvider) async -> String? {
-    if let lastCall = await provider.toolCallCalls.last {
-        return lastCall.prompt
-    }
-    if let lastCall = await provider.toolCallMessageCalls.last {
-        return InferenceMessage.flattenPrompt(lastCall.messages)
-    }
-    return nil
-}
-
-private func lastToolSchemas(from provider: MockInferenceProvider) async -> [ToolSchema]? {
-    if let lastCall = await provider.toolCallCalls.last {
-        return lastCall.tools
-    }
-    if let lastCall = await provider.toolCallMessageCalls.last {
-        return lastCall.tools
-    }
-    return nil
-}
-
-private func lastToolProviderSettings(from provider: MockInferenceProvider) async -> [String: SendableValue]? {
-    if let lastCall = await provider.toolCallCalls.last {
-        return lastCall.options.providerSettings
-    }
-    if let lastCall = await provider.toolCallMessageCalls.last {
-        return lastCall.options.providerSettings
-    }
-    return nil
-}
-
-private func makeLargeSession() async throws -> InMemorySession {
-    let session = InMemorySession()
-    for index in 0 ..< 120 {
-        try await session.addItems([
-            .user("history-user-\(index): \(longBlock("u", lines: 1))"),
-            .assistant("history-assistant-\(index): \(longBlock("a", lines: 1))"),
-        ])
-    }
-    return session
-}
-
-private func longBlock(_ label: String, lines: Int) -> String {
-    (0 ..< lines)
-        .map { index in
-            "\(label)-\(index): this is intentionally verbose content to stress prompt budget enforcement."
-        }
-        .joined(separator: "\n")
-}
-
 private func makeTestTools(count: Int) -> [any AnyJSONTool] {
     (0 ..< count).map { index in
-        MembraneTestTool(name: String(format: "tool_%02d", count - index))
+        syntheticTool(String(format: "tool_%02d", count - index))
     }
 }
 
@@ -535,37 +451,21 @@ private func temporaryWaxStoreURL() -> URL {
     return root.appendingPathComponent("\(UUID().uuidString).mv2s")
 }
 
-private struct MembraneTestTool: AnyJSONTool, Sendable {
-    let name: String
-    let description: String
-    let parameters: [ToolParameter]
-
-    init(name: String) {
-        self.name = name
-        description = "Synthetic tool \(name) with verbose schema payload for JIT planning."
-        parameters = [
-            ToolParameter(name: "input", description: "Input", type: .string),
-        ]
-    }
-
-    func execute(arguments _: [String: SendableValue]) async throws -> SendableValue {
-        .string("ok")
-    }
+private func syntheticTool(_ name: String) -> MockTool {
+    MockTool(
+        name: name,
+        description: "Synthetic tool \(name) with verbose schema payload for JIT planning.",
+        parameters: [ToolParameter(name: "input", description: "Input", type: .string)],
+        result: .string("ok")
+    )
 }
 
-private struct StructuredPayloadTool: AnyJSONTool, Sendable {
-    let name = "structured_payload"
-    let description = "Returns structured JSON-compatible data large enough to pointerize."
-    let parameters: [ToolParameter] = []
-
-    func execute(arguments _: [String: SendableValue]) async throws -> SendableValue {
-        .dictionary([
-            "message": .string("quoted \"value\" with newline\nsecond line"),
-            "count": .int(42),
-            "items": .array((0 ..< 20).map { .string("item-\($0)") })
-        ])
-    }
-}
+/// Large enough to pointerize.
+private let structuredPayload: SendableValue = .dictionary([
+    "message": .string("quoted \"value\" with newline\nsecond line"),
+    "count": .int(42),
+    "items": .array((0 ..< 20).map { .string("item-\($0)") }),
+])
 
 private actor FailingWaxPointerIndex: WaxPointerIndex {
     struct Failure: Error {}
@@ -644,41 +544,11 @@ private actor RecordingWaxPointerIndex: WaxPointerIndex {
     }
 }
 
-private actor PointerResolvingInferenceProvider: InferenceProvider, MessagesFromPromptInference {
+private actor PointerResolvingInferenceProvider: InferenceProvider {
     private var turn = 0
-
-    func generate(prompt _: String, options _: InferenceOptions) async throws -> String {
-        "done"
-    }
-
-    nonisolated func stream(prompt _: String, options _: InferenceOptions) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield("done")
-            continuation.finish()
-        }
-    }
-
-    func generateWithToolCalls(
-        prompt _: String,
-        tools _: [ToolSchema],
-        options _: InferenceOptions
-    ) async throws -> InferenceResponse {
-        try nextResponse(from: "")
-    }
 
     func generate(messages: [InferenceMessage], options _: InferenceOptions) async throws -> String {
         InferenceMessage.flattenPrompt(messages)
-    }
-
-    nonisolated func stream(
-        messages: [InferenceMessage],
-        options _: InferenceOptions
-    ) -> AsyncThrowingStream<String, Error> {
-        let text = InferenceMessage.flattenPrompt(messages)
-        return AsyncThrowingStream { continuation in
-            continuation.yield(text)
-            continuation.finish()
-        }
     }
 
     func generateWithToolCalls(

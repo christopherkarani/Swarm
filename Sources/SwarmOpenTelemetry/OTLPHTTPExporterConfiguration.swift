@@ -80,20 +80,6 @@ public struct OTLPHTTPExporterConfiguration: Sendable, Equatable {
     public var syncTimeout: TimeInterval
 
     /// Creates an exporter configuration.
-    ///
-    /// - Parameters:
-    ///   - endpoint: OTLP/HTTP traces URL. Default: ``defaultEndpoint``
-    ///   - headers: Extra HTTP headers. Default: `[:]`
-    ///   - resourceAttributes: Resource attributes to merge. Default:
-    ///     `["service.name": "swarm"]`
-    ///   - maxBatchSize: Size-based flush threshold. Default: `64`
-    ///   - scheduleDelay: Timer-based flush interval. Default: 5 seconds
-    ///   - maxRetries: Retry count after the first attempt. Default: `1`
-    ///   - retryBackoff: Delay between retries. Default: 200 milliseconds
-    ///   - maxQueueSize: Queue capacity before dropping oldest spans; raised to
-    ///     `maxBatchSize` if smaller. Default: `2048`
-    ///   - maxExportAttempts: Flushes per span before dropping it. Default: `3`
-    ///   - syncTimeout: Default wait for synchronous flush, in seconds. Default: `10`
     public init(
         endpoint: URL = defaultEndpoint,
         headers: [String: String] = [:],

@@ -10,12 +10,6 @@ struct AgentToolOutputTextTests {
         #expect(Agent.toolOutputText(for: .string("")) == "")
     }
 
-    @Test("Plain string preserves embedded quotes and newlines verbatim")
-    func stringPreservesSpecialCharsLiteral() {
-        let raw = "quoted \"value\" with newline\nsecond line"
-        #expect(Agent.toolOutputText(for: .string(raw)) == raw)
-    }
-
     @Test("Dictionary serializes as JSON with sorted keys and escaped strings")
     func dictionaryProducesValidJSON() throws {
         let value = SendableValue.dictionary([
@@ -96,7 +90,6 @@ struct AgentToolOutputTextTests {
             "broken": .array([.double(.nan)])
         ])
         let text = Agent.toolOutputText(for: value)
-        // Falls back to description — must not be valid JSON and must not crash.
-        #expect(!text.isEmpty)
+        #expect(text == value.description)
     }
 }

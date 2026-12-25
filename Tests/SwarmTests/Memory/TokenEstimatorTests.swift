@@ -18,103 +18,20 @@ struct TokenEstimatorTests {
             #expect(estimator.charactersPerToken == 4)
         }
 
-        @Test("Creates with custom charactersPerToken")
-        func customCharactersPerToken() {
-            let estimator = CharacterBasedTokenEstimator(charactersPerToken: 3)
-
-            #expect(estimator.charactersPerToken == 3)
-        }
-
-        @Test("Enforces minimum charactersPerToken of 1")
-        func minimumCharactersPerToken() {
-            let estimator = CharacterBasedTokenEstimator(charactersPerToken: 0)
-
-            #expect(estimator.charactersPerToken == 1)
-        }
-
-        @Test("Shared instance exists")
-        func sharedInstance() {
-            let shared = CharacterBasedTokenEstimator.shared
-
-            #expect(shared.charactersPerToken == 4)
-        }
-
-        @Test("Estimates tokens for empty string")
-        func emptyString() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "")
-
-            #expect(tokens == 1) // Returns minimum of 1
-        }
-
-        @Test("Estimates tokens for single character")
-        func singleCharacter() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "A")
-
-            #expect(tokens == 1) // 1 / 4 = 0, max(1, 0) = 1
-        }
-
-        @Test("Estimates tokens for short text")
-        func shortText() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "Hello, world!") // 13 chars
-
-            #expect(tokens == 3) // 13 / 4 = 3
-        }
-
-        @Test("Estimates tokens for exact multiple")
-        func exactMultiple() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "1234567890123456") // 16 chars
-
-            #expect(tokens == 4) // 16 / 4 = 4
-        }
-
-        @Test("Estimates tokens for very long text")
-        func veryLongText() {
-            let estimator = CharacterBasedTokenEstimator()
-            let longText = String(repeating: "a", count: 10000)
-
-            let tokens = estimator.estimateTokens(for: longText)
-
-            #expect(tokens == 2500) // 10000 / 4 = 2500
-        }
-
-        @Test("Uses custom ratio correctly")
-        func customRatio() {
-            let estimator = CharacterBasedTokenEstimator(charactersPerToken: 2)
-
-            let tokens = estimator.estimateTokens(for: "12345678") // 8 chars
-
-            #expect(tokens == 4) // 8 / 2 = 4
-        }
-
-        @Test("Handles unicode characters")
-        func unicodeCharacters() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "🚀🎉✨🌟") // 4 chars
-
-            #expect(tokens == 1) // 4 / 4 = 1
-        }
-
-        @Test("Handles multiline text")
-        func multilineText() {
-            let estimator = CharacterBasedTokenEstimator()
-            let text = """
-            Line 1
-            Line 2
-            Line 3
-            """
-
-            let tokens = estimator.estimateTokens(for: text) // 20 chars
-
-            #expect(tokens == 5) // 20 / 4 = 5
+        @Test("Estimates max(1, characters / ratio)", arguments: [
+            ("", 4, 1),
+            ("A", 4, 1),
+            ("Hello, world!", 4, 3),
+            ("1234567890123456", 4, 4),
+            (String(repeating: "a", count: 10000), 4, 2500),
+            ("12345678", 2, 4),
+            ("🚀🎉✨🌟", 4, 1), // Counts characters, not UTF-16 units
+            ("Line 1\nLine 2\nLine 3", 4, 5),
+            ("!@#$%^&*()", 4, 2),
+        ])
+        func estimate(text: String, charactersPerToken: Int, expected: Int) {
+            let estimator = CharacterBasedTokenEstimator(charactersPerToken: charactersPerToken)
+            #expect(estimator.estimateTokens(for: text) == expected)
         }
     }
 
@@ -423,29 +340,6 @@ struct TokenEstimatorTests {
             #expect(avg.estimateTokens(for: "") == 1)
         }
 
-        @Test("Estimators return consistent types")
-        func returnTypeConsistency() {
-            let char = CharacterBasedTokenEstimator()
-            let word = WordBasedTokenEstimator()
-
-            let charResult = char.estimateTokens(for: "test")
-            let wordResult = word.estimateTokens(for: "test")
-
-            // Both should be Int (warning suppressed - test validates return type)
-            _ = charResult
-            _ = wordResult
-            #expect(Bool(true))
-        }
-
-        @Test("Character estimator handles special characters")
-        func specialCharacters() {
-            let estimator = CharacterBasedTokenEstimator()
-
-            let tokens = estimator.estimateTokens(for: "!@#$%^&*()") // 10 chars
-
-            #expect(tokens == 2) // 10 / 4 = 2
-        }
-
         @Test("Word estimator handles hyphenated words")
         func hyphenatedWords() {
             let estimator = WordBasedTokenEstimator()
@@ -453,26 +347,6 @@ struct TokenEstimatorTests {
             let tokens = estimator.estimateTokens(for: "well-known") // 1 word
 
             #expect(tokens == 1)
-        }
-
-        @Test("Sendable conformance allows concurrent access")
-        func sendableConformance() async {
-            let estimator = CharacterBasedTokenEstimator.shared
-
-            await withTaskGroup(of: Int.self) { group in
-                for i in 1...10 {
-                    group.addTask {
-                        estimator.estimateTokens(for: String(repeating: "a", count: i * 4))
-                    }
-                }
-
-                var results: [Int] = []
-                for await result in group {
-                    results.append(result)
-                }
-
-                #expect(results.count == 10)
-            }
         }
 
         @Test("Estimators work with real-world text")

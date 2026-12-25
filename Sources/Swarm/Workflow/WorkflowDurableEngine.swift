@@ -1,4 +1,4 @@
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Dispatch
 import Foundation
 import HiveCore
@@ -6,6 +6,19 @@ import HiveCore
 struct WorkflowDurableContext: Sendable {
     let workflow: Workflow
     let signature: String
+    let resumedStep = WorkflowResumedStep()
+}
+
+/// Holds the ledger of the step that an approval decision resumed.
+///
+/// The engine reads it when the resume fails. The step's own result cannot carry
+/// the ledger: a cancelled run discards it, and a later step can fail instead.
+actor WorkflowResumedStep {
+    private(set) var ledger: WorkflowApprovalLedger?
+
+    func start(with ledger: WorkflowApprovalLedger) {
+        self.ledger = ledger
+    }
 }
 
 enum WorkflowDurableInput: Sendable {
@@ -220,7 +233,7 @@ struct WorkflowDurableEngine: Sendable {
             store: components.store
         )
         var approved = request.approved
-        if decision == .approve {
+        if decision == .approve, request.approvalUsed != true {
             approved.append(WorkflowApprovedCall(toolName: request.toolName, arguments: request.arguments))
         }
         let resumePayload = try WorkflowApprovalDecisionEnvelope(
@@ -244,16 +257,44 @@ struct WorkflowDurableEngine: Sendable {
                 let outcome = try await Self.awaitOutcome(of: handle)
                 return try await finish(outcome, components: components)
             }
-        } catch let failure as WorkflowResumedStepFailure {
-            var released = request
-            released.journal = failure.journal
-            released.approved = failure.approved
-            await releaseClaim(await holder.current, request: released, store: components.store)
-            throw failure.underlying
         } catch {
-            await releaseClaim(await holder.current, request: request, store: components.store)
+            // The paused checkpoint is still the latest one unless the run saved a
+            // newer one, however far the run got. Record what the resumed step
+            // executed, so that approving again replays those calls.
+            let released = await requestAfterFailure(request, offered: approved, components: components)
+            await releaseClaim(await holder.current, request: released, store: components.store)
             throw error
         }
+    }
+
+    /// The paused request to save after a failed resume.
+    ///
+    /// - Parameter offered: The approvals the resumed step started with.
+    private func requestAfterFailure(
+        _ request: WorkflowApprovalRequestEnvelope,
+        offered: [WorkflowApprovedCall],
+        components: WorkflowDurableRuntimeComponents
+    ) async -> WorkflowApprovalRequestEnvelope {
+        // `nil` when the step never started, or the decision was a rejection.
+        guard let ledger = await components.runtime.environmentSnapshot.context.resumedStep.ledger else {
+            return request
+        }
+        await ledger.close()
+        let state = await ledger.failureState
+        var released = request
+        released.journal = state.journal
+        released.approved = state.approved
+        guard request.approvalUsed != true else { return released }
+        // `offered` includes the paused call. Drop it if it is still unused, since
+        // the next `.approve` grants it again.
+        let paused = WorkflowApprovedCall(toolName: request.toolName, arguments: request.arguments)
+        if state.approved.count(where: { $0 == paused }) == offered.count(where: { $0 == paused }),
+           let index = released.approved.firstIndex(of: paused) {
+            released.approved.remove(at: index)
+        } else {
+            released.approvalUsed = true
+        }
+        return released
     }
 
     /// Refuses an `.approve` that would extend the divergence streak to
@@ -367,7 +408,8 @@ struct WorkflowDurableEngine: Sendable {
     private static func awaitOutcome(
         of handle: HiveRunHandle<WorkflowDurableSchema>
     ) async throws -> HiveRunOutcome<WorkflowDurableSchema> {
-        try await withTaskCancellationHandler {
+        handle.discardEvents()
+        return try await withTaskCancellationHandler {
             try await handle.outcome.value
         } onCancel: {
             handle.outcome.cancel()
@@ -634,6 +676,9 @@ private func workflowNode(_ input: HiveNodeInput<WorkflowDurableSchema>) async t
             replay = state
         }
         let ledger = WorkflowApprovalLedger(approved: replay.approved, journal: replay.journal)
+        if input.run.resume != nil {
+            await input.context.resumedStep.start(with: ledger)
+        }
         do {
             let result = try await WorkflowDurableApprovalGate.$ledger.withValue(ledger) {
                 try await input.context.workflow.execute(step: step, withInput: progress.currentInput)
@@ -651,14 +696,6 @@ private func workflowNode(_ input: HiveNodeInput<WorkflowDurableSchema>) async t
                 request: request,
                 ledger: ledger,
                 replay: replay
-            )
-        } catch {
-            guard let justApproved = replay.justApproved else { throw error }
-            throw await WorkflowResumedStepFailure(
-                underlying: error,
-                ledger: ledger,
-                offered: replay.approved,
-                justApproved: justApproved
             )
         }
 
@@ -699,42 +736,9 @@ private struct WorkflowStepReplay {
     var journal: [WorkflowJournaledCall] = []
     /// Divergence streak carried from the paused request.
     var divergentResumes = 0
-    /// The call the `.approve` decision this execution follows granted;
-    /// `nil` for a fresh step.
+    /// The call the `.approve` decision this execution follows granted; `nil` for
+    /// a fresh step, or when an earlier resume already used the approval.
     var justApproved: WorkflowApprovedCall?
-}
-
-/// An approve-resumed step failed with `underlying` (not a pause).
-///
-/// The step may already have executed tools, the approved call included, but
-/// nothing was committed, so the engine releases the claim back to the pause.
-/// This carries the step's journal and remaining approvals so the released
-/// pause records them: a retried resume then replays those calls instead of
-/// executing them again. The engine unwraps it before the caller sees it.
-struct WorkflowResumedStepFailure: Error {
-    let underlying: any Error
-    let journal: [WorkflowJournaledCall]
-    /// Approvals to keep in the released pause, excluding the paused call
-    /// itself, which the next `.approve` grants again.
-    let approved: [WorkflowApprovedCall]
-
-    init(
-        underlying: any Error,
-        ledger: WorkflowApprovalLedger,
-        offered: [WorkflowApprovedCall],
-        justApproved: WorkflowApprovedCall
-    ) async {
-        self.underlying = underlying
-        journal = await ledger.journal
-        var unused = await ledger.unusedApprovals
-        // `offered` includes the paused call; if no matching approval was
-        // consumed it is still unused, so drop that copy.
-        if unused.count(where: { $0 == justApproved }) == offered.count(where: { $0 == justApproved }),
-           let index = unused.firstIndex(of: justApproved) {
-            unused.remove(at: index)
-        }
-        approved = unused
-    }
 }
 
 /// Approval gate state for one step execution.
@@ -762,11 +766,12 @@ private func approvalGate(resumePayload: String?) throws -> WorkflowApprovalGate
             reason: "Operator rejected tool '\(decision.toolName)' at durable approval resume"
         )
     case .approve:
+        let approvedCall = WorkflowApprovedCall(toolName: decision.toolName, arguments: decision.arguments)
         return .allowed(WorkflowStepReplay(
             approved: decision.approved,
             journal: decision.journal ?? [],
             divergentResumes: decision.divergentResumes ?? 0,
-            justApproved: WorkflowApprovedCall(toolName: decision.toolName, arguments: decision.arguments)
+            justApproved: decision.approved.contains(approvedCall) ? approvedCall : nil
         ))
     }
 }
@@ -797,17 +802,19 @@ private func approvalInterruptOutput(
     ledger: WorkflowApprovalLedger,
     replay: WorkflowStepReplay
 ) async throws -> HiveNodeOutput<WorkflowDurableSchema> {
+    await ledger.close()
     let diverged = if let justApproved = replay.justApproved {
         await !ledger.hasConsumed(justApproved)
     } else {
         false
     }
-    let payload = try await WorkflowApprovalRequestEnvelope(
+    let state = await ledger.pauseState
+    let payload = try WorkflowApprovalRequestEnvelope(
         toolName: request.toolName,
         arguments: request.arguments,
         stepCursor: progress.stepCursor,
-        approved: ledger.unusedApprovals,
-        journal: ledger.journal,
+        approved: state.approved,
+        journal: state.journal,
         divergentResumes: diverged ? replay.divergentResumes + 1 : 0
     ).encoded()
     var output = runningOutput(for: progress)

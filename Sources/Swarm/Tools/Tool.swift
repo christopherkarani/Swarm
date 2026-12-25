@@ -138,21 +138,6 @@ public protocol AnyJSONTool: Sendable {
     /// - Throws: ``AgentError/toolFailure(toolName:message:cause:)`` for execution failures,
     ///          ``AgentError/invalidToolArguments`` for validation failures,
     ///          or any custom error from the tool implementation.
-    ///
-    /// ## Example Implementation
-    ///
-    /// ```swift
-    /// func execute(arguments: [String: SendableValue]) async throws -> SendableValue {
-    ///     let city = requiredString("city", from: arguments)
-    ///     let units = optionalString("units", from: arguments) ?? "fahrenheit"
-    ///
-    ///     let weather = try await fetchWeather(for: city, units: units)
-    ///     return .dictionary([
-    ///         "temperature": .int(weather.temp),
-    ///         "conditions": .string(weather.conditions)
-    ///     ])
-    /// }
-    /// ```
     func execute(arguments: [String: SendableValue]) async throws -> SendableValue
 }
 
@@ -498,18 +483,6 @@ public struct ToolParameter: Sendable, Equatable {
     ///
     /// `ParameterType` defines what kind of value a parameter accepts,
     /// from simple scalars to complex nested structures.
-    ///
-    /// ## Simple Types
-    /// - ``string`` - Text values
-    /// - ``int`` - Whole numbers
-    /// - ``double`` - Floating point numbers
-    /// - ``bool`` - Boolean values
-    /// - ``any`` - Any JSON-compatible value
-    ///
-    /// ## Complex Types
-    /// - ``array(elementType:)`` - Ordered list of values
-    /// - ``object(properties:)`` - Nested object with defined properties
-    /// - ``oneOf([String])`` - String enum with specific allowed values
     indirect public enum ParameterType: Sendable, Equatable, CustomStringConvertible {
         /// A text string value.
         case string
@@ -597,24 +570,6 @@ public struct ToolParameter: Sendable, Equatable {
     ///   - type: The expected type of the parameter value.
     ///   - isRequired: Whether the parameter must be provided. Default: `true`.
     ///   - defaultValue: The value to use when the parameter is omitted. Default: `nil`.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let queryParam = ToolParameter(
-    ///     name: "query",
-    ///     description: "Search query string",
-    ///     type: .string
-    /// )
-    ///
-    /// let countParam = ToolParameter(
-    ///     name: "count",
-    ///     description: "Number of results to return",
-    ///     type: .int,
-    ///     isRequired: false,
-    ///     defaultValue: .int(10)
-    /// )
-    /// ```
     public init(
         name: String,
         description: String,
@@ -667,12 +622,6 @@ public struct ToolParameter: Sendable, Equatable {
 /// )
 /// ```
 ///
-/// ## Serialization
-///
-/// `ToolSchema` conforms to `Sendable` and `Equatable` for safe concurrent use.
-/// The structure can be converted to JSON for provider APIs using appropriate
-/// encoding strategies.
-///
 /// - SeeAlso: ``ToolParameter``, ``AnyJSONTool``, ``Tool``
 public struct ToolSchema: Sendable, Equatable {
     /// The unique name of the tool.
@@ -710,26 +659,6 @@ public struct ToolSchema: Sendable, Equatable {
     ///   - description: Human-readable description for LLM prompts.
     ///   - parameters: Schema definitions for tool arguments.
     ///   - executionSemantics: Runtime behavior configuration.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let weatherSchema = ToolSchema(
-    ///     name: "get_weather",
-    ///     description: "Get current weather conditions for a location",
-    ///     parameters: [
-    ///         ToolParameter(name: "city", description: "City name", type: .string),
-    ///         ToolParameter(
-    ///             name: "units",
-    ///             description: "Temperature units",
-    ///             type: .oneOf(["celsius", "fahrenheit"]),
-    ///             isRequired: false,
-    ///             defaultValue: .string("fahrenheit")
-    ///         )
-    ///     ],
-    ///     executionSemantics: .deterministic
-    /// )
-    /// ```
     public init(
         name: String,
         description: String,
@@ -839,14 +768,6 @@ extension Bool: ToolArgumentValue {
 ///     return .double(result)
 /// }
 /// ```
-///
-/// ## Type Support
-///
-/// Extraction is constrained to ``ToolArgumentValue``:
-/// - `String` - Extracts from `.string` values
-/// - `Int` - Extracts from `.int` values
-/// - `Double` - Extracts from `.double` values
-/// - `Bool` - Extracts from `.bool` values
 ///
 /// Custom `Sendable` types can join the lattice by implementing
 /// ``ToolArgumentValue/extract(from:)``. Each accessor dispatches to that

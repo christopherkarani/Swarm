@@ -14,16 +14,6 @@ struct FullAPIScenarioTests {
         #expect(result.output.contains("Hello"))
     }
 
-    @Test("Scenario 2: tool agent with an explicit provider")
-    func toolAgent() async throws {
-        let mock = MockInferenceProvider()
-        await mock.setResponses(["42"])
-        let tool = MockTool(name: "calculator")
-        let agent = try Agent(tools: [tool], instructions: "Math assistant", inferenceProvider: mock)
-        let result = try await agent.run("What is 2+2?")
-        #expect(result.output == "42")
-    }
-
     @Test("Scenario 3: Conversation send/receive")
     func conversationSend() async throws {
         let mock = MockAgentRuntime(response: "Great recipe!")
@@ -89,18 +79,6 @@ struct FullAPIScenarioTests {
         #expect(result.output == "SHUTDOWN")
     }
 
-    @Test("Scenario 9: agent with ConversationMemory")
-    func memoryAgent() async throws {
-        let mock = MockInferenceProvider()
-        await mock.setResponses(["Max"])
-        let memory = ConversationMemory(maxMessages: 100)
-        let agent = try Agent(instructions: "Journal", memory: memory, inferenceProvider: mock)
-        _ = try await agent.run("My dog is Max")
-        await memory.add(.assistant("Max"))
-        let ctx = await memory.context(for: "dog", tokenLimit: 500)
-        #expect(ctx.contains("Max"))
-    }
-
     @Test("Scenario 10: input guardrail blocks bad input")
     func guardrails() async throws {
         let mock = MockInferenceProvider()
@@ -112,16 +90,6 @@ struct FullAPIScenarioTests {
         await #expect(throws: Error.self) {
             try await agent.run("bad input")
         }
-    }
-
-    @Test("Scenario 11: agent with handoffAgents delegates")
-    func handoffs() async throws {
-        let mock = MockInferenceProvider()
-        await mock.setResponses(["routed to billing"])
-        let billing = try Agent(instructions: "Billing", inferenceProvider: mock)
-        let triage = try Agent(instructions: "Triage", inferenceProvider: mock, handoffAgents: [billing])
-        let result = try await triage.run("refund please")
-        #expect(result.output.contains("billing") || result.output.contains("routed"))
     }
 
     @Test("Scenario 12: observed(by:) receives callbacks")

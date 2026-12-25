@@ -33,8 +33,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
     }
 
     /// Inserts a turn into episodic memory.
-    ///
-    /// - Parameter turn: Turn to index and store.
     /// - Throws: `ContextCoreError.embeddingFailed` when turn embedding is missing.
     public func insert(turn: Turn) async throws {
         guard let embedding = turn.embedding else {
@@ -64,8 +62,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
     }
 
     /// Inserts an already constructed memory chunk.
-    ///
-    /// - Parameter chunk: Chunk to index.
     /// - Throws: `ContextCoreError.dimensionMismatch` for inconsistent dimensions.
     public func insert(chunk: MemoryChunk) async throws {
         try validateDimension(chunk.embedding)
@@ -116,9 +112,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
 
     /// Applies a retention score delta to a chunk.
     ///
-    /// - Parameters:
-    ///   - id: Chunk identifier.
-    ///   - delta: Signed score delta.
     /// - Throws: `ContextCoreError.chunkNotFound` if no chunk exists.
     public func updateRetentionScore(id: UUID, delta: Float) async throws {
         let key = id.uuidString
@@ -131,8 +124,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
     }
 
     /// Evicts a chunk from episodic storage and ANN index.
-    ///
-    /// - Parameter id: Chunk identifier.
     /// - Throws: `ContextCoreError.chunkNotFound` if no chunk exists.
     public func evict(id: UUID) async throws {
         let key = id.uuidString
@@ -144,8 +135,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
     }
 
     /// Marks a chunk as consolidated.
-    ///
-    /// - Parameter id: Chunk identifier.
     /// - Throws: `ContextCoreError.chunkNotFound` if no chunk exists.
     public func markConsolidated(id: UUID) async throws {
         let key = id.uuidString
@@ -157,8 +146,6 @@ public actor EpisodicStore: ConsolidationEpisodicStore {
     }
 
     /// Returns whether a chunk has been marked as consolidated.
-    ///
-    /// - Parameter id: Chunk identifier.
     /// - Returns: `true` when consolidated marker is present.
     public func isConsolidated(id: UUID) async -> Bool {
         let key = id.uuidString

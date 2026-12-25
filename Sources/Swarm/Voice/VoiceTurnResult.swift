@@ -3,8 +3,6 @@
 //
 // Outcome of one listenAndRespond or respond(to:) turn.
 
-import Foundation
-
 /// Result of one voice turn.
 ///
 /// Carries text only — no PCM, buffers, or recording URLs.

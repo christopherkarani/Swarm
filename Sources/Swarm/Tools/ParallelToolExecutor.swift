@@ -27,14 +27,6 @@ import Foundation
 /// concurrency (`withThrowingTaskGroup`), ensuring proper cancellation
 /// propagation and resource cleanup.
 ///
-/// ## Error Handling
-///
-/// By default, individual tool failures are captured in the results without
-/// throwing. Use the `errorStrategy` parameter to customize this behavior:
-/// - `.failFast`: Throws on first error found in results
-/// - `.collectErrors`: Throws composite error if any failures
-/// - `.continueOnError`: Returns results with failures included
-///
 /// ## Example
 ///
 /// ```swift
@@ -113,28 +105,6 @@ public actor ParallelToolExecutor {
     ///   - context: Optional execution context for agent state.
     /// - Returns: Array of results in the same order as input calls.
     /// - Throws: `AgentError.toolNotFound` if any tool doesn't exist in the registry.
-    ///
-    /// ## Validation
-    ///
-    /// All tools are validated for existence before any execution begins.
-    /// This fail-fast approach prevents partial execution when a required
-    /// tool is missing.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let calls = [
-    ///     ToolCall(toolName: "search", arguments: ["query": .string("Swift")]),
-    ///     ToolCall(toolName: "calculate", arguments: ["expr": .string("2+2")])
-    /// ]
-    ///
-    /// let results = try await executor.executeInParallel(
-    ///     calls,
-    ///     using: registry,
-    ///     agent: myAgent,
-    ///     context: nil
-    /// )
-    /// ```
     public func executeInParallel(
         _ calls: [ToolCall],
         using registry: ToolRegistry,
@@ -177,37 +147,6 @@ public actor ParallelToolExecutor {
     /// - **`.failFast`**: Throws the first tool error and cancels remaining
     ///   work in the current concurrent group; later serial or concurrent
     ///   groups never start.
-    ///
-    /// - **`.collectErrors`**: Throws a composite error if any tool failed.
-    ///   The error message includes all failure descriptions.
-    ///
-    /// - **`.continueOnError`**: Returns results as-is with failures included.
-    ///   Callers inspect individual results to handle failures.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// // Fail fast on any error
-    /// let results = try await executor.executeInParallel(
-    ///     calls,
-    ///     using: registry,
-    ///     agent: myAgent,
-    ///     context: nil,
-    ///     errorStrategy: .failFast
-    /// )
-    ///
-    /// // Continue and handle failures individually
-    /// let results = try await executor.executeInParallel(
-    ///     calls,
-    ///     using: registry,
-    ///     agent: myAgent,
-    ///     context: nil,
-    ///     errorStrategy: .continueOnError
-    /// )
-    /// for result in results where !result.isSuccess {
-    ///     print("Tool \(result.toolName) failed: \(result.error!)")
-    /// }
-    /// ```
     public func executeInParallel(
         _ calls: [ToolCall],
         using registry: ToolRegistry,

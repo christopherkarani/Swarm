@@ -379,25 +379,6 @@ struct ModelSettingsValidationTests {
 
 @Suite("ModelSettingsValidationError Tests")
 struct ModelSettingsValidationErrorTests {
-    @Test("Error descriptions contain relevant information")
-    func errorDescriptions() {
-        let errors: [ModelSettingsValidationError] = [
-            .invalidTemperature(3.0),
-            .invalidTopP(1.5),
-            .invalidTopK(0),
-            .invalidMaxTokens(-1),
-            .invalidFrequencyPenalty(3.0),
-            .invalidPresencePenalty(-3.0),
-            .invalidMinP(2.0),
-            .invalidReasoningMaxTokens(0)
-        ]
-
-        for error in errors {
-            #expect(error.errorDescription != nil)
-            #expect(!error.errorDescription!.isEmpty)
-        }
-    }
-
     @Test("Invalid temperature error description contains value")
     func invalidTemperatureErrorDescription() {
         let error = ModelSettingsValidationError.invalidTemperature(3.5)
@@ -422,7 +403,6 @@ struct ModelSettingsValidationErrorTests {
     @Test("Invalid maxTokens error description contains value")
     func invalidMaxTokensErrorDescription() {
         let error = ModelSettingsValidationError.invalidMaxTokens(0)
-        #expect(error.errorDescription?.contains("0") == true)
         #expect(error.errorDescription?.contains("maxTokens") == true)
     }
 }

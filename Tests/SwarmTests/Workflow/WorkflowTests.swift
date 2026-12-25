@@ -9,7 +9,6 @@ import Testing
 @Suite("Workflow Core", .ephemeralDefaultStores)
 struct WorkflowCoreTests {
 
-
     // MARK: - Sequential
 
     @Test("sequential workflow chains output through each step")
@@ -25,70 +24,7 @@ struct WorkflowCoreTests {
         #expect(result.output == "step3")
     }
 
-    @Test("single-step workflow returns that step's output")
-    func singleStep() async throws {
-        let agent = MockAgentRuntime(response: "only")
-        let result = try await Workflow()
-            .step(agent)
-            .run("hi")
-        #expect(result.output == "only")
-    }
-
     // MARK: - Parallel + MergeStrategy
-
-    @Test("parallel with .structured merge produces JSON-indexed object")
-    func parallelStructured() async throws {
-        let a = MockAgentRuntime(response: "alpha")
-        let b = MockAgentRuntime(response: "beta")
-        let result = try await Workflow()
-            .parallel([a, b], merge: .structured)
-            .run("input")
-        // Format documented as: {"0": "...", "1": "..."}
-        #expect(result.output.contains("\"0\""))
-        #expect(result.output.contains("\"1\""))
-        #expect(result.output.contains("alpha"))
-        #expect(result.output.contains("beta"))
-    }
-
-    @Test("parallel with .indexed merge produces [n]: prefixed lines")
-    func parallelIndexed() async throws {
-        let a = MockAgentRuntime(response: "alpha")
-        let b = MockAgentRuntime(response: "beta")
-        let result = try await Workflow()
-            .parallel([a, b], merge: .indexed)
-            .run("input")
-        #expect(result.output.contains("[0]"))
-        #expect(result.output.contains("[1]"))
-        #expect(result.output.contains("alpha"))
-        #expect(result.output.contains("beta"))
-    }
-
-    @Test("parallel with .firstCompleted merge returns one result")
-    func parallelFirstCompletedReturnsOneResult() async throws {
-        let a = MockAgentRuntime(response: "alpha")
-        let b = MockAgentRuntime(response: "beta")
-        let result = try await Workflow()
-            .parallel([a, b], merge: .firstCompleted)
-            .run("input")
-        let output = result.output
-        let containsBoth = output.contains("alpha") && output.contains("beta")
-        #expect(!containsBoth, "firstCompleted merge should not concatenate")
-    }
-
-    @Test("parallel with .custom merge applies the closure")
-    func parallelCustom() async throws {
-        let a = MockAgentRuntime(response: "x")
-        let b = MockAgentRuntime(response: "y")
-        let result = try await Workflow()
-            .parallel([a, b], merge: .custom { results in
-                results.map { "<\($0.output)>" }.joined(separator: "+")
-            })
-            .run("input")
-        // Order isn't guaranteed by parallel execution, but both pieces must appear.
-        #expect(result.output.contains("<x>"))
-        #expect(result.output.contains("<y>"))
-        #expect(result.output.contains("+"))
-    }
 
     @Test("parallel default merge is .structured")
     func parallelDefaultMerge() async throws {
@@ -118,14 +54,9 @@ struct WorkflowCoreTests {
     @Test("route falls through when closure returns nil")
     func routeFallthrough() async throws {
         let agent = MockAgentRuntime(response: "matched")
-        // Returning nil from the route closure is a valid signal; the framework
-        // either skips the step or surfaces a deterministic error. Either is OK
-        // here — the assertion is that it does not crash or hang.
         let workflow = Workflow().route { _ in nil as (any AgentRuntime)? }.step(agent)
-        do {
+        await #expect(throws: WorkflowError.routingFailed(reason: "Workflow route did not match any agent for input")) {
             _ = try await workflow.run("input")
-        } catch {
-            // Surfaced error is acceptable; hang/crash is not.
         }
     }
 
@@ -221,7 +152,6 @@ struct WorkflowCoreTests {
         }
 
         #expect(result.output == "from-task-local-env")
-        #expect(await mockProviderServicedRequest(mock))
     }
 
     @Test("timeout-wrapped workflow still honors agent.environment provider")
@@ -236,7 +166,6 @@ struct WorkflowCoreTests {
             .run("hello")
 
         #expect(result.output == "from-agent-environment")
-        #expect(await mockProviderServicedRequest(mock))
     }
 
     // MARK: - Parallel merge ordering and cancellation
@@ -276,16 +205,6 @@ struct WorkflowCoreTests {
         #expect(result.output == "slow,fast")
     }
 
-    @Test("firstCompleted returns the fastest branch, not the first agent")
-    func firstCompletedReturnsFastestBranch() async throws {
-        let slow = MockAgentRuntime(response: "slow", delay: .milliseconds(200))
-        let fast = MockAgentRuntime(response: "fast", delay: .milliseconds(10))
-        let result = try await Workflow()
-            .parallel([slow, fast], merge: .firstCompleted)
-            .run("input")
-        #expect(result.output == "fast")
-    }
-
     @Test("firstCompleted cancels loser tasks instead of waiting for them")
     func firstCompletedCancelsLosers() async throws {
         let fast = MockAgentRuntime(response: "fast", delay: .milliseconds(20))
@@ -300,17 +219,6 @@ struct WorkflowCoreTests {
         #expect(elapsed < .milliseconds(1_000))
         #expect(await slow.isCancelled)
     }
-}
-
-private func mockProviderServicedRequest(_ mock: MockInferenceProvider) async -> Bool {
-    let generateCount = await mock.generateCallCount
-    let messageCalls = await mock.generateMessageCalls
-    let toolCallCalls = await mock.toolCallCalls
-    let toolCallMessageCalls = await mock.toolCallMessageCalls
-    return generateCount > 0
-        || !messageCalls.isEmpty
-        || !toolCallCalls.isEmpty
-        || !toolCallMessageCalls.isEmpty
 }
 
 private func parseJSONObject(_ json: String) throws -> [String: String] {

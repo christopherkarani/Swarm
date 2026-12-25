@@ -7,20 +7,13 @@ import Foundation
 
 /// Typed wire boundary for OpenAI-compatible chat completions.
 ///
-/// Decode types (`Chunk` and its children) replace `[String: Any]` subscript
-/// parsing of SSE events and unary responses. Every field decodes leniently:
-/// unknown keys are ignored, wrong-typed values degrade to the same defaults
-/// the old subscript code produced, and only a non-object top level (or
-/// invalid JSON) fails the single throwing decode per payload.
-///
-/// Encode types (`Request` and its children) replace `[String: Any]` request
-/// assembly. Optional fields encode only when set, preserving the exact key
-/// presence of the previous dictionary construction.
+/// Decoding is lenient: unknown keys are ignored and wrong-typed values fall back to
+/// defaults. Only invalid JSON or a non-object top level fails.
+/// Optional request fields are encoded only when set.
 enum OpenAICompatibleWire: Sendable {
     // MARK: - Encode entry point
 
-    /// Encodes a wire value with sorted keys, matching the previous
-    /// `JSONSerialization` body serialization.
+    /// Encodes a wire value with sorted keys.
     static func encode<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -230,6 +223,8 @@ enum OpenAICompatibleWire: Sendable {
         var messages: [RequestMessage]
         var temperature: Double
         var maxTokens: Int?
+        /// Set instead of `maxTokens` for hosts that require it.
+        var maxCompletionTokens: Int?
         /// Set only when non-empty.
         var stop: [String]?
         var topP: Double?
@@ -256,6 +251,7 @@ enum OpenAICompatibleWire: Sendable {
             case messages
             case temperature
             case maxTokens = "max_tokens"
+            case maxCompletionTokens = "max_completion_tokens"
             case stop
             case topP = "top_p"
             case presencePenalty = "presence_penalty"

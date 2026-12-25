@@ -126,10 +126,6 @@ extension HiveRuntime {
         }
 
         if Task.isCancelled || results.contains(where: { $0.error is RuntimeCancellation }) {
-            if options.deterministicStreamBuffering == false {
-                // Live stream events already emitted (if any). Ensure determinism for task failure surface.
-            }
-
             for task in tasks {
                 emitter.emit(
                     kind: .taskFailed(
@@ -664,10 +660,6 @@ extension HiveRuntime {
             }
             return TaskExecutionResult(output: output, error: nil, streamEvents: nil, streamDrops: .init())
         } catch {
-            if options.deterministicStreamBuffering {
-                // Failed-attempt stream events are discarded in this mode.
-                return TaskExecutionResult(error: error)
-            }
             return TaskExecutionResult(error: error)
         }
     }

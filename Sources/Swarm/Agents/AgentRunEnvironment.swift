@@ -172,11 +172,8 @@ actor DefaultMemorySessionTracker {
 /// serializer, and shared configuration source through this value instead of
 /// reaching into statics at run time:
 ///
-/// - ``live`` (the default) wires to the framework-wide instances, so agents
-///   built through public initializers share dedup and session-serialization
-///   state exactly as they did when these were process globals.
-/// - A separately constructed environment carries freshly created trackers,
-///   giving each agent fully isolated state.
+/// - ``live`` (the default) shares its trackers between all agents that use it.
+/// - A separately constructed environment has its own trackers, isolating the agent.
 struct AgentRunEnvironment: Sendable {
     // MARK: Dependencies
 

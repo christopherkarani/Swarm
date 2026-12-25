@@ -2,14 +2,6 @@ included:
   - Sources
   - Tests
 
-excluded:
-  - .build
-  - .swiftpm
-  - .worktrees
-  - Packages
-  - node_modules
-  - docs/.vitepress
-
 disabled_rules:
   - for_where
   - force_try
@@ -30,9 +22,8 @@ disabled_rules:
   - unneeded_synthesized_initializer
   - vertical_whitespace
 
-# Complexity gates re-enabled as warn-only (P2-1). Thresholds other than
-# file_length are baselined just above current maxima so CI stays green while
-# new growth warns; tighten them as the remaining god files are split.
+# Complexity gates. CI runs with --strict, so every violation fails the build.
+# Lower the thresholds as the remaining large files are split.
 # file_length gates all files at 1000 lines; the remaining giants carry a
 # file-level disable until their pending split lands.
 cyclomatic_complexity:

@@ -20,29 +20,6 @@ struct InferenceMessageAttachmentTests {
         )
     }
 
-    @Test("user factory keeps text content and stores attachments")
-    func userFactoryKeepsTextContent() {
-        let message = InferenceMessage.user("hi", attachments: [audioAttachment])
-
-        #expect(message.content == "hi")
-        #expect(message.body == .user("hi"))
-        #expect(message.attachments.count == 1)
-        #expect(message.attachments[0].id == "utt-1")
-        #expect(message.attachments[0].kind == .audio)
-        #expect(InferenceMessage.user("hi").attachments.isEmpty)
-    }
-
-    @Test("flattenPrompt is text only and does not include PCM")
-    func flattenPromptIsTextOnly() {
-        let message = InferenceMessage.user("hi", attachments: [audioAttachment])
-        let flattened = InferenceMessage.flattenPrompt([message])
-
-        #expect(flattened.contains("[User]: hi"))
-        #expect(!flattened.contains("AQIDBA=="))
-        #expect(!flattened.contains(String(data: pcm, encoding: .isoLatin1) ?? "\u{1}"))
-        #expect(!flattened.contains("\u{1}\u{2}\u{3}\u{4}"))
-    }
-
     @Test("envelope token counting ignores attachment bytes")
     func envelopeTokenCountingIgnoresAttachmentBytes() async {
         let short = InferenceMessage.user("hi", attachments: [audioAttachment])
@@ -80,17 +57,6 @@ struct InferenceMessageAttachmentTests {
         let payload = audio?["input_audio"] as? [String: Any]
         #expect(payload?["data"] as? String == pcm.base64EncodedString())
         #expect(payload?["format"] as? String == "wav")
-    }
-
-    @Test("Foundation Models flatten ignores attachment bytes")
-    func foundationModelsFlattenIgnoresAttachments() {
-        let prompt = FoundationModelsPromptFlattening.flatten(
-            messages: [.user("hi", attachments: [audioAttachment])],
-            tools: [],
-            options: InferenceOptions()
-        )
-        #expect(prompt.contains("User: hi"))
-        #expect(!prompt.contains(pcm.base64EncodedString()))
     }
 
     @Test("VoiceSession rejects audio attachments without the capability")

@@ -60,6 +60,10 @@ let provider: any InferenceProvider = .openAICompatible(
 `baseURL` is `https://{resource}.openai.azure.com/openai/deployments/{deployment}`.
 Auth is the `api-key` header. `api-version` is a query item.
 
+For a deployment of a reasoning model, set `tokenLimitField` on the configuration
+to `.maxCompletionTokens`. Those models reject `max_tokens`, which Swarm sends to
+every host except `api.openai.com`.
+
 ### OpenRouter
 
 ```swift
@@ -105,33 +109,9 @@ supports it.
 
 ## API key storage
 
-Keep raw keys out of persisted configuration. Set `apiKeyReference` instead
-of `apiKey` and pass a store; the inline key wins when non-empty, otherwise
-the reference resolves on every request:
+Set `apiKeyReference` instead of `apiKey` to keep raw keys out of persisted
+configuration. See the [Secret Storage guide](secret-storage.md).
 
-```swift
-let reference = SecretReference(service: "com.example.app", account: "openai-api-key")
-let configuration = OpenAICompatibleProviderConfiguration(
-    baseURL: URL(string: "https://api.openai.com/v1")!,
-    apiKeyReference: reference,
-    model: "gpt-4o"
-)
-let store: any SecretStore
-#if canImport(Security)
-store = KeychainSecretStore()
-#else
-store = EnvironmentSecretStore()
-#endif
-let provider: any InferenceProvider = .openAICompatible(
-    configuration,
-    secretStore: store
-)
-```
-
-Use ``KeychainSecretStore`` on Apple platforms and
-``EnvironmentSecretStore`` on Linux and CI. Debug descriptions render keys
-as `[redacted]`. See the [Secret Storage guide](secret-storage.md) for the
-full contract, including MCP and web-search wiring.
 
 ## When to use which provider
 
@@ -158,6 +138,15 @@ The provider implements the conversation seams the agent loop prefers:
 - Gemini thought signatures (`extra_content.google.thought_signature`)
   round-trip on tool calls so thinking-model follow-ups are accepted.
 
+## Replies that stop early
+
+- ``AgentResult/finishReason`` is `.maxTokens` when the answer was cut off at the
+  output token limit.
+- Swarm never runs a tool call from a cut-off reply, or one with arguments that
+  aren't valid JSON. The model gets an error as the tool's result and can try again.
+- A stream that ends without a finish reason or `[DONE]` throws
+  ``AgentError/generationFailed(reason:)``.
+
 ## Failover
 
 Wrap providers in ``FailoverProvider`` to try a backup when the primary
@@ -171,6 +160,9 @@ let provider = FailoverProvider(
 )
 let agent = try Agent("Be concise.", inferenceProvider: provider)
 ```
+
+The chain counts as private only when every provider in it is. An agent with
+`privacyRequired` refuses Foundation Models with a cloud fallback.
 
 ## Live Ollama tests
 

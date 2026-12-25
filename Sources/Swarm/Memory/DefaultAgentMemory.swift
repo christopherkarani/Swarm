@@ -36,6 +36,8 @@ public actor DefaultAgentMemory: Memory {
         /// Default `false`. When `true`, the first ContextCore session start
         /// downloads the MiniLM model via
         /// ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``.
+        /// No default model is published yet, so also set
+        /// ``ContextCoreMemoryConfiguration/embeddingModelDelivery``.
         public var downloadsEmbeddingModelAutomatically: Bool {
             get { contextCoreConfiguration.downloadsEmbeddingModelAutomatically }
             set { contextCoreConfiguration.downloadsEmbeddingModelAutomatically = newValue }
@@ -83,7 +85,7 @@ public actor DefaultAgentMemory: Memory {
     /// (platforms without CoreML). Rankings then use hash-seeded pseudo-vectors
     /// and semantic recall quality is degraded. Call
     /// ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``
-    /// to download the model; this property flips in-process after a successful
+    /// with your own source URL and SHA-256 to download a model; this property flips in-process after a successful
     /// delivery. Custom embedding providers injected through
     /// ``ContextCoreMemoryConfiguration`` are treated as available.
     public nonisolated var isSemanticMemoryAvailable: Bool {

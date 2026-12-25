@@ -14,10 +14,6 @@ import Foundation
 enum AgentTurnKernel: Sendable {
     /// How a turn executes the tool loop (REQ-003).
     ///
-    /// Replaces the parallel boolean snapshots (`toolSchemasEmpty`,
-    /// `useProviderOwnedToolLoop`, `streamingToolCalls`, `hasExecutionGate`)
-    /// with one closed enum, so contradictory flag combinations are
-    /// unrepresentable.
     enum TurnMode: Equatable, Sendable {
         /// No host tool schemas and the provider does not own the loop:
         /// one text-only generation, then the turn finishes.
@@ -103,8 +99,6 @@ enum AgentTurnKernel: Sendable {
         }
         return .finishAssistant(content: content)
     }
-
-    // MARK: - Turn steps (REQ-004 boundary)
 
     /// Admission decision for one loop head. The runner passes its own
     /// counters; the kernel admits the next iteration or rejects at the cap.

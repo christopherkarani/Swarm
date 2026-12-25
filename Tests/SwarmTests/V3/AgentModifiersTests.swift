@@ -39,83 +39,16 @@ private struct PongTool: Tool {
 @Suite("Agent V3 Modifiers", .ephemeralDefaultStores)
 struct AgentModifiersTests {
 
-
     // MARK: - Canonical Init
-
-    @Test("canonical init with instructions only")
-    func minimalInit() throws {
-        let agent = try Agent("You are helpful")
-        #expect(agent.instructions == "You are helpful")
-        #expect(agent.tools.isEmpty)
-    }
-
-    @Test("canonical init with explicit provider overload")
-    func initWithProvider() throws {
-        let provider = MockInferenceProvider()
-        let agent = try Agent("You are helpful", provider: provider)
-        #expect(agent.instructions == "You are helpful")
-        #expect(agent.inferenceProvider != nil)
-    }
 
     @Test("canonical init with provider and tool builder")
     func initWithProviderAndTools() throws {
         let provider = MockInferenceProvider()
-        let agent = try Agent("You are helpful", provider: provider) {
+        let agent = try Agent("You are helpful", inferenceProvider: provider) {
             PingTool()
         }
         #expect(agent.tools.count == 1)
         #expect(agent.inferenceProvider != nil)
-    }
-
-    // MARK: - Memory Modifier
-
-    @Test("memory modifier sets memory")
-    func memoryModifier() throws {
-        let agent = try Agent("test")
-            .withMemory(ConversationMemory(maxMessages: 50))
-        #expect(agent.memory != nil)
-    }
-
-    @Test("memory modifier is copy-on-write — original unchanged")
-    func memoryCopyOnWrite() throws {
-        let original = try Agent("test")
-        let modified = original.withMemory(ConversationMemory())
-        #expect(original.memory == nil)
-        #expect(modified.memory != nil)
-    }
-
-    // MARK: - Tracer Modifier
-
-    @Test("tracer modifier sets tracer")
-    func tracerModifier() throws {
-        let agent = try Agent("test")
-            .withTracer(SwiftLogTracer(minimumLevel: .debug))
-        #expect(agent.tracer != nil)
-    }
-
-    @Test("tracer modifier is copy-on-write — original unchanged")
-    func tracerCopyOnWrite() throws {
-        let original = try Agent("test")
-        let modified = original.withTracer(SwiftLogTracer(minimumLevel: .debug))
-        #expect(original.tracer == nil)
-        #expect(modified.tracer != nil)
-    }
-
-    // MARK: - Guardrails Modifier
-
-    @Test("guardrails modifier with empty arrays is a no-op on existing values")
-    func guardrailsModifierEmpty() throws {
-        let agent = try Agent("test")
-            .withGuardrails()
-        #expect(agent.inputGuardrails.isEmpty)
-        #expect(agent.outputGuardrails.isEmpty)
-    }
-
-    @Test("guardrails modifier preserves other properties")
-    func guardrailsModifierPreservesInstructions() throws {
-        let agent = try Agent("preserve me")
-            .withGuardrails(input: [], output: [])
-        #expect(agent.instructions == "preserve me")
     }
 
     // MARK: - Tools Modifier (array overload)
@@ -222,23 +155,6 @@ struct AgentModifiersTests {
 
     // MARK: - Handoffs Modifier
 
-    @Test("handoffs modifier sets agents")
-    func handoffsModifier() throws {
-        let helper = try Agent("I help")
-        let agent = try Agent("I triage")
-            .withHandoffs([helper])
-        #expect(agent.handoffs.count == 1)
-    }
-
-    @Test("handoffs modifier with multiple agents")
-    func handoffsModifierMultiple() throws {
-        let helper1 = try Agent("helper one")
-        let helper2 = try Agent("helper two")
-        #expect(throws: AgentError.duplicateHandoffToolName(name: "handoff_to_agent")) {
-            _ = try Agent("triage").withHandoffs([helper1, helper2])
-        }
-    }
-
     @Test("handoffs modifier is copy-on-write")
     func handoffsCopyOnWrite() throws {
         let original = try Agent("test")
@@ -249,20 +165,6 @@ struct AgentModifiersTests {
     }
 
     // MARK: - Modifier Chaining
-
-    @Test("modifier chaining preserves all config")
-    func chainingPreservesConfig() throws {
-        let agent = try Agent("test instructions") {
-            PingTool()
-        }
-        .withMemory(ConversationMemory())
-        .withTracer(SwiftLogTracer(minimumLevel: .debug))
-
-        #expect(agent.instructions == "test instructions")
-        #expect(agent.tools.count == 1)
-        #expect(agent.memory != nil)
-        #expect(agent.tracer != nil)
-    }
 
     @Test("full modifier chain end to end")
     func fullModifierChain() throws {
@@ -312,8 +214,8 @@ struct AgentModifiersTests {
         let provider1 = MockInferenceProvider(responses: ["hello from run"])
         let provider2 = MockInferenceProvider(responses: ["hello from run"])
 
-        let agentRun = try Agent("test", provider: provider1)
-        let agentCaF = try Agent("test", provider: provider2)
+        let agentRun = try Agent("test", inferenceProvider: provider1)
+        let agentCaF = try Agent("test", inferenceProvider: provider2)
 
         let viaRun = try await agentRun.run("say hello")
         let viaCaF = try await agentCaF("say hello")

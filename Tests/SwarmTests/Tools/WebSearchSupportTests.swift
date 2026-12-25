@@ -8,6 +8,14 @@ import Testing
 
 @Suite("WebSearchSupport")
 struct WebSearchSupportTests {
+    private static func makeFetcher(_ protocolClass: URLProtocol.Type? = nil) -> SafeWebFetcher {
+        let configuration = WebSearchTool.Configuration(apiKey: nil, persistFetchedArtifacts: false, enabled: true)
+        guard let protocolClass else { return SafeWebFetcher(configuration: configuration) }
+        let sessionConfiguration = URLSessionConfiguration.ephemeral
+        sessionConfiguration.protocolClasses = [protocolClass]
+        return SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
+    }
+
     @Test("HTML parser prefers semantic content over boilerplate")
     func htmlParserExtractsStructuredSections() throws {
         let html = """
@@ -89,11 +97,6 @@ struct WebSearchSupportTests {
 
     @Test("Web content extractor can skip raw byte persistence")
     func extractorCanSkipRawPersistence() throws {
-        let rawRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-web-extractor-skip-raw-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: rawRoot.deletingLastPathComponent()) }
-
         let url = try #require(URL(string: "https://docs.example.com/private"))
         let payload = WebFetchPayload(
             requestedURL: url,
@@ -114,23 +117,11 @@ struct WebSearchSupportTests {
         )
 
         #expect(stored.artifact.rawArtifactRef.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: rawRoot.path))
     }
 
     @Test("Safe web fetcher rejects alternate loopback address forms before fetching")
     func fetcherRejectsAlternateLoopbackAddressForms() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-web-fetcher-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-
-        let configuration = WebSearchTool.Configuration(
-            apiKey: nil,
-            persistFetchedArtifacts: false,
-            storeURL: root,
-            enabled: true
-        )
-        let fetcher = SafeWebFetcher(configuration: configuration)
+        let fetcher = Self.makeFetcher()
         let decimalLoopback = try #require(URL(string: "http://2130706433/secret"))
 
         await #expect(throws: AgentError.self) {
@@ -150,20 +141,7 @@ struct WebSearchSupportTests {
         RedirectWebFetchURLProtocol.reset()
         defer { RedirectWebFetchURLProtocol.reset() }
 
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-web-final-url-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-
-        let configuration = WebSearchTool.Configuration(
-            apiKey: nil,
-            persistFetchedArtifacts: false,
-            storeURL: root,
-            enabled: true
-        )
-        let sessionConfiguration = URLSessionConfiguration.ephemeral
-        sessionConfiguration.protocolClasses = [RedirectWebFetchURLProtocol.self]
-        let fetcher = SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
+        let fetcher = Self.makeFetcher(RedirectWebFetchURLProtocol.self)
         let publicURL = try #require(URL(string: "https://example.com/redirected"))
 
         await #expect(throws: AgentError.self) {
@@ -190,20 +168,7 @@ struct WebSearchSupportTests {
                 tracestate: "rojo=00f067aa0ba902b7"
             )
         )
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-web-traceparent-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-
-        let configuration = WebSearchTool.Configuration(
-            apiKey: nil,
-            persistFetchedArtifacts: false,
-            storeURL: root,
-            enabled: true
-        )
-        let sessionConfiguration = URLSessionConfiguration.ephemeral
-        sessionConfiguration.protocolClasses = [TraceparentWebFetchURLProtocol.self]
-        let fetcher = SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
+        let fetcher = Self.makeFetcher(TraceparentWebFetchURLProtocol.self)
         let url = try #require(URL(string: "https://example.com/docs"))
 
         _ = try await TraceContextHeaders.withCurrent(headers) {
@@ -219,20 +184,7 @@ struct WebSearchSupportTests {
         CancellableWebFetchURLProtocol.reset()
         defer { CancellableWebFetchURLProtocol.reset() }
 
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-web-cancellation-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-
-        let configuration = WebSearchTool.Configuration(
-            apiKey: nil,
-            persistFetchedArtifacts: false,
-            storeURL: root,
-            enabled: true
-        )
-        let sessionConfiguration = URLSessionConfiguration.ephemeral
-        sessionConfiguration.protocolClasses = [CancellableWebFetchURLProtocol.self]
-        let fetcher = SafeWebFetcher(configuration: configuration, sessionConfiguration: sessionConfiguration)
+        let fetcher = Self.makeFetcher(CancellableWebFetchURLProtocol.self)
         let url = try #require(URL(string: "https://example.com/slow"))
 
         let fetchTask = Task {

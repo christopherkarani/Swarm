@@ -44,6 +44,50 @@ struct HTTPMCPServerModernizationTests {
         }
     }
 
+    @Test("listTools reads every page")
+    func listToolsFollowsCursor() async throws {
+        let session = try makeSession { _, body in
+            let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let cursor = (request["params"] as? [String: Any])?["cursor"] as? String
+            var result: [String: Any] = ["tools": [["name": cursor ?? "first", "inputSchema": ["type": "object"]]]]
+            result["nextCursor"] = switch cursor {
+            case nil: "second"
+            case "second": "third"
+            default: nil
+            }
+            return try jsonResponse(id: request["id"] as? String ?? "1", result: result)
+        }
+        defer { ModernizationURLProtocol.reset() }
+        let server = try HTTPMCPServer(
+            url: URL(string: "https://mcp.example.com/api")!,
+            name: "pages",
+            maxRetries: 0,
+            session: session
+        )
+
+        #expect(try await server.listTools().map(\.name) == ["first", "second", "third"])
+    }
+
+    @Test("A cursor that repeats ends in an error")
+    func repeatedCursorThrows() async throws {
+        let session = try makeSession { _, body in
+            let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            return try jsonResponse(
+                id: request["id"] as? String ?? "1",
+                result: ["tools": [[String: Any]](), "nextCursor": "again"]
+            )
+        }
+        defer { ModernizationURLProtocol.reset() }
+        let server = try HTTPMCPServer(
+            url: URL(string: "https://mcp.example.com/api")!,
+            name: "loop",
+            maxRetries: 0,
+            session: session
+        )
+
+        await #expect(throws: MCPError.self) { try await server.listTools() }
+    }
+
     @Test("callTool unwraps a single text content block")
     func callToolUnwrapsTextContent() async throws {
         let session = try makeSession { _, body in
@@ -256,6 +300,56 @@ struct HTTPMCPServerModernizationTests {
 
         let tools = try await server.listTools()
         #expect(tools.isEmpty)
+    }
+
+    @Test("SSE streams with other messages around the response are decoded")
+    func sseResponseIsFoundAmongOtherMessages() async throws {
+        let session = try makeSession { _, body in
+            let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let id = request["id"] as? String ?? "1"
+            let events = [
+                ": keep-alive",
+                #"data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1}}"#,
+                #"data: {"jsonrpc":"2.0","id":"\#(id)","method":"sampling/createMessage","params":{}}"#,
+                #"data: {"jsonrpc":"2.0","id":"other","result":{"content":[]}}"#,
+                "event: message\r\nid: 7\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"\(id)\",\r\n"
+                    + "data:\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"line\u{2028}separator\"}]}}",
+                #"data: {"jsonrpc":"2.0","method":"notifications/message","params":{}}"#,
+            ]
+            let response = HTTPURLResponse(
+                url: URL(string: "https://mcp.example.com/api")!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "text/event-stream"]
+            )!
+            return (response, Data(events.map { $0 + "\r\n\r\n" }.joined().utf8))
+        }
+        defer { ModernizationURLProtocol.reset() }
+
+        let server = try HTTPMCPServer(
+            url: URL(string: "https://mcp.example.com/api")!,
+            name: "sse-multi-test",
+            maxRetries: 0,
+            session: session
+        )
+
+        let result = try await server.callTool(name: "echo", arguments: [:])
+        #expect(result == .string("line\u{2028}separator"))
+    }
+
+    @Test("SSE events split on every line ending", arguments: ["\n", "\r\n", "\r"])
+    func sseEventsSplitOnEveryLineEnding(lineEnding: String) {
+        let lines = ["\u{FEFF}data: a", ":comment", "data:b", "", "event: ping", "", "data:  c", "database: x", "data"]
+        let payloads = MCPWireCodec.sseEventPayloads(in: Data(lines.joined(separator: lineEnding).utf8))
+        #expect(payloads.map { String(decoding: $0, as: UTF8.self) } == ["a\nb", " c\n"])
+    }
+
+    @Test("SSE stream without a matching response fails")
+    func sseWithoutMatchingResponseFails() {
+        let body = Data("data: {\"jsonrpc\":\"2.0\",\"id\":\"other\",\"result\":{}}\n\n".utf8)
+        #expect(throws: MCPError.self) {
+            _ = try MCPWireCodec.response(to: "mine", fromSSE: body, decoder: JSONDecoder())
+        }
     }
 
     private func makeSession(

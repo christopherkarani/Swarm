@@ -24,10 +24,6 @@ private actor NativeStructuredConversationProvider: InferenceProvider {
         self.structuredResult = structuredResult
     }
 
-    func generate(prompt _: String, options _: InferenceOptions) async throws -> String {
-        structuredResult.rawJSON
-    }
-
     func generate(messages _: [InferenceMessage], options _: InferenceOptions) async throws -> String {
         structuredResult.rawJSON
     }
@@ -38,12 +34,6 @@ private actor NativeStructuredConversationProvider: InferenceProvider {
         options _: InferenceOptions
     ) async throws -> InferenceResponse {
         InferenceResponse(content: structuredResult.rawJSON, finishReason: .completed)
-    }
-
-    nonisolated func stream(prompt _: String, options _: InferenceOptions) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.finish(throwing: AgentError.internalError(reason: "Unexpected streaming call"))
-        }
     }
 
     func generateStructured(

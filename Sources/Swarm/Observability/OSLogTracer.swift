@@ -21,7 +21,7 @@
     /// ## Features
     ///
     /// - **Unified Logging**: Events are logged to Apple's unified logging system
-    /// - **Signpost Intervals**: LegacyAgent and tool executions create signpost intervals for Instruments
+    /// - **Signpost Intervals**: Agent and tool executions create signpost intervals for Instruments
     /// - **Configurable Filtering**: Set minimum log level to reduce noise
     /// - **Subsystem Organization**: Events are organized by subsystem and category
     ///
@@ -80,16 +80,12 @@
             // Filter events below minimum level
             guard event.level >= minimumLevel else { return }
 
-            // Map event level to OSLogType
             let logType = mapEventLevelToOSLogType(event.level)
 
-            // Format the log message
             let message = formatLogMessage(event)
 
-            // Emit the log message
             logger.log(level: logType, "\(message, privacy: .private)")
 
-            // Handle signpost intervals if enabled
             if emitSignposts {
                 handleSignpostEvent(event)
             }
@@ -97,10 +93,8 @@
 
         // MARK: Private
 
-        /// The underlying logger for emitting log messages.
         private let logger: Logger
 
-        /// The signposter for creating performance intervals.
         private let signposter: OSSignposter
 
         /// The subsystem identifier for this tracer.
@@ -109,10 +103,8 @@
         /// The category within the subsystem.
         private let category: String
 
-        /// The minimum event level to log. Events below this level are discarded.
         private let minimumLevel: EventLevel
 
-        /// Whether to emit signpost intervals for span-based events.
         private let emitSignposts: Bool
 
         /// Active signpost intervals tracked by span ID.
@@ -121,13 +113,6 @@
         // MARK: - Private Helpers
 
         /// Maps an EventLevel to the corresponding OSLogType.
-        ///
-        /// Mapping:
-        /// - `.trace`, `.debug` → `.debug`
-        /// - `.info` → `.info`
-        /// - `.warning` → `.default`
-        /// - `.error` → `.error`
-        /// - `.critical` → `.fault`
         private func mapEventLevelToOSLogType(_ level: EventLevel) -> OSLogType {
             switch level {
             case .debug,
@@ -211,8 +196,8 @@
 
             switch event.kind {
             case .agentStart:
-                name = "LegacyAgent Execution"
-                description = event.agentName ?? "Unknown LegacyAgent"
+                name = "Agent Execution"
+                description = event.agentName ?? "Unknown Agent"
             case .toolCall:
                 name = "Tool Execution"
                 description = event.toolName ?? "Unknown Tool"
@@ -240,7 +225,7 @@
             case .agentCancelled,
                  .agentComplete,
                  .agentError:
-                name = "LegacyAgent Execution"
+                name = "Agent Execution"
                 description = TraceEventPublicLogSanitizer.message(for: event)
             case .toolError,
                  .toolResult:

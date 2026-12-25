@@ -75,12 +75,10 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
     /// Recorded structured tool-call generations for verification.
     public private(set) var toolCallMessageCalls: [(messages: [InferenceMessage], tools: [ToolSchema], options: InferenceOptions)] = []
 
-    /// Gets the number of prompt-based generate calls made.
     public var generateCallCount: Int {
         generateCalls.count
     }
 
-    /// Gets the last prompt-based generate call, if any.
     public var lastGenerateCall: (prompt: String, options: InferenceOptions)? {
         generateCalls.last
     }
@@ -98,7 +96,6 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
 
     // MARK: - Initialization
 
-    /// Creates a new mock inference provider.
     public init(capabilities: InferenceProviderCapabilities = []) {
         self.capabilities = capabilities
     }
@@ -115,13 +112,11 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
 
     // MARK: - Configuration Methods
 
-    /// Sets the responses to return in sequence.
     public func setResponses(_ responses: [String]) {
         self.responses = responses
         responseIndex = 0
     }
 
-    /// Sets structured responses to return from `generateWithToolCalls`.
     public func setToolCallResponses(_ responses: [InferenceResponse]) {
         toolCallResponses = responses
         toolCallResponseIndex = 0
@@ -132,13 +127,11 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
         errorToThrow = error
     }
 
-    /// Sets a finite sequence of errors to throw before succeeding.
     public func setErrorSequence(_ errors: [Error]) {
         errorSequence = errors
         errorSequenceIndex = 0
     }
 
-    /// Sets the response delay.
     public func setDelay(_ delay: Duration) {
         responseDelay = delay
     }
@@ -248,23 +241,6 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
 
     // MARK: - Test Helpers
 
-    /// Resets all recorded calls and response index.
-    public func reset() {
-        responseIndex = 0
-        toolCallResponseIndex = 0
-        generateCalls = []
-        streamCalls = []
-        generateMessageCalls = []
-        streamMessageCalls = []
-        toolCallCalls = []
-        toolCallMessageCalls = []
-        tokenCountCalls = []
-        toolCallResponses = []
-        errorToThrow = nil
-        errorSequence = []
-        errorSequenceIndex = 0
-    }
-
     /// Configures the mock for a simple tool calling sequence.
     /// - Parameters:
     ///   - toolCalls: Tool calls to simulate, with tool name and arguments.
@@ -301,15 +277,9 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
         toolCallResponseIndex = 0
     }
 
-    /// Configures the mock to always return tool calls (never finish with a text response).
-    /// - Parameter toolName: The name of the tool to call in each response.
-    ///
-    /// This simulates an agent that keeps calling tools and never produces a final answer,
-    /// which triggers `maxIterationsExceeded` when the iteration limit is reached.
-    ///
-    /// - Note: Only one tool call is scripted; later turns fall back to a
-    ///   text answer. Script repeated copies via `setToolCallResponses` to
-    ///   exercise `toolCallLoopDetected`.
+    /// Scripts one tool call to `toolName`; later turns fall back to a text answer.
+    /// Script repeated copies via `setToolCallResponses` to exercise
+    /// `toolCallLoopDetected`.
     public func configureInfiniteToolCalling(toolName: String = "noop") {
         let loopingToolCall = InferenceResponse(
             content: nil,
@@ -329,13 +299,10 @@ public actor MockInferenceProvider: InferenceProvider, PromptTokenCounter {
 
     // MARK: Private
 
-    /// Current index in the responses array.
     private var responseIndex = 0
 
-    /// Current index in the tool call responses array.
     private var toolCallResponseIndex = 0
 
-    /// Current index in the scripted error sequence.
     private var errorSequenceIndex = 0
 
     private func consumeScriptedError() throws {

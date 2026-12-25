@@ -1,9 +1,4 @@
 // WaxChat — on-device chat AI using Swarm + Foundation Models + websearch + Wax memory.
-//
-// Usage:
-//   swift run WaxChat              # live Foundation Models when available
-//   swift run WaxChat --demo       # scripted provider (always deterministic)
-//   swift run WaxChat --help
 
 import Foundation
 import Swarm
@@ -15,7 +10,7 @@ struct WaxChatMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("WaxChat error: \(error)\n", stderr)
+            printError("WaxChat error: \(error)\n")
             exit(1)
         }
     }
@@ -61,4 +56,9 @@ private func run(arguments: [String]) async throws {
         configuration: configuration,
         printStream: true
     )
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

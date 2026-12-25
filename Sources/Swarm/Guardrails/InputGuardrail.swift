@@ -91,27 +91,6 @@ public typealias InputValidationHandler = @Sendable (String, AgentContext?) asyn
 ///         GuardrailError.inputTripwireTriggered
 /// ```
 ///
-/// ## Composing Guardrails
-///
-/// Multiple guardrails can be composed to create comprehensive validation:
-///
-/// ```swift
-/// extension InputGuardrail where Self == InputGuard {
-///     /// Combined validation pipeline
-///     static func standardValidation(maxLength: Int = 5000) -> some InputGuardrail {
-///         [
-///             InputGuard.notEmpty(),
-///             InputGuard.maxLength(maxLength),
-///             InputGuard.custom("no_scripts") { input in
-///                 input.contains("<script")
-///                     ? .tripwire(message: "Scripts not allowed")
-///                     : .passed()
-///             }
-///         ]
-///     }
-/// }
-/// ```
-///
 /// ## Error Handling
 ///
 /// When a guardrail detects a violation, it returns ``GuardrailResult/tripwire(message:outputInfo:metadata:)``.
@@ -244,18 +223,6 @@ public struct InputGuard: InputGuardrail, Sendable {
     /// - Parameters:
     ///   - name: The unique name for this guard
     ///   - validate: Closure that receives input string and optional context
-    ///
-    /// Example:
-    /// ```swift
-    /// let guardrail = InputGuard("rate_limit") { input, context in
-    ///     let count = await context?.get("count")?.intValue ?? 0
-    ///     if count > 100 {
-    ///         return .tripwire(message: "Rate limit exceeded")
-    ///     }
-    ///     await context?.set("count", value: .int(count + 1))
-    ///     return .passed()
-    /// }
-    /// ```
     public init(
         _ name: String,
         _ validate: @escaping @Sendable (String, AgentContext?) async throws -> GuardrailResult
@@ -329,17 +296,6 @@ public extension InputGuard {
     ///
     /// - Parameter name: Optional custom name (default: "NotEmptyGuardrail")
     /// - Returns: An ``InputGuard`` configured with non-empty validation
-    ///
-    /// Example:
-    /// ```swift
-    /// let agent = Agent(
-    ///     instructions: "Assistant",
-    ///     inputGuardrails: [
-    ///         InputGuard.notEmpty(),
-    ///         InputGuard.maxLength(5000)
-    ///     ]
-    /// )
-    /// ```
     ///
     /// The following inputs would trigger the tripwire:
     /// - `""` (empty string)

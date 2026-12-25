@@ -2,6 +2,7 @@
 import Foundation
 @testable import Swarm
 import Testing
+import Wax
 
 @Suite("WaxMemory Tests")
 struct WaxMemoryTests {
@@ -127,6 +128,33 @@ struct WaxMemoryTests {
     }
     #endif
 
+    @Test("a message that Wax split into chunks reloads in full")
+    func longMessageReloadsInFull() async throws {
+        let url = try makeTemporaryWaxURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let id = UUID()
+        let content = (0 ..< 2000).map { "word\($0)" }.joined(separator: " ")
+
+        // Written through Wax, as `WaxMemory.add` does, but without the text
+        // index that Wax can't store on Linux.
+        var config = Wax.Memory.Config.default
+        config.enableTextSearch = false
+        config.enableVectorSearch = false
+        let store = try await Wax.Memory(at: url, config: config)
+        try await store.save(content, metadata: [
+            "message_id": id.uuidString,
+            "role": "user",
+            "timestamp": "2026-01-01T00:00:00Z",
+        ])
+        try await store.flush()
+        #expect(await store.stats().frameCount > 2)
+        try await store.close()
+
+        let messages = try await WaxMemory(url: url).allMessages()
+        #expect(messages.map(\.id) == [id])
+        #expect(messages.first?.content == content)
+    }
+
     @Test("distinctive search terms include four character words")
     func distinctiveSearchTermsIncludeFourCharacterWords() {
         let terms = WaxMemory.distinctiveSearchTerms(in: "The quick brown fox jumps")
@@ -180,7 +208,7 @@ struct WaxMemoryTests {
     }
 }
 
-private func makeTemporaryWaxURL() throws -> URL {
+func makeTemporaryWaxURL() throws -> URL {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "swarm-wax-memory-tests-\(UUID().uuidString)",
         isDirectory: true

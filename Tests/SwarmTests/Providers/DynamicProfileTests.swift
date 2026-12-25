@@ -53,10 +53,10 @@ struct DynamicProfileTests {
         #expect(combined.contains(where: { $0.role == .tool }) == false)
     }
 
-    @Test("DynamicInstructions merge concatenates text and tools")
+    @Test("AgentInstructions merge concatenates text and tools")
     func instructionsMerge() {
-        let base = DynamicInstructions("You are a craft facilitator.", tools: ["title"])
-        let expert = DynamicInstructions("You know origami folds.", tools: ["fold_db", "title"])
+        let base = AgentInstructions("You are a craft facilitator.", tools: ["title"])
+        let expert = AgentInstructions("You know origami folds.", tools: ["fold_db", "title"])
         let merged = base + expert
 
         #expect(merged.text.contains("craft facilitator"))
@@ -64,10 +64,10 @@ struct DynamicProfileTests {
         #expect(merged.toolNames == ["title", "fold_db"])
     }
 
-    @Test("Profile from DynamicInstructions sets tool filter")
+    @Test("AgentProfile from AgentInstructions sets tool filter")
     func profileFromInstructions() {
-        let instructions = DynamicInstructions("Brainstorm ideas.", tools: ["title", "search"])
-        let profile = Profile(id: "brainstorm", dynamicInstructions: instructions)
+        let instructions = AgentInstructions("Brainstorm ideas.", tools: ["title", "search"])
+        let profile = AgentProfile(id: "brainstorm", dynamicInstructions: instructions)
 
         #expect(profile.id == "brainstorm")
         #expect(profile.instructions.contains("Brainstorm"))
@@ -94,9 +94,9 @@ struct DynamicProfileTests {
         let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
             switch phase {
             case .a:
-                Profile(id: "a", instructions: "Phase A")
+                AgentProfile(id: "a", instructions: "Phase A")
             case .b:
-                Profile(id: "b", instructions: "Phase B", history: .dropToolTranscript)
+                AgentProfile(id: "b", instructions: "Phase B", history: .dropToolTranscript)
             }
         }
 
@@ -112,7 +112,7 @@ struct DynamicProfileTests {
         let profile = ClosureDynamicProfile {
             let n = counter.current
             counter.current = n + 1
-            return Profile(id: "n\(n)", instructions: "turn \(n)")
+            return AgentProfile(id: "n\(n)", instructions: "turn \(n)")
         }
 
         #expect(profile.resolve().id == "n0")
@@ -123,7 +123,7 @@ struct DynamicProfileTests {
 
     @Test("DynamicProfileResolution applies full stack")
     func resolutionStack() {
-        let profile = Profile(
+        let profile = AgentProfile(
             id: "review",
             instructions: "Review carefully.",
             toolFilter: .only(["calc"]),
@@ -132,6 +132,7 @@ struct DynamicProfileTests {
         )
 
         let messages: [InferenceMessage] = [
+            .system("Agent rules."),
             .user("hi"),
             .assistant("", toolCalls: [.init(name: "search", arguments: [:])]),
             .tool(name: "search", content: "data"),
@@ -153,24 +154,61 @@ struct DynamicProfileTests {
         #expect(applied.tools.map(\.name) == ["calc"])
         #expect(applied.options.temperature == 0.1)
         #expect(applied.messages.contains(where: { $0.role == .tool }) == false)
-        #expect(applied.instructions?.contains("Base agent.") == true)
-        #expect(applied.instructions?.contains("Review carefully.") == true)
-
-        let withSystem = DynamicProfileResolution.messagesByInjectingInstructions(
-            applied.instructions,
-            into: applied.messages
-        )
-        #expect(withSystem.first?.role == .system)
-        #expect(withSystem.first?.content.contains("Review carefully.") == true)
+        #expect(applied.instructions == "Base agent.\n\nAgent rules.\n\nReview carefully.")
+        #expect(applied.messages.first?.role == .system)
+        #expect(applied.messages.first?.content == applied.instructions)
+        #expect(applied.messages.filter { $0.role == .system }.count == 1)
     }
 
-    @Test("StaticDynamicProfile is stable")
-    func staticProfile() {
-        let profile = StaticDynamicProfile(
-            Profile(id: "fixed", instructions: "Always this.")
+    @Test("A short history never drops the agent's instructions")
+    func historyPolicyKeepsInstructions() {
+        let applied = DynamicProfileResolution.apply(
+            AgentProfile(id: "short", instructions: "", history: .keepLast(count: 1)),
+            messages: [.system("Agent rules."), .user("old"), .assistant("reply"), .user("new")],
+            tools: [],
+            options: .default,
+            baseInstructions: nil
         )
-        #expect(profile.resolve().id == "fixed")
-        #expect(profile.resolve().instructions == "Always this.")
+        #expect(applied.messages.map(\.content) == ["Agent rules.", "new"])
+        #expect(applied.instructions == "Agent rules.")
+    }
+
+    @Test("The history policy never drops the turn that is still running", arguments: [
+        (ProfileHistoryPolicy.dropToolTranscript, ["old", "reply", "new"]),
+        (.keepLast(count: 0), ["new"]),
+        (.keepLast(count: 1), ["new"]),
+        (.dropToolTranscriptAndKeepLast(count: 2), ["reply", "new"]),
+    ])
+    func historyPolicyKeepsCurrentTurn(policy: ProfileHistoryPolicy, history: [String]) {
+        let currentTurn: [InferenceMessage] = [
+            .assistant("", toolCalls: [.init(id: "2", name: "search", arguments: [:])]),
+            .tool(name: "search", content: "new data", toolCallID: "2"),
+        ]
+        let applied = DynamicProfileResolution.apply(
+            AgentProfile(id: "review", instructions: "", history: policy),
+            messages: [
+                .user("old"),
+                .assistant("", toolCalls: [.init(id: "1", name: "search", arguments: [:])]),
+                .tool(name: "search", content: "old data", toolCallID: "1"),
+                .assistant("reply"),
+                .user("new"),
+            ] + currentTurn,
+            tools: [],
+            options: .default,
+            baseInstructions: nil
+        )
+        #expect(applied.messages.dropLast(2).map(\.content) == history)
+        #expect(Array(applied.messages.suffix(2)) == currentTurn)
+    }
+
+    @Test("Without a profile or provider instructions, messages stay as they are")
+    func noProfileKeepsMessages() {
+        let messages: [InferenceMessage] = [.user("hi"), .assistant("hello"), .user("bye")]
+        let applied = DynamicProfileResolution.apply(
+            nil, messages: messages, tools: [], options: .default, baseInstructions: nil
+        )
+        #expect(applied.messages == messages)
+        #expect(applied.instructions == nil)
     }
 }
 
@@ -181,7 +219,7 @@ struct DynamicProfileFoundationModelsTests {
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
     func providerCarriesProfile() {
         let profile = StaticDynamicProfile(
-            Profile(id: "coach", instructions: "Be a craft coach.")
+            AgentProfile(id: "coach", instructions: "Be a craft coach.")
         )
         let provider = FoundationModelsInferenceProvider(profile: profile)
         #expect(provider.modelName == "systemLanguageModel/coach")
@@ -204,13 +242,13 @@ struct DynamicProfileFoundationModelsTests {
         let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
             switch phase {
             case .short:
-                Profile(
+                AgentProfile(
                     id: "short",
                     instructions: "Reply with exactly one word: PING",
                     generation: .init(temperature: 0)
                 )
             case .long:
-                Profile(
+                AgentProfile(
                     id: "long",
                     instructions: "Reply with exactly one word: PONG",
                     generation: .init(temperature: 0)

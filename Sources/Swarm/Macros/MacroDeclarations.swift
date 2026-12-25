@@ -157,7 +157,7 @@ public macro Parameter(
 
 // MARK: - @AgentActor Macro
 
-/// Generates a complete LegacyAgent implementation from an actor with a process() method.
+/// Makes an actor with a `process(_:)` method an ``AgentRuntime``.
 ///
 /// ## Parameters
 /// - `instructions`: The system instructions for the agent (required).
@@ -196,10 +196,10 @@ public macro AgentActor(
     generateBuilder: Bool = true
 ) = #externalMacro(module: "SwarmMacros", type: "AgentMacro")
 
-/// A macro that generates LegacyAgent protocol conformance for an actor.
+/// Makes an actor with a `process(_:)` method an ``AgentRuntime``.
 ///
 /// The `@AgentActor` macro reduces boilerplate when creating agents by:
-/// - Generating all LegacyAgent protocol property requirements
+/// - Generating the properties that ``AgentRuntime`` requires
 /// - Creating a standard initializer
 /// - Implementing `run()`, `stream()`, and `cancel()` methods
 ///
@@ -246,7 +246,7 @@ public macro AgentActor(
 /// - `run(_ input:session:observer:)` - Calls your `process()` method
 /// - `stream(_ input:session:observer:)` - Wraps run() in tracked async stream
 /// - `cancel()` - Cancellation support
-/// - `LegacyAgent` conformance
+/// - `AgentRuntime` conformance
 ///
 /// ## Requirements
 ///

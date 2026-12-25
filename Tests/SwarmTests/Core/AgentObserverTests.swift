@@ -4,15 +4,6 @@ import Testing
 @Suite("AgentObserver", .ephemeralDefaultStores)
 struct AgentObserverTests {
 
-    @Test("AgentObserver conformance works")
-    func observerConformance() async throws {
-        struct TestObserver: AgentObserver {
-            func onAgentStart(context: AgentContext?, agent: any AgentRuntime, input: String) async {}
-        }
-        let observer = TestObserver()
-        await observer.onAgentStart(context: nil, agent: MockAgentRuntime(response: ""), input: "test")
-    }
-
     @Test("observed(by:) wraps agent and calls observer")
     func observedByFluent() async throws {
         let mock = MockInferenceProvider()
@@ -80,20 +71,6 @@ struct AgentObserverTests {
 
         #expect(await observer.startCount == 2)
         #expect(await observer.endCount == 2)
-    }
-
-    @Test("LoggingObserver conforms to AgentObserver")
-    func loggingObserverConformance() {
-        let _: any AgentObserver = LoggingObserver()
-    }
-
-    @Test("run with observer: parameter compiles")
-    func runWithObserverParam() async throws {
-        let mock = MockInferenceProvider()
-        await mock.setResponses(["ok"])
-        let agent = try Agent(instructions: "test", inferenceProvider: mock)
-        let observer = LoggingObserver()
-        _ = try await agent.run("hello", observer: observer)
     }
 }
 

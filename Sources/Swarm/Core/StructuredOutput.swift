@@ -73,17 +73,23 @@ public struct StructuredOutputResult: Sendable, Equatable, Codable {
     /// ``StructuredAgentResult/structuredOutput`` and as
     /// `structured_output.source` on ``AgentResult/metadata``.
     public var source: Source
+    /// Tokens the request used, when the provider reports them.
+    ///
+    /// An agent moves this value to ``AgentResult/tokenUsage``.
+    public var usage: TokenUsage?
 
     public init(
         format: StructuredOutputFormat,
         rawJSON: String,
         value: SendableValue,
-        source: Source
+        source: Source,
+        usage: TokenUsage? = nil
     ) {
         self.format = format
         self.rawJSON = rawJSON
         self.value = value
         self.source = source
+        self.usage = usage
     }
 }
 
@@ -185,14 +191,7 @@ enum StructuredOutputParser {
         source: StructuredOutputResult.Source
     ) throws -> StructuredOutputResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = trimmed.data(using: .utf8) else {
-            return try parseFailure(
-                assistantText: text,
-                request: request,
-                source: source,
-                reason: "Structured output is not valid UTF-8"
-            )
-        }
+        let data = Data(trimmed.utf8)
 
         do {
             let object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])

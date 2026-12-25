@@ -1,16 +1,4 @@
 // MultiAgentPipeline — Swarm multi-agent + durable workflow demo.
-//
-// Demonstrates:
-// - Sequential Workflow steps (research → write)
-// - Parallel fan-out with structured merge
-// - Durable checkpoint + resume
-// - Foundation Models for live on-device runs (optional)
-// - Deterministic `--demo` mode for CI (scripted providers, no keys)
-//
-// Usage:
-//   swift run MultiAgentPipeline --demo
-//   swift run MultiAgentPipeline              # live FM when available
-//   swift run MultiAgentPipeline --help
 
 import Foundation
 import Swarm
@@ -21,7 +9,7 @@ struct MultiAgentPipelineMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("MultiAgentPipeline error: \(error)\n", stderr)
+            printError("MultiAgentPipeline error: \(error)\n")
             exit(1)
         }
     }
@@ -69,35 +57,29 @@ private func run(arguments: [String]) async throws {
         modeLabel = "demo (scripted)"
     } else {
         #if canImport(FoundationModels)
-            if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-                guard let fm = FoundationModelsInferenceProvider.ifAvailable() else {
-                    fputs(
-                        "Foundation Models unavailable. Re-run with --demo.\n",
-                        stderr
-                    )
-                    exit(2)
-                }
-                // Separate provider instances keep session state isolated per agent.
-                researchProvider = FoundationModelsInferenceProvider(
-                    configuration: .init(instructions: "Extract 3 short factual bullets.")
+            guard let fm = FoundationModelsInferenceProvider.ifAvailable() else {
+                printError(
+                    "Foundation Models unavailable. Re-run with --demo.\n"
                 )
-                writerProvider = FoundationModelsInferenceProvider(
-                    configuration: .init(instructions: "Write one concise paragraph from research notes.")
-                )
-                parallelA = fm
-                parallelB = FoundationModelsInferenceProvider(
-                    configuration: .init(instructions: "Be skeptical and concise.")
-                )
-                durableProvider = FoundationModelsInferenceProvider(
-                    configuration: .init(instructions: "Reply with a single status word.")
-                )
-                modeLabel = "foundation-models (live)"
-            } else {
-                fputs("OS below Foundation Models availability. Use --demo.\n", stderr)
                 exit(2)
             }
+            // Separate provider instances keep session state isolated per agent.
+            researchProvider = FoundationModelsInferenceProvider(
+                configuration: .init(instructions: "Extract 3 short factual bullets.")
+            )
+            writerProvider = FoundationModelsInferenceProvider(
+                configuration: .init(instructions: "Write one concise paragraph from research notes.")
+            )
+            parallelA = fm
+            parallelB = FoundationModelsInferenceProvider(
+                configuration: .init(instructions: "Be skeptical and concise.")
+            )
+            durableProvider = FoundationModelsInferenceProvider(
+                configuration: .init(instructions: "Reply with a single status word.")
+            )
+            modeLabel = "foundation-models (live)"
         #else
-            fputs("FoundationModels not importable. Use --demo.\n", stderr)
+            printError("FoundationModels not importable. Use --demo.\n")
             exit(2)
         #endif
     }
@@ -233,4 +215,9 @@ private enum PipelineError: Error, CustomStringConvertible {
         case let .unexpected(message): message
         }
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

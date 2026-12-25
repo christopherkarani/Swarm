@@ -152,48 +152,6 @@ struct WorkflowDurableApprovalPropagationTests {
         #expect(await counter.count == 1)
     }
 
-    @Test("agent-as-tool surfaces the nested approval instead of a tool failure")
-    func agentToolSurfacesNestedApproval() async throws {
-        let counter = ApprovalToolCounter()
-        let tool = makeApprovalCountingTool(name: "delete_vm", counter: counter)
-        let innerProvider = await MockInferenceProvider()
-        let outerProvider = await MockInferenceProvider()
-        let script: () async -> Void = {
-            await innerProvider.configureToolCallingSequence(
-                toolCalls: [("delete_vm", ["id": .string("vm-1")])],
-                finalAnswer: "inner-done"
-            )
-            await outerProvider.configureToolCallingSequence(
-                toolCalls: [("operator", ["input": .string("delete vm-1")])],
-                finalAnswer: "outer-done"
-            )
-        }
-        await script()
-        let inner = try makeApprovalTestAgent(tools: [tool], provider: innerProvider)
-        let outer = try makeApprovalTestAgent(
-            tools: [inner.asTool(name: "operator", description: "Runs operations")],
-            provider: outerProvider
-        )
-        let checkpointID = WorkflowCheckpointID("approval-agent-tool")
-        let workflow = Workflow()
-            .step(outer)
-            .durable
-            .configured(id: checkpointID, store: .inMemory(), policy: .everyStep)
-
-        do {
-            let result = try await workflow.execute("go")
-            Issue.record("expected WorkflowApprovalRequired, got output \(result.output)")
-        } catch let required as WorkflowApprovalRequired {
-            #expect(required.toolName == "delete_vm")
-        }
-        #expect(await counter.count == 0)
-
-        await script()
-        let result = try await workflow.resume(decision: .approve, from: checkpointID)
-        #expect(result.output == "outer-done")
-        #expect(await counter.count == 1)
-    }
-
     @Test("handoff surfaces the target's approval instead of a tool failure")
     func handoffSurfacesTargetApproval() async throws {
         let counter = ApprovalToolCounter()

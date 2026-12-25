@@ -5,7 +5,7 @@ import FoundationModels
 
 /// Apple `LanguageModelSession.DynamicProfile` rendering one resolved Swarm turn.
 ///
-/// This **is** Apple's type (unlike Swarm ``DynamicProfile``): the builder
+/// This **is** Apple's type (unlike Swarm ``DynamicAgentProfile``): the builder
 /// evaluates to exactly one `Profile` — instructions plus the bound tools —
 /// with the resolved model and generation knobs applied as modifiers.
 /// ``FoundationModelsSessionModel`` builds owned-loop sessions from this via
@@ -33,7 +33,17 @@ struct FoundationModelsNativeDynamicProfile: LanguageModelSession.DynamicProfile
         .temperature(snapshot.temperature)
         .maximumResponseTokens(snapshot.maxTokens)
         .reasoningLevel(snapshot.reasoning?.appleReasoningLevel)
-        .toolCallingMode(FoundationModelsGenerationOptions.toolCallingMode(for: snapshot.toolChoice))
+        .toolCallingMode(FoundationModelsGenerationOptions.toolCallingMode(for: toolChoice))
+    }
+
+    /// Apple reads `body` again before each model call of the loop. A required
+    /// tool call is met by the first one; required for good, the model could
+    /// never answer.
+    var toolChoice: ToolChoice? {
+        if snapshot.toolChoice == .required, FoundationModelsToolBridge.hasRunTool(in: tools) {
+            return .auto
+        }
+        return snapshot.toolChoice
     }
 }
 #endif

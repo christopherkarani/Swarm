@@ -48,6 +48,14 @@ public struct InferenceProviderCapabilities: OptionSet, Sendable, Hashable {
     /// Provider can consume ``InferenceMessage/Attachment`` image sidecars.
     /// Providers without this bit must ignore image attachments.
     public static let multimodalImages = Self(rawValue: 1 << 8)
+
+    /// `generateWithToolCalls` and `streamWithToolCalls` accept an empty tool list.
+    ///
+    /// An agent without tools then uses these methods instead of `generate` and
+    /// `stream`, which return only text. The result keeps the token usage and
+    /// the finish reason. Leave the bit out if your service rejects a request
+    /// with an empty tool list.
+    public static let emptyToolLists = Self(rawValue: 1 << 9)
 }
 
 public extension InferenceProviderCapabilities {
@@ -335,7 +343,6 @@ public extension InferenceProvider {
         if capabilities.contains(.providerOwnedToolLoop) {
             throw AgentError.providerOwnedToolLoopRequiresExecutor
         }
-        _ = toolExecutor
         return try await generateWithToolCalls(messages: messages, tools: tools, options: options)
     }
 
@@ -413,7 +420,7 @@ public extension InferenceProvider {
 /// route the finished turn through this helper so update ordering stays
 /// identical across adapters — `outputChunk`, then `toolCallsCompleted`, then
 /// `usage`, then `finishedTurn` (only when the turn carries a provider-owned
-/// inner transcript), then finish.
+/// inner transcript or was cut off at the output token limit), then finish.
 ///
 /// Out-of-package providers need nothing: they inherit this exact sequence via
 /// the `streamWithToolCalls(messages:tools:options:toolExecutor:)` protocol
@@ -426,13 +433,16 @@ package func streamFinishedToolTurn(
         if let content = response.content, !content.isEmpty {
             continuation.yield(.outputChunk(content))
         }
+        let wasCutOff = response.finishReason == .maxTokens
         if !response.toolCalls.isEmpty {
-            continuation.yield(.toolCallsCompleted(response.toolCalls))
+            continuation.yield(.toolCallsCompleted(
+                wasCutOff ? response.toolCalls.map(\.cutOff) : response.toolCalls
+            ))
         }
         if let usage = response.usage {
             continuation.yield(.usage(usage))
         }
-        if !response.transcriptMessages.isEmpty {
+        if wasCutOff || !response.transcriptMessages.isEmpty {
             continuation.yield(.finishedTurn(response))
         }
         continuation.finish()

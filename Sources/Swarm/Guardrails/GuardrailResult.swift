@@ -11,16 +11,15 @@ import Foundation
 /// The result of a guardrail validation check.
 ///
 /// `GuardrailResult` is a closed outcome: validation either passed or a tripwire
-/// fired. Construct values with the enum cases (the historical factory names):
+/// fired. Construct values with the enum cases:
 ///
 /// | Case | Purpose | Tripwire |
 /// |------|---------|----------|
 /// | ``passed(message:outputInfo:metadata:)`` | Validation succeeded | `false` |
 /// | ``tripwire(message:outputInfo:metadata:)`` | Validation failed | `true` |
 ///
-/// A tripwire always carries a ``message``. Compatibility accessors
-/// (``tripwireTriggered``, ``message``, ``outputInfo``, ``metadata``) preserve
-/// the previous stored-property surface for runners, observers, and tests.
+/// A tripwire always carries a ``message``. Read either case through
+/// ``tripwireTriggered``, ``message``, ``outputInfo`` and ``metadata``.
 ///
 /// ## Creating Results
 ///

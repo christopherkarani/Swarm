@@ -25,8 +25,7 @@ You can also register a user-authored `FoundationModels.Tool` next to `@Tool`
 macros and `FunctionTool` values:
 
 ```swift
-let agent = try Agent("Be helpful.", configuration: config,
-    inferenceProvider: .foundationModels()) {
+let agent = try Agent("Be helpful.", inferenceProvider: .foundationModels()) {
     WeatherTool()
     LookupTool() // FoundationModels.Tool — wrapped automatically
 }
@@ -56,18 +55,40 @@ Apple `GenerationOptions.ToolCallingMode` is `allowed` / `disallowed` /
 keeps the prompt sentence that names the tool and maps the generation mode to
 `.allowed`.
 
-Owned-loop applies the Swarm ``Profile`` (instructions, ``ProfileToolFilter``,
+Owned-loop applies the Swarm ``AgentProfile`` (instructions, ``ProfileToolFilter``,
 ``ProfileHistoryPolicy``) before creating the session. Text-only history is
 seeded as an Apple `Transcript`. History that still has tool calls flattens
-into a `Prompt`. Swarm ``DynamicProfile`` is not Apple's
+into a `Prompt`. Swarm ``DynamicAgentProfile`` is not Apple's
 `LanguageModelSession.DynamicProfile`.
 
 Native mode exists so you can take Apple's session loop for multi-round tools
 and transcript reuse. Capture stays the default because Swarm-side control
 (guardrails, checkpoints, memory injection) is the framework's differentiator.
-Capture now recovers every tool call in the first parallel group of a turn
-(previously only the first call) and keeps any assistant text that accompanied
-those calls.
+Capture recovers every tool call in the first parallel group of a turn
+and keeps any assistant text that accompanied those calls.
+
+## Instructions
+
+The session gets one `Instructions` entry: the provider's own `instructions:`, then
+the agent's instructions, then the profile's. Recalled memory is a user message
+before the input.
+
+## Tools
+
+In capture mode a turn ends when the model asks for tools. Swarm runs them and starts
+the next turn, also with ``ToolChoice/required``. In the provider-owned loop on
+OS 27, `.required` forces the first tool call; after that the model may answer.
+
+A `FoundationModels.Tool` shows the model its real parameters, taken from the tool's
+`GenerationSchema`. An enum with associated values becomes a parameter that accepts
+any value.
+
+## Context window
+
+Swarm keeps room for the answer (`maxTokens`, or a quarter of the window) and for the
+tool schemas, and fits the messages into the rest. If the model still reports an
+overflow, Swarm tries once more with about half of the prompt. It doesn't when text
+was already streamed or a tool already ran.
 
 ## Structured outputs
 
@@ -95,11 +116,18 @@ checkpoints do not fire.
 Requires macOS/iOS 26+ with Apple Intelligence available. Check
 ``FoundationModelsInferenceProvider/isAvailable(_:)`` against the
 `SystemLanguageModel` you will use (default or `SystemLanguageModel(useCase:)`).
-That type is Apple's, not Swarm ``DynamicProfile``. Linux and CI use
+That type is Apple's, not Swarm ``DynamicAgentProfile``. Linux and CI use
 ``OpenAICompatibleProvider`` (see [Remote Providers](remote-providers.md)) or
 capture-equivalent mock providers. ``.foundationModelsOwningToolLoop()`` still
 constructs; the first ``generateWithToolCalls`` / ``streamWithToolCalls``
-throws ``AgentError/modelNotAvailable(model:)`` if the selected model is off.
+throws ``AgentError/inferenceProviderUnavailable(reason:)`` with Apple's reason if
+the selected model is off.
+
+``FoundationModelsInferenceProvider/unavailability`` gives that reason before you
+create an agent: ``FoundationModelsUnavailability/deviceNotEligible``,
+``FoundationModelsUnavailability/appleIntelligenceNotEnabled`` or
+``FoundationModelsUnavailability/modelNotReady``. Its `message` says what the app can
+do.
 
 On OS 27 you can pass any Apple `LanguageModel`, including
 `PrivateCloudComputeLanguageModel`, to ``InferenceProvider/foundationModels(model:)``
@@ -107,7 +135,7 @@ or ``FoundationModelsInferenceProvider/ifAvailable(model:)``.
 `ifAvailable(model:)` returns `nil` when that model's `availability` is not
 `.available`. It does **not** silently construct
 `SystemLanguageModel.default` — build an on-device provider yourself when PCC
-is offline or over quota. Swarm ``DynamicProfile`` is still the `profile:`
+is offline or over quota. Swarm ``DynamicAgentProfile`` is still the `profile:`
 argument, not `model:`.
 
 The ``InferenceProvider/privateCloudCompute()`` convenience skips the
@@ -124,21 +152,21 @@ PCC uses a 32K context window and a daily quota.
 
 ## Image attachments (OS 27)
 
-Attach images to any ``InferenceMessage`` via the `attachments` sidecar:
+Pass images to an agent together with the input:
 
 ```swift
-let message = InferenceMessage.user(
-    "What is in this screenshot?",
-    attachments: [
-        InferenceMessage.Attachment(
-            id: "screenshot-1",
-            kind: .image,
-            mimeType: "image/png",
-            data: pngData
-        ),
-    ]
+let screenshot = InferenceMessage.Attachment(
+    id: "screenshot-1",
+    kind: .image,
+    mimeType: "image/png",
+    data: pngData
 )
+let result = try await agent.run("What is in this screenshot?", attachments: [screenshot])
 ```
+
+The model gets them for this run only: a session keeps the text. The run throws
+`AgentError.invalidInput` when the provider can't read images. If you call a
+provider yourself, use `InferenceMessage.user(_:attachments:)`.
 
 On OS 27 the provider sends pending-turn images as multimodal `Prompt`
 attachments and rehydrates history images as `Transcript` attachment
@@ -148,14 +176,31 @@ on OS 27. Attachments may carry in-memory `data` or a local `fileURL`;
 remote URLs without bytes are never fetched. Audio attachments are ignored
 today.
 
+## Profile names (0.7)
+
+Swarm's profile types were renamed so they no longer collide with Apple's
+OS 27 FoundationModels names when a file imports both modules:
+
+| Before 0.7 | Now | Apple's type with the old name |
+| --- | --- | --- |
+| `Profile` | ``AgentProfile`` | `Profile` |
+| `DynamicProfile` | ``DynamicAgentProfile`` | `LanguageModelSession.DynamicProfile` |
+| `DynamicInstructions` | ``AgentInstructions`` | `DynamicInstructions` |
+
+The compiler offers a fix-it for `DynamicInstructions`. The other two old names are
+gone, so replace them by hand. `ProfileMode`,
+`ProfileToolFilter`, `ProfileHistoryPolicy`, `ProfileGenerationOverrides`,
+`StaticDynamicProfile`, `ClosureDynamicProfile`, and `ModeSwitchingDynamicProfile`
+keep their names.
+
 ## Native profile sessions (OS 27)
 
 The owned loop builds its Apple session from a native
 `LanguageModelSession(profile:history:)` on OS 27: the resolved Swarm
-``Profile`` (instructions, bound tools, temperature, token limit, reasoning
+``AgentProfile`` (instructions, bound tools, temperature, token limit, reasoning
 level, tool-calling mode) renders onto one Apple `Profile`, so session
 replacement keeps the transcript while the resolved turn inputs stay current.
-Swarm ``DynamicProfile`` keeps its name and module — only the Apple session
+Swarm ``DynamicAgentProfile`` stays a Swarm type — only the Apple session
 construction changed. Older systems use the same legacy
 `LanguageModelSession(model:tools:)` construction as before.
 

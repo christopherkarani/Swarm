@@ -134,7 +134,7 @@ public protocol AgentRuntime: Sendable {
     ) async throws -> AgentResult
 }
 
-// MARK: - LegacyAgent Protocol Extensions
+// MARK: - Agent Protocol Extensions
 
 public extension AgentRuntime {
     /// Default name derived from configuration.
@@ -203,7 +203,7 @@ public extension AgentRuntime {
     }
 }
 
-// MARK: - LegacyAgent runWithResponse Extensions
+// MARK: - Agent runWithResponse Extensions
 
 public extension AgentRuntime {
     /// Default implementation of `runWithResponse` using `run()`.
@@ -464,7 +464,7 @@ public struct InferenceOptions: Sendable, Equatable {
 
     /// Configuration for extended thinking / reasoning mode (OpenAI o-series,
     /// OpenRouter `:thinking`, etc.). Without this, reasoning models can run
-    /// unbounded — see one-fhx.
+    /// unbounded.
     public var reasoning: ReasoningConfig?
 
     /// Conversation key for a provider-owned tool loop session store.
@@ -476,22 +476,6 @@ public struct InferenceOptions: Sendable, Equatable {
     public var conversationId: String?
 
     /// Creates inference options.
-    /// - Parameters:
-    ///   - temperature: Generation temperature. Default: 1.0
-    ///   - maxTokens: Maximum tokens. Default: nil
-    ///   - stopSequences: Stop sequences. Default: []
-    ///   - topP: Top-p sampling. Default: nil
-    ///   - topK: Top-k sampling. Default: nil
-    ///   - presencePenalty: Presence penalty. Default: nil
-    ///   - frequencyPenalty: Frequency penalty. Default: nil
-    ///   - toolChoice: Tool choice control. Default: nil
-    ///   - seed: Deterministic seed. Default: nil
-    ///   - parallelToolCalls: Allow parallel tool calls. Default: nil
-    ///   - truncation: Truncation strategy. Default: nil
-    ///   - verbosity: Verbosity preference. Default: nil
-    ///   - providerSettings: Provider-specific pass-through settings. Default: nil
-    ///   - previousResponseId: Previous response identifier for conversation continuation. Default: nil
-    ///   - reasoning: Reasoning configuration for thinking-capable models. Default: nil
     public init(
         temperature: Double = 1.0,
         maxTokens: Int? = nil,
@@ -724,22 +708,40 @@ public struct InferenceResponse: Sendable, Equatable {
         /// Provider thought signature (Gemini thinking models). Echoed back verbatim.
         public let thoughtSignature: String?
 
+        /// Why this call can't be run, or `nil` when it can.
+        ///
+        /// A provider sets this when the reply was cut off or the arguments
+        /// weren't valid JSON. ``Agent`` never runs such a call. It sends this
+        /// text back to the model as the tool's result, so the model can try again.
+        public let invalidReason: String?
+
         /// Creates a parsed tool call.
-        /// - Parameters:
-        ///   - id: Unique identifier for the tool call. Default: nil
-        ///   - name: The tool name.
-        ///   - arguments: The tool arguments.
-        ///   - thoughtSignature: Provider thought signature. Default: nil
         public init(
             id: String? = nil,
             name: String,
             arguments: [String: SendableValue],
-            thoughtSignature: String? = nil
+            thoughtSignature: String? = nil,
+            invalidReason: String? = nil
         ) {
             self.id = id
             self.name = name
             self.arguments = arguments
             self.thoughtSignature = thoughtSignature
+            self.invalidReason = invalidReason
+        }
+
+        /// The same call, marked as not runnable because the reply was cut off.
+        ///
+        /// The arguments can parse and still be incomplete, so none are kept.
+        var cutOff: ParsedToolCall {
+            ParsedToolCall(
+                id: id,
+                name: name,
+                arguments: [:],
+                thoughtSignature: thoughtSignature,
+                invalidReason: "The reply reached the output token limit before this call was complete, "
+                    + "so the tool was not run. Call it again with shorter arguments."
+            )
         }
     }
 
@@ -768,12 +770,6 @@ public struct InferenceResponse: Sendable, Equatable {
     }
 
     /// Creates an inference response.
-    /// - Parameters:
-    ///   - content: Text content. Default: nil
-    ///   - toolCalls: Tool calls. Default: []
-    ///   - finishReason: Finish reason. Default: .completed
-    ///   - usage: Token usage statistics. Default: nil
-    ///   - transcriptMessages: Provider-owned turn transcript. Default: []
     public init(
         content: String? = nil,
         toolCalls: [ParsedToolCall] = [],

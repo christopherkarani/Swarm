@@ -1,8 +1,5 @@
 // CapabilityShowcase+FoundationModels.swift
 // SwarmCapabilityShowcaseSupport
-//
-// Foundation Models capability scenarios — kept out of the main showcase file
-// so CapabilityShowcase.swift does not keep absorbing provider-specific growth.
 
 import Foundation
 import Swarm
@@ -56,7 +53,7 @@ func runFoundationModelsScenario(context: CapabilityScenarioContext) async throw
             // Profile-driven factory stays first-class and Sendable.
             let mode = ProfileMode("showcase")
             let profile = ModeSwitchingDynamicProfile(mode: mode) { _ in
-                Profile(
+                AgentProfile(
                     id: "showcase",
                     instructions: "Be concise.",
                     generation: .init(temperature: 0.2)

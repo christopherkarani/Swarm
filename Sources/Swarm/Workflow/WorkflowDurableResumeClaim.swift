@@ -1,4 +1,4 @@
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Foundation
 import HiveCore
 
@@ -108,10 +108,11 @@ extension WorkflowDurableEngine {
         }
     }
 
-    /// Best-effort release of a claim after a resume failed before committing.
+    /// Best-effort release of a claim after a resume failed.
     ///
     /// Only applies while the claimed checkpoint is still latest; once the
-    /// resumed run committed anything the claim is already superseded.
+    /// resumed run saved a checkpoint the claim is already superseded. The release
+    /// records which tools ran, so it is saved even when the caller is cancelled.
     func releaseClaim(
         _ claimed: HiveCheckpoint<WorkflowDurableSchema>,
         request: WorkflowApprovalRequestEnvelope,
@@ -123,8 +124,9 @@ extension WorkflowDurableEngine {
             id: WorkflowApprovalClaimCheckpointID.release(of: claimed.id),
             interruption: HiveInterrupt(id: interruption.id, payload: payload)
         )
+        let save = Task { try await store.save(released, expectedLatestID: claimed.id) }
         do {
-            try await store.save(released, expectedLatestID: claimed.id)
+            try await save.value
         } catch {
             Log.orchestration.warning(
                 "Could not release durable approval claim on '\(checkpointID)'; it expires after its lease: \(error)"

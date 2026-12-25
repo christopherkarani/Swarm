@@ -1,15 +1,10 @@
-// AgentMacro.swift
-// SwarmMacros
-//
-// Implementation of the @AgentActor macro for generating LegacyAgent protocol conformance.
-
+import SwiftDiagnostics
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
-// MARK: - AgentMacro
-
-/// The `@AgentActor` macro generates LegacyAgent protocol conformance for an actor.
+/// The `@AgentActor` macro generates `AgentRuntime` conformance for an actor.
 ///
 /// Usage:
 /// ```swift
@@ -25,7 +20,7 @@ import SwiftSyntaxMacros
 /// ```
 ///
 /// Generates:
-/// - All LegacyAgent protocol properties with defaults
+/// - All `AgentRuntime` properties with defaults
 /// - Standard initializer
 /// - `run()` implementation
 /// - `stream()` wrapper
@@ -41,9 +36,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        // Extract the instructions from macro argument
-        let instructions = extractInstructions(from: node) ?? ""
-
         // Verify this is an actor
         guard declaration.is(ActorDeclSyntax.self) else {
             throw AgentMacroError.onlyApplicableToActor
@@ -52,30 +44,40 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         // Check for existing properties to avoid duplicates
         let existingMembers = getExistingMemberNames(from: declaration)
 
+        // Extract the instructions from macro argument
+        let instructionsArgument = instructionsArgument(of: node)
+        let instructions = instructionsArgument?.as(StringLiteralExprSyntax.self)?.representedLiteralValue
+        if let instructionsArgument, instructions == nil,
+           !hasInit(in: declaration) || shouldGenerateBuilder(from: node) {
+            // The generated defaults would silently get empty instructions.
+            context.diagnose(Diagnostic(
+                node: instructionsArgument,
+                message: MacroExpansionErrorMessage(
+                    "@AgentActor instructions must be a string literal without interpolation"
+                )
+            ))
+        }
+
         var members: [DeclSyntax] = []
 
-        // 1. Generate tools property if not present
         if !existingMembers.contains("tools") {
             members.append("""
                 nonisolated public let tools: [any AnyJSONTool]
                 """)
         }
 
-        // 2. Generate instructions property
         if !existingMembers.contains("instructions") {
             members.append("""
                 nonisolated public let instructions: String
                 """)
         }
 
-        // 3. Generate configuration property
         if !existingMembers.contains("configuration") {
             members.append("""
                 nonisolated public let configuration: AgentConfiguration
                 """)
         }
 
-        // 4. Generate memory property
         if !existingMembers.contains("memory") {
             members.append("""
                 nonisolated public var memory: (any Memory)? { _memory }
@@ -92,7 +94,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 5. Generate inferenceProvider property
         if !existingMembers.contains("inferenceProvider") {
             members.append("""
                 nonisolated public var inferenceProvider: (any InferenceProvider)? { _inferenceProvider ?? AgentEnvironmentValues.current.inferenceProvider }
@@ -100,7 +101,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 6. Generate tracer property
         if !existingMembers.contains("tracer") {
             members.append("""
                 nonisolated public var tracer: (any Tracer)? { _tracer ?? AgentEnvironmentValues.current.tracer }
@@ -108,7 +108,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 7. Generate isCancelled state
         if !existingMembers.contains("isCancelled") {
             members.append("""
                 private var isCancelled: Bool = false
@@ -122,12 +121,11 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 8. Generate initializer
         if !hasInit(in: declaration) {
             members.append("""
                 public init(
                     tools: [any AnyJSONTool] = [],
-                    instructions: String = \(literal: instructions),
+                    instructions: String = \(literal: instructions ?? ""),
                     configuration: AgentConfiguration = .default,
                     memory: (any Memory)? = nil,
                     inferenceProvider: (any InferenceProvider)? = nil,
@@ -144,7 +142,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 9. Generate run() method
         if !existingMembers.contains("run") {
             let hasProcess = hasProcessMethod(in: declaration)
             if hasProcess {
@@ -255,7 +252,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
             }
         }
 
-        // 10. Generate stream() method
         if !existingMembers.contains("stream") {
             members.append("""
                 nonisolated public func stream(
@@ -285,7 +281,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 11. Generate cancel() method
         if !existingMembers.contains("cancel") {
             members.append("""
                 public func cancel() async {
@@ -301,9 +296,9 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
             if let actorDecl = declaration.as(ActorDeclSyntax.self) {
                 typeName = actorDecl.name.text
             } else {
-                typeName = "LegacyAgent"
+                typeName = "Agent"
             }
-            members.append(generateBuilderClass(typeName: typeName, defaultInstructions: instructions))
+            members.append(generateBuilderClass(typeName: typeName, defaultInstructions: instructions ?? ""))
         }
 
         return members
@@ -328,31 +323,15 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
 
     // MARK: - Helper Methods
 
-    /// Extracts the instructions string from the macro attribute.
-    /// Supports both labeled and unlabeled argument formats for backward compatibility.
-    private static func extractInstructions(from node: AttributeSyntax) -> String? {
+    /// The instructions argument of the macro attribute, labeled or first and unlabeled.
+    private static func instructionsArgument(of node: AttributeSyntax) -> ExprSyntax? {
         guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
             return nil
         }
-        
-        // Try to find labeled "instructions" argument first
-        for argument in arguments {
-            if argument.label?.text == "instructions",
-               let stringLiteral = argument.expression.as(StringLiteralExprSyntax.self),
-               let segment = stringLiteral.segments.first?.as(StringSegmentSyntax.self) {
-                return segment.content.text
-            }
+        if let labeled = arguments.first(where: { $0.label?.text == "instructions" }) {
+            return labeled.expression
         }
-        
-        // Fallback to unlabeled first argument for backward compatibility
-        if let firstArg = arguments.first,
-           firstArg.label == nil,
-           let stringLiteral = firstArg.expression.as(StringLiteralExprSyntax.self),
-           let segment = stringLiteral.segments.first?.as(StringSegmentSyntax.self) {
-            return segment.content.text
-        }
-        
-        return nil
+        return arguments.first { $0.label == nil }?.expression
     }
 
     /// Gets names of existing members in the declaration.
@@ -374,7 +353,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         return names
     }
 
-    /// Checks if the declaration has an init.
     private static func hasInit(in declaration: some DeclGroupSyntax) -> Bool {
         for member in declaration.memberBlock.members where member.decl.is(InitializerDeclSyntax.self) {
             return true
@@ -382,7 +360,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         return false
     }
 
-    /// Checks if the declaration has a process method.
     private static func hasProcessMethod(in declaration: some DeclGroupSyntax) -> Bool {
         for member in declaration.memberBlock.members {
             if let funcDecl = member.decl.as(FunctionDeclSyntax.self),

@@ -5,17 +5,6 @@ import Swarm
 import FoundationModels
 #endif
 
-#if canImport(AnyLanguageModel) && SWARM_DEMO_ANYLANGUAGEMODEL
-import AnyLanguageModel
-#endif
-
-// Welcome to Swarm Playground!
-// ---------------------------------
-// 1. Open Swarm.xcworkspace in Xcode.
-// 2. Select the 'Swarm' scheme (for macOS).
-// 3. Build the scheme (Cmd + B).
-// 4. Run this playground.
-
 @main
 struct MyApp {
     static func main() async {

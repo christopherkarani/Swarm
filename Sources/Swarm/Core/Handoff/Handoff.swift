@@ -1,7 +1,7 @@
 // Handoff.swift
 // Swarm Framework
 //
-// LegacyAgent handoff system for multi-agent orchestration.
+// Agent handoff system for multi-agent orchestration.
 
 import Foundation
 
@@ -43,13 +43,6 @@ public struct HandoffRequest: Sendable {
     public let context: [String: SendableValue]
 
     /// Creates a new handoff request.
-    ///
-    /// - Parameters:
-    ///   - sourceAgentName: The agent initiating the handoff.
-    ///   - targetAgentName: The agent receiving the handoff.
-    ///   - input: The input for the target agent.
-    ///   - reason: Optional reason for the handoff. Default: nil
-    ///   - context: Additional context to transfer. Default: [:]
     public init(
         sourceAgentName: String,
         targetAgentName: String,
@@ -159,7 +152,7 @@ actor HandoffCoordinator {
     /// Creates a new handoff coordinator.
     init() {}
 
-    // MARK: - LegacyAgent Registration
+    // MARK: - Agent Registration
 
     /// Registers an agent with a specific name.
     func register(_ agent: any AgentRuntime, as name: String) {
@@ -266,7 +259,7 @@ actor HandoffCoordinator {
                 }
             }
 
-            let prepared = HandoffPreparation.prepare(
+            let prepared = await HandoffPreparation.prepare(
                 sourceAgentName: request.sourceAgentName,
                 targetAgentName: request.targetAgentName,
                 lastUserText: request.input,

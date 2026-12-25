@@ -14,6 +14,7 @@ import Foundation
 /// it; loop-carried state lives on ``AgentTurnRunner`` instead.
 struct AgentTurnRequest: Sendable {
     let input: String
+    let attachments: [InferenceMessage.Attachment]
     let dependencies: AgentTurnDependencies
     let sessionHistory: [MemoryMessage]
     let session: (any Session)?
@@ -24,32 +25,6 @@ struct AgentTurnRequest: Sendable {
     let executionContext: AgentContext
     let executionGate: ProviderOwnedLoopGate?
     let pendingHandoff: OwnedLoopPendingHandoff
-
-    init(
-        input: String,
-        dependencies: AgentTurnDependencies,
-        sessionHistory: [MemoryMessage] = [],
-        session: (any Session)?,
-        resultBuilder: AgentResult.Builder,
-        observer: (any AgentObserver)? = nil,
-        tracing: TracingHelper? = nil,
-        structuredOutputRequest: StructuredOutputRequest?,
-        executionContext: AgentContext,
-        executionGate: ProviderOwnedLoopGate?,
-        pendingHandoff: OwnedLoopPendingHandoff
-    ) {
-        self.input = input
-        self.dependencies = dependencies
-        self.sessionHistory = sessionHistory
-        self.session = session
-        self.resultBuilder = resultBuilder
-        self.observer = observer
-        self.tracing = tracing
-        self.structuredOutputRequest = structuredOutputRequest
-        self.executionContext = executionContext
-        self.executionGate = executionGate
-        self.pendingHandoff = pendingHandoff
-    }
 }
 
 /// Owns one tool-calling turn's decide-plus-execute ordering.
@@ -170,38 +145,38 @@ struct AgentTurnRunner: Sendable {
         let unplannedSchemas = await buildToolSchemasWithHandoffs()
         var plannedSchemas = unplannedSchemas
 
-        if let membraneAdapter = request.dependencies.membraneAdapter {
+        // A provider that owns the tool loop gets its tools once and can't load
+        // more, so it needs the whole list.
+        let providerOwnsToolLoop = request.dependencies.provider.capabilities.contains(.providerOwnedToolLoop)
+        if let membraneAdapter = request.dependencies.membraneAdapter, !providerOwnsToolLoop {
+            // Membrane may hide tools until the model loads them, but never handoffs.
+            let handoffNames = Set(agent._handoffs.map(\.effectiveToolName))
             do {
                 let plan = try await membraneAdapter.plan(
-                    prompt: buildPrompt(from: turnTranscript.conversationMessages),
-                    toolSchemas: unplannedSchemas,
-                    profile: agent.configuration.effectiveContextProfile
+                    prompt: buildPrompt(from: turnTranscript.inferenceMessages.map(ConversationMessage.init)),
+                    toolSchemas: unplannedSchemas.filter { !handoffNames.contains($0.name) },
+                    profile: agent.configuration.contextProfile
                 )
-                plannedSchemas = MembraneInternalTools.sortedSchemas(plan.toolSchemas)
+                plannedSchemas = MembraneInternalTools.sortedSchemas(
+                    plan.toolSchemas + unplannedSchemas.filter { handoffNames.contains($0.name) }
+                )
                 _ = request.resultBuilder.setMetadata("membrane.mode", .string(plan.mode))
             } catch {
                 _ = request.resultBuilder.setMetadata("membrane.fallback.used", .bool(true))
                 _ = request.resultBuilder.setMetadata("membrane.fallback.error", .string(agent.fallbackDiagnosticMessage(for: error)))
-                plannedSchemas = unplannedSchemas
+                // Without a plan, the model may have no tool to resolve pointers.
+                turnTranscript.restoreFullToolResults()
             }
         }
 
-        let toolSchemas: [ToolSchema] = {
-            var schemas = plannedSchemas
-            // For strict4k, strip tool descriptions to save ~120 tokens.
-            if agent.configuration.effectiveContextProfile.preset == .strict4k {
-                schemas = schemas.map { ToolSchema(name: $0.name, description: $0.name, parameters: $0.parameters) }
-            }
-            return schemas
-        }()
+        let toolSchemas = plannedSchemas
         let structuredMessages: [InferenceMessage] = await PromptEnvelope.enforce(
             messages: turnTranscript.inferenceMessages,
-            profile: agent.configuration.effectiveContextProfile
+            profile: agent.configuration.contextProfile
         )
-        // REQ-003: the turn mode is derived in exactly one place.
         let mode = try AgentTurnKernel.resolveMode(
             toolSchemasEmpty: toolSchemas.isEmpty,
-            providerOwnsToolLoop: request.dependencies.provider.capabilities.contains(.providerOwnedToolLoop),
+            providerOwnsToolLoop: providerOwnsToolLoop,
             streamsToolCalls: useToolStreaming,
             hasExecutionGate: request.executionGate != nil
         )
@@ -239,6 +214,8 @@ struct AgentTurnRunner: Sendable {
                     observer: observer
                 )
             }
+            agent.recordUsage(response.usage, on: request.resultBuilder)
+            recordFinishReason(response.finishReason)
             turnTranscript.appendAssistant(
                 content: response.content,
                 structuredOutput: response.structuredOutput
@@ -251,7 +228,6 @@ struct AgentTurnRunner: Sendable {
             ))
         }
 
-        // Generate response with tool calls
         let loopInferenceOptions: InferenceOptions = inferenceOptions
         // Owned-loop tools run inside inference; retrying would replay them.
         let ownedLoopInferenceRetryPolicy = AgentTurnKernel.ownedLoopInferenceRetryPolicy(
@@ -349,6 +325,7 @@ struct AgentTurnRunner: Sendable {
             throw error
 
         case .finish(let content):
+            recordFinishReason(response.finishReason)
             let finalResponse = try agent.finalizeAssistantResponse(
                 content: content,
                 request: request.structuredOutputRequest,
@@ -389,6 +366,11 @@ struct AgentTurnRunner: Sendable {
         }
     }
 
+    private func recordFinishReason(_ reason: InferenceResponse.FinishReason?) {
+        guard let reason else { return }
+        _ = request.resultBuilder.setMetadata(AgentResult.finishReasonMetadataKey, .string(reason.rawValue))
+    }
+
     /// Resolves options, memory context, transcript, and streaming flags once.
     private mutating func prepare() async throws {
         var resolvedOptions = await agent.resolvedInferenceOptions(
@@ -408,7 +390,7 @@ struct AgentTurnRunner: Sendable {
         let memoryHooks = request.dependencies.memoryHooks
         var memoryContext = ""
         if let memory = request.dependencies.memory {
-            let contextProfile = agent.configuration.effectiveContextProfile
+            let contextProfile = agent.configuration.contextProfile
             let tokenLimit = contextProfile.memoryTokenLimit
             let input = request.input
             let startTime = startTime
@@ -433,7 +415,8 @@ struct AgentTurnRunner: Sendable {
                 input: request.input,
                 memoryHooks: memoryHooks,
                 memoryContext: memoryContext
-            )
+            ),
+            inputAttachments: request.attachments
         )
         systemMessage = buildSystemMessage(memoryHooks: memoryHooks, hasMemoryContext: !memoryContext.isEmpty)
         await request.executionContext.recordExecution(agentName: agent.name)
@@ -547,8 +530,10 @@ struct AgentTurnRunner: Sendable {
         let stopOnToolError = agent.configuration.stopOnToolError
         let engine = ToolExecutionEngine()
         // Providers may run tools on tasks that do not inherit this task's
-        // locals (e.g. Apple's session loop), so carry the durable approval
-        // gate explicitly into each tool call.
+        // locals (e.g. Apple's session loop), so carry the environment and the
+        // approval state explicitly into each tool call.
+        let environment = AgentEnvironmentValues.current
+        let approval = ToolApprovalScope.current
         let approvalGate = WorkflowDurableApprovalGate.ledger
         let journalScope = WorkflowDurableApprovalGate.scope
         return ToolCallExecutor { name, arguments in
@@ -562,17 +547,22 @@ struct AgentTurnRunner: Sendable {
             }
             let outcome = try await WorkflowDurableApprovalGate.$ledger.withValue(approvalGate) {
                 try await WorkflowDurableApprovalGate.$scope.withValue(journalScope) {
-                    try await engine.execute(
-                        toolName: name,
-                        arguments: arguments,
-                        registry: toolRegistry,
-                        agent: agent,
-                        context: executionContext,
-                        resultBuilder: resultBuilder,
-                        observer: observer,
-                        tracing: tracing,
-                        stopOnToolError: stopOnToolError
-                    )
+                    try await ToolApprovalScope.$current.withValue(approval) {
+                        try await AgentEnvironmentValues.$current.withValue(environment) {
+                            try await engine.execute(
+                                toolName: name,
+                                arguments: arguments,
+                                approval: approval,
+                                registry: toolRegistry,
+                                agent: agent,
+                                context: executionContext,
+                                resultBuilder: resultBuilder,
+                                observer: observer,
+                                tracing: tracing,
+                                stopOnToolError: stopOnToolError
+                            )
+                        }
+                    }
                 }
             }
             if outcome.result.isSuccess {
@@ -766,6 +756,7 @@ struct AgentTurnRunner: Sendable {
             // Same context the provider-owned loop passes (`makeToolCallExecutor`).
             try await engine.executeBatch(
                 calls,
+                approval: ToolApprovalScope.current,
                 registry: toolRegistry,
                 agent: agent,
                 context: executionContext,
@@ -781,6 +772,7 @@ struct AgentTurnRunner: Sendable {
         var firstFailure: (toolName: String, message: String, error: (any Error)?)?
         for (parsedCall, outcome) in zip(calls, outcomes) {
             if outcome.result.isSuccess {
+                var shortenedOutputText: String?
                 var toolOutputText = Agent.toolOutputText(for: outcome.result.output)
                 if let membraneAdapter = request.dependencies.membraneAdapter {
                     do {
@@ -790,13 +782,15 @@ struct AgentTurnRunner: Sendable {
                             try await membraneAdapter.transformToolResult(
                                 toolName: parsedCall.name,
                                 output: currentToolOutput,
-                                profile: agent.configuration.effectiveContextProfile
+                                profile: agent.configuration.contextProfile
                             )
                         }
-                        toolOutputText = transformed.textForConversation
                         if let pointerID = transformed.pointerID {
+                            shortenedOutputText = transformed.textForConversation
                             _ = resultBuilder.setMetadata("membrane.pointerized", .bool(true))
                             _ = resultBuilder.setMetadata("membrane.pointer.last_id", .string(pointerID))
+                        } else {
+                            toolOutputText = transformed.textForConversation
                         }
                     } catch {
                         _ = resultBuilder.setMetadata("membrane.fallback.used", .bool(true))
@@ -807,6 +801,7 @@ struct AgentTurnRunner: Sendable {
                 turnTranscript.appendToolResult(
                     toolName: parsedCall.name,
                     result: toolOutputText,
+                    shortened: shortenedOutputText,
                     toolCallID: parsedCall.id
                 )
                 // A replayed durable call wrote its memory entry when it executed.
@@ -817,7 +812,9 @@ struct AgentTurnRunner: Sendable {
                 let errorMessage = outcome.result.errorMessage ?? "Unknown error"
                 turnTranscript.appendToolResult(
                     toolName: parsedCall.name,
-                    result: AgentTurnKernel.toolFailureConversationText(message: errorMessage),
+                    result: outcome.denied
+                        ? errorMessage
+                        : AgentTurnKernel.toolFailureConversationText(message: errorMessage),
                     toolCallID: parsedCall.id
                 )
                 if !outcome.replayed {
@@ -826,7 +823,7 @@ struct AgentTurnRunner: Sendable {
                         toolName: parsedCall.name
                     )
                 }
-                if firstFailure == nil {
+                if firstFailure == nil, !outcome.denied {
                     firstFailure = (parsedCall.name, errorMessage, outcome.caughtError)
                 }
             }

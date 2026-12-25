@@ -20,6 +20,7 @@ struct EmbeddingModelDownloadTests {
         let harness = try DownloadTestHarness()
         defer { harness.tearDown() }
 
+        #expect(SemanticEmbeddingAvailability.isAvailable == false)
         let stages = LockingStageList()
         try await SemanticEmbeddingAvailability.ensureModelAvailable(configuration: harness.configuration) { progress in
             stages.append(progress.stage)
@@ -115,26 +116,6 @@ struct EmbeddingModelDownloadTests {
         #endif
     }
 
-    @Test("availability flips after ensureModelAvailable without restart")
-    func availabilityFlipsAfterEnsure() async throws {
-        SemanticEmbeddingAvailability.resetForTesting()
-        let harness = try DownloadTestHarness()
-        defer { harness.tearDown() }
-
-        #expect(SemanticEmbeddingAvailability.isAvailable == false)
-
-        try await SemanticEmbeddingAvailability.ensureModelAvailable(configuration: harness.configuration)
-
-        #if canImport(CoreML)
-        #expect(SemanticEmbeddingAvailability.isAvailable)
-        #expect(SemanticEmbeddingAvailability.lastLoadSource == .compiledCache)
-        #else
-        // No CoreML: delivery succeeds but availability never flips.
-        #expect(SemanticEmbeddingAvailability.isAvailable == false)
-        #expect(SemanticEmbeddingAvailability.lastLoadSource == .missing)
-        #endif
-    }
-
     @Test("auto-download flag defaults to off")
     func autoDownloadDefaultsOff() {
         #expect(ContextCoreMemoryConfiguration.default.downloadsEmbeddingModelAutomatically == false)
@@ -163,6 +144,48 @@ struct EmbeddingModelDownloadTests {
 
         await memory.endMemorySession()
         #expect(sessionEnded.value)
+    }
+
+    @Test("the default configuration fails without a download while no model is published")
+    func defaultConfigurationFailsWithoutDownload() async throws {
+        SemanticEmbeddingAvailability.resetForTesting()
+        let harness = try DownloadTestHarness()
+        defer { harness.tearDown() }
+        var configuration = EmbeddingModelDeliveryConfiguration.default
+        configuration.cacheDirectory = harness.cacheDirectory
+
+        let stages = LockingStageList()
+        let error = await #expect(throws: EmbeddingModelDeliveryError.self) {
+            try await SemanticEmbeddingAvailability.ensureModelAvailable(configuration: configuration) {
+                stages.append($0.stage)
+            }
+        }
+
+        #expect(!stages.snapshot().contains(.downloading))
+        let message = try #require(error).description
+        #expect(message.contains("not published a default model"))
+        #expect(message.contains("sourceURL"))
+        #expect(message.contains("SHA-256"))
+    }
+
+    @Test("auto-download without a published model is not repeated every session")
+    func autoDownloadWithoutModelIsNotRepeated() async throws {
+        SemanticEmbeddingAvailability.resetForTesting()
+        let harness = try DownloadTestHarness(expectedSHA256: EmbeddingModelCatalog.expectedSHA256)
+        defer { harness.tearDown() }
+        var memoryConfig = ContextCoreMemoryConfiguration()
+        memoryConfig.downloadsEmbeddingModelAutomatically = true
+        memoryConfig.embeddingModelDelivery = harness.configuration
+        let memory = try ContextCoreMemory(configuration: memoryConfig)
+
+        await memory.beginMemorySession()
+        await memory.endMemorySession()
+        // An attempt points the process at the configured cache directory.
+        #expect(EmbeddingModelCache.directory == harness.cacheDirectory)
+        EmbeddingModelCache.setDirectoryOverride(nil)
+
+        await memory.beginMemorySession()
+        #expect(EmbeddingModelCache.directory != harness.cacheDirectory)
     }
 
     @Test("probe treats an unloadable compiled cache as unavailable")

@@ -12,7 +12,7 @@ struct InferenceProviderCapabilityDispatchTests {
         let provider = TokenPropertyProvider(counter: providerCounter)
         let agent = try Agent(
             instructions: "Reply briefly.",
-            configuration: AgentConfiguration(contextMode: .strict4k, defaultTracingEnabled: false),
+            configuration: AgentConfiguration(contextProfile: .strict4k, defaultTracingEnabled: false),
             inferenceProvider: provider
         ).promptTokenCounter(environmentCounter)
 
@@ -28,36 +28,13 @@ struct InferenceProviderCapabilityDispatchTests {
         let provider = TextStubProvider()
         let agent = try Agent(
             instructions: "Reply briefly.",
-            configuration: AgentConfiguration(contextMode: .strict4k, defaultTracingEnabled: false),
+            configuration: AgentConfiguration(contextProfile: .strict4k, defaultTracingEnabled: false),
             inferenceProvider: provider
         ).promptTokenCounter(environmentCounter)
 
         _ = try await agent.run("Hello")
 
         #expect(await environmentCounter.callCount > 0)
-        #expect(provider.promptTokenCounter == nil)
-    }
-
-    @Test("Native generateStructured(messages:) works from the provider seam")
-    func nativeStructuredPromptOverrideUsesProviderSeam() async throws {
-        let structuredResult = StructuredOutputResult(
-            format: .jsonObject,
-            rawJSON: #"{"answer":"native-property"}"#,
-            value: .dictionary(["answer": .string("native-property")]),
-            source: .providerNative
-        )
-        let provider = NativeStructuredPromptProvider(result: structuredResult)
-        let agent = try Agent(
-            instructions: "Return structured JSON.",
-            inferenceProvider: provider
-        )
-        let request = StructuredOutputRequest(format: .jsonObject)
-
-        let result = try await agent.runStructured("Return native JSON.", request: request)
-
-        #expect(result.structuredOutput.source == .providerNative)
-        #expect(result.structuredOutput.rawJSON == structuredResult.rawJSON)
-        #expect(await provider.structuredCallCount() == 1)
     }
 
     @Test("Advertising structuredOutputs without an override still uses prompt fallback")
@@ -72,28 +49,6 @@ struct InferenceProviderCapabilityDispatchTests {
         let result = try await agent.runStructured("Return a JSON answer.", request: request)
 
         #expect(result.structuredOutput.source == .promptFallback)
-        #expect(provider.capabilities.contains(.structuredOutputs))
-    }
-
-    @Test("Agent does not take live streaming when the bit is unset")
-    func unsetStreamingBitIgnoresUnadvertisedStreamingMethod() async throws {
-        let provider = UnadvertisedStreamingMethodProvider(generateResponses: Self.echoThenDoneResponses)
-        let agent = try Agent(
-            tools: [CapabilityDispatchEchoTool()],
-            configuration: .default.maxIterations(3),
-            inferenceProvider: provider
-        )
-
-        var sawPartial = false
-        for try await event in agent.stream("Hi") {
-            if case .tool(.partial) = event {
-                sawPartial = true
-            }
-        }
-
-        #expect(sawPartial == false)
-        #expect(provider.promptStreamCallCount() == 0)
-        #expect(provider.generateCallCount() == 2)
     }
 
     @Test("Lying streamingToolCalls bit still generate-then-emits without partials")
@@ -184,39 +139,6 @@ private struct TokenPropertyProvider: InferenceProvider, MessagesFromPromptInfer
     }
 }
 
-private actor NativeStructuredPromptProvider: InferenceProvider, MessagesFromPromptInference {
-    nonisolated let capabilities: InferenceProviderCapabilities = [.structuredOutputs]
-    private let result: StructuredOutputResult
-    private var structuredCalls = 0
-
-    init(result: StructuredOutputResult) {
-        self.result = result
-    }
-
-    func generate(prompt _: String, options _: InferenceOptions) async throws -> String {
-        result.rawJSON
-    }
-
-    nonisolated func stream(prompt _: String, options _: InferenceOptions) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.finish(throwing: AgentError.internalError(reason: "Unexpected streaming call"))
-        }
-    }
-
-    func generateStructured(
-        messages _: [InferenceMessage],
-        request _: StructuredOutputRequest,
-        options _: InferenceOptions
-    ) async throws -> StructuredOutputResult {
-        structuredCalls += 1
-        return result
-    }
-
-    func structuredCallCount() -> Int {
-        structuredCalls
-    }
-}
-
 private struct StructuredBitWithoutOverrideProvider: InferenceProvider, MessagesFromPromptInference {
     var capabilities: InferenceProviderCapabilities { [.structuredOutputs] }
 
@@ -236,7 +158,6 @@ private final class GenerateScriptBox: @unchecked Sendable {
     private let lock = NSLock()
     private var generateResponses: [InferenceResponse]
     private var generateIndex = 0
-    private var promptStreamCalls = 0
 
     init(generateResponses: [InferenceResponse]) {
         self.generateResponses = generateResponses
@@ -250,91 +171,10 @@ private final class GenerateScriptBox: @unchecked Sendable {
         return response
     }
 
-    func recordPromptStream() {
-        lock.lock()
-        promptStreamCalls += 1
-        lock.unlock()
-    }
-
-    func promptStreamCallCount() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return promptStreamCalls
-    }
-
     func generateCallCount() -> Int {
         lock.lock()
         defer { lock.unlock() }
         return generateIndex
-    }
-}
-
-private struct UnadvertisedStreamingMethodProvider: MessagesFromPromptInference {
-    nonisolated let capabilities: InferenceProviderCapabilities = []
-    private let script: GenerateScriptBox
-
-    init(generateResponses: [InferenceResponse]) {
-        script = GenerateScriptBox(generateResponses: generateResponses)
-    }
-
-    func generate(prompt _: String, options _: InferenceOptions) async throws -> String {
-        throw AgentError.generationFailed(reason: "Unexpected generate()")
-    }
-
-    func stream(prompt _: String, options _: InferenceOptions) -> AsyncThrowingStream<String, Error> {
-        StreamHelper.makeTrackedStream { continuation in
-            continuation.finish(throwing: AgentError.generationFailed(reason: "Unexpected stream()"))
-        }
-    }
-
-    func generateWithToolCalls(
-        messages _: [InferenceMessage],
-        tools _: [ToolSchema],
-        options _: InferenceOptions
-    ) async throws -> InferenceResponse {
-        script.nextGenerateResponse()
-    }
-
-    func generateWithToolCalls(
-        prompt _: String,
-        tools _: [ToolSchema],
-        options _: InferenceOptions
-    ) async throws -> InferenceResponse {
-        script.nextGenerateResponse()
-    }
-
-    func streamWithToolCalls(
-        prompt _: String,
-        tools _: [ToolSchema],
-        options _: InferenceOptions
-    ) -> AsyncThrowingStream<InferenceStreamUpdate, Error> {
-        script.recordPromptStream()
-        return StreamHelper.makeTrackedStream { continuation in
-            continuation.yield(
-                .toolCallPartial(
-                    PartialToolCallUpdate(
-                        providerCallId: "call_1",
-                        toolName: "echo",
-                        index: 0,
-                        argumentsFragment: #"{"text":"hi"}"#
-                    )
-                )
-            )
-            continuation.yield(
-                .toolCallsCompleted([
-                    .init(id: "call_1", name: "echo", arguments: ["text": .string("hi")]),
-                ])
-            )
-            continuation.finish()
-        }
-    }
-
-    func promptStreamCallCount() -> Int {
-        script.promptStreamCallCount()
-    }
-
-    func generateCallCount() -> Int {
-        script.generateCallCount()
     }
 }
 

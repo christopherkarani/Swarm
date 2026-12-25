@@ -7,14 +7,18 @@ import FoundationModels
 ///
 /// OS 26 sessions always use ``SystemLanguageModel``. OS 27 can wrap any
 /// Apple `LanguageModel`, including ``PrivateCloudComputeLanguageModel``.
-/// This is not a Swarm ``DynamicProfile``.
+/// This is not a Swarm ``DynamicAgentProfile``.
 @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 struct FoundationModelsSessionModel: Sendable {
-    let contextSize: Int
+    /// Read on every turn: `SystemLanguageModel` can report 0 until it loaded.
+    var contextSize: Int { readContextSize() }
+    private let readContextSize: @Sendable () -> Int
     let displayName: String
-    let isAvailable: Bool
+    /// Reads the current state on every call, since it can change while the app
+    /// runs. `nil` when the model is available.
+    let unavailability: @Sendable () -> FoundationModelsUnavailability?
     /// True only for on-device `SystemLanguageModel` backing (never PCC).
     let runsOnDevice: Bool
 
@@ -47,9 +51,9 @@ struct FoundationModelsSessionModel: Sendable {
             return LanguageModelSession(model: model, tools: tools)
         }
         return Self(
-            contextSize: model.contextSize,
+            readContextSize: { model.contextSize },
             displayName: "systemLanguageModel",
-            isAvailable: model.availability == .available,
+            unavailability: { FoundationModelsUnavailability(model.availability) },
             runsOnDevice: true,
             build: legacy,
             buildProfile: { tools, snapshot, history in
@@ -91,9 +95,9 @@ struct FoundationModelsSessionModel: Sendable {
             return LanguageModelSession(model: boxed, tools: tools)
         }
         return Self(
-            contextSize: Self.contextSize(for: boxed),
+            readContextSize: { Self.contextSize(for: boxed) },
             displayName: name,
-            isAvailable: Self.isAvailable(boxed),
+            unavailability: { Self.unavailability(of: boxed) },
             runsOnDevice: boxed is SystemLanguageModel,
             build: legacy,
             buildProfile: { tools, snapshot, history in
@@ -139,13 +143,19 @@ struct FoundationModelsSessionModel: Sendable {
 
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     static func isAvailable(_ model: some LanguageModel) -> Bool {
+        unavailability(of: model) == nil
+    }
+
+    /// Custom `LanguageModel` types have no availability and count as available.
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    static func unavailability(of model: some LanguageModel) -> FoundationModelsUnavailability? {
         if let system = model as? SystemLanguageModel {
-            return system.availability == .available
+            return FoundationModelsUnavailability(system.availability)
         }
         if let pcc = model as? PrivateCloudComputeLanguageModel {
-            return pcc.availability == .available
+            return FoundationModelsUnavailability(pcc.availability)
         }
-        return true
+        return nil
     }
 
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)

@@ -1,5 +1,3 @@
-// Grandfathered over 1000 lines: split pending; new files are gated at 1000 lines.
-// swiftlint:disable file_length
 // AgentError.swift
 // Swarm Framework
 //
@@ -54,54 +52,6 @@ import Foundation
 /// Cancellation, guardrail rejection, schema/parse errors, and tool failures
 /// are never retried.
 ///
-/// ## Error Categories
-///
-/// Errors are organized into categories based on their source:
-///
-/// ### Input Errors
-/// - ``invalidInput(reason:)``
-///
-/// ### Execution Errors
-/// - ``cancelled``
-/// - ``maxIterationsExceeded(iterations:)``
-/// - ``toolCallLoopDetected(toolNames:repetitions:)``
-/// - ``timeout(duration:)``
-/// - ``invalidLoop(reason:)``
-///
-/// ### Tool Errors
-/// - ``toolNotFound(name:)``
-/// - ``toolFailure(toolName:message:cause:)``
-/// - ``invalidToolArguments(toolName:reason:)``
-///
-/// ### Handoff Identity Errors
-/// - ``duplicateHandoffToolName(name:)``
-/// - ``handoffToolNameCollidesWithTool(name:)``
-///
-/// ### Model Errors
-/// - ``inferenceProviderUnavailable(reason:)``
-/// - ``authenticationFailed(reason:)``
-/// - ``contextWindowExceeded(tokenCount:limit:)``
-/// - ``guardrailViolation(reason:)``
-/// - ``contentFiltered(reason:)``
-/// - ``unsupportedLanguage(language:)``
-/// - ``generationFailed(reason:)``
-/// - ``modelNotAvailable(model:)``
-///
-/// ### Structured Output Errors
-/// - ``structuredOutputDecodingFailed(reason:underlying:)``
-///
-/// ### Rate Limiting Errors
-/// - ``rateLimitExceeded(retryAfter:)``
-///
-/// ### Embedding Errors
-/// - ``embeddingFailed(reason:)``
-///
-/// ### Internal Errors
-/// - ``agentNotFound(name:)``
-/// - ``internalError(reason:)``
-/// - ``toolCallingUnsupported``
-/// - ``providerOwnedToolLoopRequiresExecutor``
-///
 /// ## See Also
 /// - ``GuardrailError``
 /// - ``WorkflowError``
@@ -117,17 +67,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - The input contains invalid characters or encoding
     /// - The input violates input schema constraints
     ///
-    /// ## Recovery
-    ///
-    /// Validate input before sending:
-    ///
-    /// ```swift
-    /// guard !input.trimmingCharacters(in: .whitespaces).isEmpty else {
-    ///     // Handle empty input
-    ///     return
-    /// }
-    /// ```
-    ///
     /// - Parameter reason: A description of why the input was invalid
     case invalidInput(reason: String)
 
@@ -139,19 +78,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - The `Task` running the agent is cancelled
     /// - An explicit cancellation token is triggered
     /// - A parent task is cancelled, propagating cancellation
-    ///
-    /// ## Recovery
-    ///
-    /// Check for cancellation before retrying:
-    ///
-    /// ```swift
-    /// do {
-    ///     let result = try await agent.run(task)
-    /// } catch AgentError.cancelled {
-    ///     // Clean up and exit
-    ///     return
-    /// }
-    /// ```
     ///
     /// ## Note
     /// This error is non-retryable. The operation was intentionally stopped.
@@ -165,17 +91,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - The task is too complex for the current limit
     /// - The agent is stuck in a loop
     /// - Tool calls are not resolving the task
-    ///
-    /// ## Recovery
-    ///
-    /// Increase the iteration limit or break the task into smaller subtasks:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     maxIterations: 50  // Increase from default
-    /// )
-    /// let agent = Agent(configuration: config)
-    /// ```
     ///
     /// - Parameter iterations: The number of iterations that were performed
     ///                         before the limit was exceeded
@@ -220,16 +135,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - Long-running tool executions
     /// - Network latency with cloud providers
     ///
-    /// ## Recovery
-    ///
-    /// Increase the timeout or implement chunked processing:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     timeout: .seconds(120)  // Increase from default
-    /// )
-    /// ```
-    ///
     /// - Parameter duration: The duration after which the timeout occurred
     case timeout(duration: Duration)
 
@@ -270,21 +175,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - A tool name is misspelled in the configuration
     /// - A required tool was not registered with the agent
     ///
-    /// ## Recovery
-    ///
-    /// Ensure all tools are properly registered:
-    ///
-    /// ```swift
-    /// let agent = Agent(
-    ///     tools: [calculatorTool, searchTool]
-    /// )
-    ///
-    /// // Verify tool names match what the model might request
-    /// for tool in agent.tools {
-    ///     print("Available: \(tool.name)")
-    /// }
-    /// ```
-    ///
     /// - Parameter name: The name of the tool that was not found
     case toolNotFound(name: String)
 
@@ -324,24 +214,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - Parameter values are out of valid range
     /// - The model generated invalid tool call arguments
     ///
-    /// ## Recovery
-    ///
-    /// Improve tool description or add validation:
-    ///
-    /// ```swift
-    /// let tool = Tool(
-    ///     name: "calculate",
-    ///     parameters: [
-    ///         .init(
-    ///             name: "expression",
-    ///             type: .string,
-    ///             description: "A valid mathematical expression",
-    ///             required: true
-    ///         )
-    ///     ]
-    /// )
-    /// ```
-    ///
     /// - Parameters:
     ///   - toolName: The name of the tool that received invalid arguments
     ///   - reason: A description of why the arguments were invalid
@@ -352,13 +224,13 @@ public enum AgentError: Error, Sendable, Equatable {
     /// Two handoffs resolved to the same LLM-facing tool name.
     ///
     /// This error is thrown at `Agent` initialization when effective handoff
-    /// tool names are not unique. The default name is derived from the target
-    /// runtime's type, so two ``Agent`` values without `toolNameOverride` always
-    /// collide as `handoff_to_agent`.
+    /// tool names are not unique. The default name comes from the target's
+    /// ``AgentConfiguration/name``, so two ``Agent`` values without a name collide
+    /// as `handoff_to_agent`.
     ///
     /// ## Recovery
     ///
-    /// Give each handoff a unique override:
+    /// Give each target its own name, or give each handoff a unique override:
     ///
     /// ```swift
     /// let triage = try Agent(
@@ -387,6 +259,20 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - Parameter name: The shared tool and handoff name
     case handoffToolNameCollidesWithTool(name: String)
 
+    /// A tool needs approval, but nobody can give it.
+    ///
+    /// This error is thrown when the model calls a tool with
+    /// ``ToolApprovalRequirement/always`` and the agent has no approval handler.
+    /// The tool did not run.
+    ///
+    /// ## Recovery
+    ///
+    /// Add a handler with ``Agent/withToolApproval(_:)``, or run the agent in a
+    /// durable workflow, which pauses until you resume it.
+    ///
+    /// - Parameter toolName: The tool that needs approval
+    case toolApprovalUnavailable(toolName: String)
+
     // MARK: - Model Errors
 
     /// The inference provider is not available.
@@ -397,19 +283,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - The local model is not properly loaded
     /// - Network connectivity issues
     ///
-    /// ## Recovery
-    ///
-    /// Retry with fallback provider or check configuration:
-    ///
-    /// ```swift
-    /// do {
-    ///     return try await primaryProvider.generate(prompt)
-    /// } catch AgentError.inferenceProviderUnavailable {
-    ///     // Fallback to secondary provider
-    ///     return try await fallbackProvider.generate(prompt)
-    /// }
-    /// ```
-    ///
     /// - Parameter reason: A description of why the provider is unavailable
     case inferenceProviderUnavailable(reason: String)
 
@@ -418,16 +291,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// This error is thrown when:
     /// - The API key is missing, invalid, or expired (HTTP 401)
     /// - The credentials lack access to the requested model or organization (HTTP 403)
-    ///
-    /// ## Recovery
-    ///
-    /// Check the configured credentials and their access scope:
-    ///
-    /// ```swift
-    /// } catch AgentError.authenticationFailed(let reason) {
-    ///     print("Check your API key: \(reason)")
-    /// }
-    /// ```
     ///
     /// ## Note
     /// This error is non-retryable. Retrying with the same credentials fails again.
@@ -443,20 +306,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - When large documents are processed
     /// - With recursive tool outputs
     ///
-    /// ## Recovery
-    ///
-    /// Implement context window management:
-    ///
-    /// ```swift
-    /// // Truncate or summarize conversation history
-    /// let trimmedHistory = conversation.history.suffix(10)
-    ///
-    /// // Or use a model with larger context
-    /// let config = AgentConfiguration(
-    ///     model: .claudeSonnet  // Larger context window
-    /// )
-    /// ```
-    ///
     /// - Parameters:
     ///   - tokenCount: The actual number of tokens in the context
     ///   - limit: The maximum token limit for the model
@@ -470,19 +319,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - Policy violations in the request
     /// - Misaligned safety thresholds
     ///
-    /// ## Recovery
-    ///
-    /// Review the request and adjust guardrails if needed:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     guardrails: GuardrailConfiguration(
-    ///         blockedTopics: [...],
-    ///         allowedDomains: [...]
-    ///     )
-    /// )
-    /// ```
-    ///
     /// - Parameter reason: A description of which guideline was violated
     case guardrailViolation(reason: String)
 
@@ -492,15 +328,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// block content generation. This differs from ``guardrailViolation(reason:)``
     /// in that it comes from the model provider's safety systems rather than
     /// application-defined guardrails.
-    ///
-    /// ## Recovery
-    ///
-    /// Rephrase the request or adjust safety settings:
-    ///
-    /// ```swift
-    /// // Try with a more neutral prompt
-    /// let result = try await agent.run(rephrasedPrompt)
-    /// ```
     ///
     /// - Parameter reason: A description of why the content was filtered
     case contentFiltered(reason: String)
@@ -512,16 +339,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - With low-resource languages
     /// - When using specialized models with limited language support
     ///
-    /// ## Recovery
-    ///
-    /// Switch to a model with broader language support:
-    ///
-    /// ```swift
-    /// let config = AgentConfiguration(
-    ///     model: .claudeSonnet  // Supports many languages
-    /// )
-    /// ```
-    ///
     /// - Parameter language: The language code that is not supported
     case unsupportedLanguage(language: String)
 
@@ -530,22 +347,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// This error is thrown when the model encounters an internal error
     /// during generation. This is typically a transient error that may
     /// resolve on retry.
-    ///
-    /// ## Recovery
-    ///
-    /// Retry with exponential backoff:
-    ///
-    /// ```swift
-    /// for attempt in 1...3 {
-    ///     do {
-    ///         return try await agent.run(prompt)
-    ///     } catch AgentError.generationFailed {
-    ///         if attempt < 3 {
-    ///             try await Task.sleep(for: .seconds(Double(attempt) * 2))
-    ///         }
-    ///     }
-    /// }
-    /// ```
     ///
     /// - Parameter reason: A description of why generation failed
     case generationFailed(reason: String)
@@ -557,18 +358,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - The model is deprecated or removed
     /// - The model is not accessible with current credentials
     /// - A local model file is missing or corrupted
-    ///
-    /// ## Recovery
-    ///
-    /// Check available models and update configuration:
-    ///
-    /// ```swift
-    /// // List available models
-    /// let models = await provider.availableModels()
-    ///
-    /// // Use a valid model
-    /// let config = AgentConfiguration(model: .gpt4)
-    /// ```
     ///
     /// - Parameter model: The name of the unavailable model
     case modelNotAvailable(model: String)
@@ -597,19 +386,6 @@ public enum AgentError: Error, Sendable, Equatable {
     ///
     /// This error is thrown when API rate limits are exceeded. Most providers
     /// return this with a retry-after header indicating when to retry.
-    ///
-    /// ## Recovery
-    ///
-    /// Wait for the specified duration before retrying:
-    ///
-    /// ```swift
-    /// } catch AgentError.rateLimitExceeded(let retryAfter) {
-    ///     if let delay = retryAfter {
-    ///         try await Task.sleep(for: .seconds(delay))
-    ///         // Retry the request
-    ///     }
-    /// }
-    /// ```
     ///
     /// - Parameter retryAfter: The recommended delay in seconds before retrying,
     ///                         or `nil` if not specified by the provider
@@ -672,17 +448,6 @@ public enum AgentError: Error, Sendable, Equatable {
     /// - Unexpected state corruption
     /// - Internal assertion failures
     ///
-    /// ## Recovery
-    ///
-    /// Report the error and consider restarting the agent:
-    ///
-    /// ```swift
-    /// } catch AgentError.internalError(let reason) {
-    ///     logger.critical("Swarm internal error: \(reason)")
-    ///     // Recreate agent or restart service
-    /// }
-    /// ```
-    ///
     /// - Parameter reason: A description of the internal error
     case internalError(reason: String)
 
@@ -741,6 +506,8 @@ public enum AgentError: Error, Sendable, Equatable {
         case let (.duplicateHandoffToolName(a), .duplicateHandoffToolName(b)):
             a == b
         case let (.handoffToolNameCollidesWithTool(a), .handoffToolNameCollidesWithTool(b)):
+            a == b
+        case let (.toolApprovalUnavailable(a), .toolApprovalUnavailable(b)):
             a == b
         case let (.inferenceProviderUnavailable(a), .inferenceProviderUnavailable(b)):
             a == b
@@ -833,6 +600,8 @@ extension AgentError: LocalizedError {
             "Duplicate handoff tool name: '\(name)'"
         case let .handoffToolNameCollidesWithTool(name):
             "Handoff tool name collides with a registered tool: '\(name)'"
+        case let .toolApprovalUnavailable(toolName):
+            "The tool '\(toolName)' needs approval, but the agent has no approval handler"
         case let .inferenceProviderUnavailable(reason):
             "Inference provider unavailable: \(reason)"
         case let .authenticationFailed(reason):
@@ -888,8 +657,9 @@ extension AgentError: LocalizedError {
         case .authenticationFailed:
             "Check that your API key is set, valid, and has access to the requested model."
         case .rateLimitExceeded(let retryAfter):
-            if let seconds = retryAfter {
-                "Wait \(Int(seconds)) seconds before retrying the request."
+            // `Int(_:)` traps on non-finite and out-of-range values.
+            if let retryAfter, let seconds = Int(exactly: retryAfter.rounded(.towardZero)) {
+                "Wait \(seconds) seconds before retrying the request."
             } else {
                 "Wait a moment before retrying the request."
             }
@@ -911,6 +681,8 @@ extension AgentError: LocalizedError {
             "Give each handoff a unique toolNameOverride; '\(name)' is used more than once."
         case .handoffToolNameCollidesWithTool(let name):
             "Rename the tool or set a distinct toolNameOverride so '\(name)' is not shared."
+        case .toolApprovalUnavailable:
+            "Add a handler with withToolApproval(_:), or run the agent in a durable workflow."
         case .structuredOutputDecodingFailed:
             "Ensure the model returned JSON that matches the requested Output type."
         default:
@@ -951,6 +723,8 @@ extension AgentError: CustomDebugStringConvertible {
             "AgentError.duplicateHandoffToolName(name: \(name))"
         case let .handoffToolNameCollidesWithTool(name):
             "AgentError.handoffToolNameCollidesWithTool(name: \(name))"
+        case let .toolApprovalUnavailable(toolName):
+            "AgentError.toolApprovalUnavailable(toolName: \(toolName))"
         case let .inferenceProviderUnavailable(reason):
             "AgentError.inferenceProviderUnavailable(reason: \(reason))"
         case let .authenticationFailed(reason):
@@ -1011,6 +785,7 @@ extension AgentError {
              .invalidToolArguments,
              .duplicateHandoffToolName,
              .handoffToolNameCollidesWithTool,
+             .toolApprovalUnavailable,
              .toolFailure,
              .toolNotFound,
              .contextWindowExceeded,

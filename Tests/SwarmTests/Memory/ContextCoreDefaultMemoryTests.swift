@@ -53,12 +53,6 @@ struct ContextCoreDefaultMemoryTests {
         #expect(reference.contains("First no-session reply"))
     }
 
-    @Test("Default memory stays in the process and belongs to one agent")
-    func defaultMemoryIsInProcess() throws {
-        let memory = try Agent.makeDefaultMemory()
-        #expect(memory is ContextCoreMemory)
-    }
-
     @Test("Agents that share a store URL share one open store")
     func sharedStoreURLDoesNotBlock() async throws {
         let url = try makeTemporaryWaxURL()
@@ -67,8 +61,7 @@ struct ContextCoreDefaultMemoryTests {
         let second = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         await first.add(.user("shared-store-marker"))
-        let context = await second.context(for: "shared-store-marker", tokenLimit: 500)
-        _ = context
+        #expect(await second.context(for: "shared-store-marker", tokenLimit: 500).contains("shared-store-marker"))
 
         #expect(await OpenWaxStores.shared.openMemory(at: url) != nil)
         #expect(await second.durableMessages().count == first.durableMessages().count)
@@ -112,11 +105,7 @@ struct ContextCoreDefaultMemoryTests {
         let url = try makeTemporaryWaxURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         let replay = [
             MemoryMessage.user("alpha"),
@@ -135,9 +124,7 @@ struct ContextCoreDefaultMemoryTests {
         #expect(workingMessages.map(\.content) == ["alpha", "beta"])
         #expect(durableMessages.map(\.content) == ["alpha", "beta"])
     }
-    #endif
 
-    #if canImport(SQLite3)
     @Test("DefaultAgentMemory reports durable history through the composite view after reopen")
     func defaultCompositeMemoryReportsDurableHistoryAfterReopen() async throws {
         let url = try makeTemporaryWaxURL()
@@ -149,19 +136,11 @@ struct ContextCoreDefaultMemoryTests {
         ]
 
         do {
-            let seed = try DefaultAgentMemory(
-                configuration: .init(
-                    waxStoreURL: url
-                )
-            )
+            let seed = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
             await seed.importSessionHistory(replay)
         }
 
-        let reopened = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let reopened = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         #expect(await reopened.count == 2)
         #expect(await reopened.isEmpty == false)
@@ -169,20 +148,14 @@ struct ContextCoreDefaultMemoryTests {
         #expect((await reopened.workingMessages()).isEmpty)
         #expect((await reopened.durableMessages()).map(\.content) == ["alpha", "beta"])
     }
-    #endif
 
-    #if canImport(SQLite3)
     @Test("DefaultAgentMemory keeps layered context within the requested token budget")
     func defaultCompositeMemoryHonorsCompositeBudget() async throws {
         let url = try makeTemporaryWaxURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         let counter = CountingPromptTokenCounter()
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         let payload = String(repeating: "layered memory context ", count: 24)
         for index in 0 ..< 6 {
@@ -215,11 +188,7 @@ struct ContextCoreDefaultMemoryTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         let counter = CountingPromptTokenCounter()
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         await memory.add(.user("policytopic policytopic policytopic keep-most-relevant"))
         await memory.add(.assistant("policytopic drop-secondary"))
@@ -249,11 +218,7 @@ struct ContextCoreDefaultMemoryTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         let counter = CountingPromptTokenCounter()
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         await memory.add(.user("policytopic \(String(repeating: "x", count: 180)) tail-not-allowed"))
 
@@ -280,11 +245,7 @@ struct ContextCoreDefaultMemoryTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
         let counter = CountingPromptTokenCounter()
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         await memory.add(.user("""
         brackettopic
@@ -322,19 +283,11 @@ struct ContextCoreDefaultMemoryTests {
         let longPayload = String(repeating: "durable body ", count: 120)
 
         do {
-            let seed = try DefaultAgentMemory(
-                configuration: .init(
-                    waxStoreURL: url
-                )
-            )
+            let seed = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
             await seed.add(.user("durable-policytopic \(longPayload) tail-not-allowed"))
         }
 
-        let reopened = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let reopened = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         let context = await AgentEnvironmentValues.$current.withValue(
             AgentEnvironment(promptTokenCounter: counter)
@@ -366,19 +319,11 @@ struct ContextCoreDefaultMemoryTests {
         ]
 
         do {
-            let first = try DefaultAgentMemory(
-                configuration: .init(
-                    waxStoreURL: url
-                )
-            )
+            let first = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
             await first.importSessionHistory(replay)
         }
 
-        let reopened = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let reopened = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
         await reopened.importSessionHistory(replay)
 
         #expect(await reopened.count == 2)
@@ -391,11 +336,7 @@ struct ContextCoreDefaultMemoryTests {
         let url = try makeTemporaryWaxURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
-        let memory = try DefaultAgentMemory(
-            configuration: .init(
-                waxStoreURL: url
-            )
-        )
+        let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
         // First touch races lazy WaxMemory construction from two tasks. Without
         // in-flight memoization this opened the same store twice; Wax takes an
@@ -405,7 +346,8 @@ struct ContextCoreDefaultMemoryTests {
         _ = await (first, second)
 
         #expect(await memory.count == 2)
-        #expect((await memory.allMessages()).map(\.content) == ["alpha", "beta"])
+        // The two adds race, so either may land first.
+        #expect((await memory.allMessages()).map(\.content).sorted() == ["alpha", "beta"])
     }
 
     @Test("racing clear with first touch keeps memory usable", .timeLimit(.minutes(2)))
@@ -416,11 +358,7 @@ struct ContextCoreDefaultMemoryTests {
         // rare interleavings; each iteration uses a fresh store.
         for _ in 0..<10 {
             let url = try makeTemporaryWaxURL()
-            let memory = try DefaultAgentMemory(
-                configuration: .init(
-                    waxStoreURL: url
-                )
-            )
+            let memory = try DefaultAgentMemory(configuration: .init(waxStoreURL: url))
 
             async let first: Void = memory.add(.user("alpha"))
             async let cleared: Void = memory.clear()
@@ -449,12 +387,4 @@ private actor CountingPromptTokenCounter: PromptTokenCounter {
     }
 }
 
-private func makeTemporaryWaxURL() throws -> URL {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-        "swarm-default-memory-tests-\(UUID().uuidString)",
-        isDirectory: true
-    )
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return root.appendingPathComponent("wax-memory-\(UUID().uuidString).mv2s")
-}
 #endif

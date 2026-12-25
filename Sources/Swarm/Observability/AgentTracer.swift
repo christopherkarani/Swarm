@@ -122,7 +122,6 @@ package actor CompositeTracer: Tracer {
         guard event.level >= minimumLevel else { return }
 
         if shouldExecuteInParallel {
-            // Forward to all tracers in parallel using TaskGroup
             await withTaskGroup(of: Void.self) { group in
                 for tracer in tracers {
                     group.addTask {
@@ -131,7 +130,6 @@ package actor CompositeTracer: Tracer {
                 }
             }
         } else {
-            // Forward to tracers sequentially
             for tracer in tracers {
                 await tracer.trace(event)
             }
@@ -140,7 +138,6 @@ package actor CompositeTracer: Tracer {
 
     package func flush() async {
         if shouldExecuteInParallel {
-            // Flush all tracers in parallel
             await withTaskGroup(of: Void.self) { group in
                 for tracer in tracers {
                     group.addTask {
@@ -149,7 +146,6 @@ package actor CompositeTracer: Tracer {
                 }
             }
         } else {
-            // Flush tracers sequentially
             for tracer in tracers {
                 await tracer.flush()
             }
@@ -158,7 +154,6 @@ package actor CompositeTracer: Tracer {
 
     // MARK: Private
 
-    /// The child tracers to forward events to.
     private let tracers: [any Tracer]
 
     /// The minimum event level to forward. Events below this level are discarded.
@@ -386,8 +381,6 @@ public actor AnyTracer: Tracer {
     private let _trace: @Sendable (TraceEvent) async -> Void
     private let _flush: @Sendable () async -> Void
 }
-
-// MARK: - V3 Tracer Factory Extensions
 
 extension Tracer where Self == ConsoleTracer {
     /// Creates a console tracer that prints events to stdout.

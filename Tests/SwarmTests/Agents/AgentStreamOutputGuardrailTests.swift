@@ -44,26 +44,7 @@ struct AgentStreamOutputGuardrailTests {
             configuration: Self.configuration(name: "target"),
             inferenceProvider: MockInferenceProvider(responses: ["my SSN is 123-45-6789"])
         )
-        let sourceProvider = MockInferenceProvider()
-        await sourceProvider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(id: "call_handoff", name: "handoff_to_target", arguments: [:]),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
-        let source = try Agent(
-            instructions: "Route.",
-            configuration: Self.configuration(name: "source"),
-            inferenceProvider: sourceProvider,
-            outputGuardrails: [Self.noSSN],
-            handoffs: [
-                AnyHandoffConfiguration(HandoffConfiguration(targetAgent: target, toolNameOverride: "handoff_to_target")),
-            ]
-        )
+        let source = try await Self.handoffSource(to: target, toolCalls: [])
 
         let events = await Self.collectUntilFailure(source.stream("tell me"))
 
@@ -202,7 +183,124 @@ struct AgentStreamOutputGuardrailTests {
         #expect(Self.tokens(in: events).joined() == "hello")
     }
 
+    // MARK: - Nested runs
+
+    @Test("A blocked handoff reply reaches the stream in no event at all")
+    func blockedHandoffReplyNeverReachesStream() async throws {
+        let target = try Self.answering("target", with: "my SSN is 123-45-6789")
+        let source = try await Self.handoffSource(to: target, toolCalls: [])
+
+        let events = await Self.collectUntilFailure(source.stream("tell me"))
+
+        #expect(!events.contains { String(describing: $0).contains("123-45-6789") })
+        #expect(Self.lifecycleNames(in: events) == ["started", "failed"])
+        #expect(Self.handoffs(in: events) == ["source->target"])
+    }
+
+    @Test("Nested handoffs stream one start and one end, both for the outer run", arguments: [true, false])
+    func nestedHandoffsReportOneRun(isGuarded: Bool) async throws {
+        let last = try Self.answering("last", with: "all clear")
+        let middle = try await Self.handoffSource(name: "middle", to: last, toolCalls: [], guardrails: [])
+        let source = try await Self.handoffSource(
+            to: middle,
+            toolCalls: [],
+            guardrails: isGuarded ? [Self.noSSN] : []
+        )
+        let observer = RunRecorder()
+
+        let events = try await source.stream("tell me", session: nil, observer: observer).collect()
+
+        #expect(Self.lifecycleNames(in: events) == ["started", "completed"])
+        #expect(Self.handoffs(in: events) == ["source->middle", "middle->last"])
+        #expect(Self.tokens(in: events).joined() == "all clear")
+        let end = try #require(events.last)
+        guard case let .lifecycle(.completed(result)) = end else {
+            Issue.record("The stream should end with .completed, not \(end)")
+            return
+        }
+        #expect(result.output == "all clear")
+        // Observers other than the stream still see every agent's run.
+        #expect(await observer.started == ["source", "middle", "last"])
+        #expect(await observer.ended == ["last", "middle", "source"])
+    }
+
+    @Test("Text blocked by the handoff target's own guardrail never reaches an unguarded source's stream")
+    func targetGuardrailHoldsItsTokens() async throws {
+        let target = try Self.answering("target", with: "my SSN is 123-45-6789", guardrails: [Self.noSSN])
+        let source = try await Self.handoffSource(to: target, toolCalls: [], guardrails: [])
+
+        let events = await Self.collectUntilFailure(source.stream("tell me"))
+
+        #expect(!events.contains { String(describing: $0).contains("123-45-6789") })
+        #expect(Self.lifecycleNames(in: events) == ["started", "failed"])
+    }
+
+    @Test("A passing guardrail on the handoff target releases its tokens")
+    func targetGuardrailReleasesItsTokens() async throws {
+        let target = try Self.answering("target", with: "all clear", guardrails: [Self.noSSN])
+        let source = try await Self.handoffSource(to: target, toolCalls: [], guardrails: [])
+
+        let events = try await source.stream("tell me").collect()
+
+        #expect(Self.tokens(in: events).joined() == "all clear")
+        #expect(Self.lifecycleNames(in: events) == ["started", "completed"])
+    }
+
+    @Test("An agent used as a tool adds no run events to the stream")
+    func agentToolAddsNoRunEvents() async throws {
+        let helper = try Self.answering("helper", with: "helper reply")
+        let provider = MockInferenceProvider()
+        await provider.setToolCallResponses([
+            InferenceResponse(
+                toolCalls: [.init(id: "call_helper", name: "helper", arguments: ["input": .string("go")])],
+                finishReason: .toolCall
+            ),
+            InferenceResponse(content: "all clear", finishReason: .completed),
+        ])
+        let agent = try Agent(
+            tools: [helper.asTool(name: "helper")],
+            instructions: "Delegate.",
+            configuration: Self.configuration(name: "agent"),
+            inferenceProvider: provider
+        )
+
+        let events = try await agent.stream("tell me").collect()
+
+        #expect(Self.lifecycleNames(in: events) == ["started", "completed"])
+    }
+
     // MARK: - Helpers
+
+    private static func answering(
+        _ name: String,
+        with reply: String,
+        guardrails: [any OutputGuardrail] = []
+    ) throws -> Agent {
+        try Agent(
+            instructions: "Answer.",
+            configuration: configuration(name: name),
+            inferenceProvider: MockInferenceProvider(responses: [reply]),
+            outputGuardrails: guardrails
+        )
+    }
+
+    /// Start and end events, in order. Iterations are left out.
+    private static func lifecycleNames(in events: [AgentEvent]) -> [String] {
+        events.compactMap { event in
+            switch event {
+            case .lifecycle(.started): "started"
+            case .lifecycle(.completed): "completed"
+            case .lifecycle(.failed): "failed"
+            default: nil
+            }
+        }
+    }
+
+    private static func handoffs(in events: [AgentEvent]) -> [String] {
+        events.compactMap { event in
+            if case let .handoff(.requested(from, to, _)) = event { "\(from)->\(to)" } else { nil }
+        }
+    }
 
     private static let noSSN = OutputGuard("no_ssn") { output in
         output.contains("SSN") ? .tripwire(message: "PII detected") : .passed()
@@ -234,18 +332,20 @@ struct AgentStreamOutputGuardrailTests {
 
     /// A guarded source agent that runs `toolCalls`, then hands off to `target`.
     private static func handoffSource(
+        name: String = "source",
         to target: Agent,
         toolCalls: [InferenceResponse],
-        tools: [any AnyJSONTool] = []
+        tools: [any AnyJSONTool] = [],
+        guardrails: [any OutputGuardrail] = [noSSN]
     ) async throws -> Agent {
         let provider = MockInferenceProvider()
         await provider.setToolCallResponses(toolCalls + [toolCallResponse(id: "call_handoff", name: "handoff_to_target")])
         return try Agent(
             tools: tools,
             instructions: "Route.",
-            configuration: configuration(name: "source"),
+            configuration: configuration(name: name),
             inferenceProvider: provider,
-            outputGuardrails: [noSSN],
+            outputGuardrails: guardrails,
             handoffs: [
                 AnyHandoffConfiguration(HandoffConfiguration(targetAgent: target, toolNameOverride: "handoff_to_target")),
             ]
@@ -270,6 +370,21 @@ struct AgentStreamOutputGuardrailTests {
         events.compactMap { event in
             if case let .output(.token(token)) = event { token } else { nil }
         }
+    }
+}
+
+// MARK: - RunRecorder
+
+private actor RunRecorder: AgentObserver {
+    private(set) var started: [String] = []
+    private(set) var ended: [String] = []
+
+    func onAgentStart(context _: AgentContext?, agent: any AgentRuntime, input _: String) async {
+        started.append(agent.name)
+    }
+
+    func onAgentEnd(context _: AgentContext?, agent: any AgentRuntime, result _: AgentResult) async {
+        ended.append(agent.name)
     }
 }
 

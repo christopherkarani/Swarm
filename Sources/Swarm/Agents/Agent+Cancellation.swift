@@ -1,18 +1,10 @@
 // Agent+Cancellation.swift
 // Swarm Framework
-//
-// Extracted from Agent.swift. Effects stay on Agent behind AgentTurnKernel;
-// collaborators come from the once-per-turn AgentTurnDependencies snapshot.
 
 import Foundation
 
 extension Agent {
     /// Registry of in-flight runs keyed by run ID.
-    ///
-    /// Unlike the single-slot state it replaces, this supports multiple
-    /// concurrent runs on one agent value: `cancelAll()` reaches every
-    /// in-flight run, while `finish(_:)` removes exactly the run that
-    /// completed so finished runs never shadow live ones.
     typealias ActiveRunRegistry = KeyedRunRegistry<UUID>
 
     /// Cancels every in-flight execution on this agent.
@@ -20,9 +12,7 @@ extension Agent {
     /// All runs started through ``run(_:session:observer:)`` or
     /// ``runStructured(_:request:session:observer:)`` that have not finished
     /// yet are cancelled, including runs started concurrently on copies of
-    /// this agent value. Earlier releases cancelled only the most recently
-    /// registered run; the run registry now tracks every concurrent run by
-    /// ID, so cancellation reaches all of them.
+    /// this agent value.
     public func cancel() async {
         await activeRuns.cancelAll()
     }
@@ -31,7 +21,7 @@ extension Agent {
     func checkCancellationAndTimeout(startTime: ContinuousClock.Instant) throws {
         try Task.checkCancellation()
 
-        let elapsed = ContinuousClock.now - startTime
+        let elapsed = ContinuousClock.now - startTime - (ToolApprovalScope.current.clock?.waited ?? .zero)
         if elapsed > configuration.timeout {
             throw AgentError.timeout(duration: configuration.timeout)
         }
@@ -46,6 +36,8 @@ extension Agent {
     /// deactivated exactly when settlement fails with `CancellationError` or
     /// `AgentError.timeout` (see `shouldDeactivateOwnedLoop`), never on
     /// success or unrelated failures.
+    ///
+    /// Time spent waiting for a tool approval doesn't use up the budget.
     ///
     /// The remaining budget is computed from `startTime` and consumed through
     /// the injected `SwarmClock`, keeping the sleep on the same fake-clock
@@ -68,7 +60,9 @@ extension Agent {
             throw error
         }
 
-        let remaining = configuration.timeout - (ContinuousClock.now - startTime)
+        let approvalClock = ToolApprovalScope.current.clock
+        let waitedBefore = approvalClock?.waited ?? .zero
+        let remaining = configuration.timeout - (ContinuousClock.now - startTime) + waitedBefore
         if remaining <= .zero {
             let timeout = AgentError.timeout(duration: configuration.timeout)
             deactivateIfNeeded(timeout)
@@ -78,6 +72,7 @@ extension Agent {
         return try await withTimeoutRace(
             timeout: remaining,
             clock: clock,
+            extraTime: { (approvalClock?.waited ?? .zero) - waitedBefore },
             timeoutError: AgentError.timeout(duration: configuration.timeout),
             onSettle: { error in
                 guard let error else { return }

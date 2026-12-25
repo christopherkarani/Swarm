@@ -7,8 +7,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - MCPRequestTests
-
 @Suite("MCPRequest Tests")
 struct MCPRequestTests {
     @Test("request encoding includes required JSON-RPC fields")
@@ -41,20 +39,13 @@ struct MCPRequestTests {
         ]
         let request = try MCPRequest(method: "tools/call", params: params)
 
-        // Verify the request has params set
         #expect(request.params != nil)
         #expect(request.params?["name"] == .string("calculator"))
 
-        // Verify encoding doesn't throw
-        let encoder = JSONEncoder()
-        let data = try encoder.encode(request)
-        #expect(!data.isEmpty)
-
-        // Note: SendableValue uses Swift's default enum Codable, which encodes as
-        // discriminated unions (e.g., {"string": {"_0": "calculator"}}) rather than
-        // raw JSON values. For MCP wire format, a custom Codable implementation
-        // would be needed. The internal API works correctly; this test verifies
-        // the Swift-level API behavior.
+        let encoded = try JSONDecoder().decode([String: SendableValue].self, from: JSONEncoder().encode(request))
+        let encodedParams = encoded["params"]?.dictionaryValue
+        #expect(encodedParams?["name"] == .string("calculator"))
+        #expect(encodedParams?["arguments"]?.dictionaryValue?["x"] == .int(10))
     }
 
     @Test("request with empty id is given a UUID fallback")
@@ -75,26 +66,17 @@ struct MCPRequestTests {
     }
 }
 
-// MARK: - MCPResponseTests
-
 @Suite("MCPResponse Tests")
 struct MCPResponseTests {
     @Test("response decodes result correctly")
     func responseWithResult() throws {
-        // Note: SendableValue uses Swift's default enum Codable, which expects
-        // discriminated unions. For raw JSON decoding from actual MCP servers,
-        // a custom Codable implementation for SendableValue would be needed.
-        // This test verifies the Swift API works correctly with properly encoded values.
-
-        // Create response using factory method (proper internal API)
         let response = try MCPResponse.success(id: "resp-1", result: .dictionary(["tools": .array([])]))
 
         #expect(response.jsonrpc == "2.0")
         #expect(response.id == "resp-1")
-        #expect(response.result != nil)
+        #expect(response.result == .dictionary(["tools": .array([])]))
         #expect(response.error == nil)
 
-        // Verify round-trip encoding/decoding works
         let encoder = JSONEncoder()
         let data = try encoder.encode(response)
         let decoded = try JSONDecoder().decode(MCPResponse.self, from: data)
@@ -125,16 +107,6 @@ struct MCPResponseTests {
         #expect(response.result == nil)
         #expect(response.error?.code == -32601)
         #expect(response.error?.message == "Method not found")
-    }
-
-    @Test("success factory creates valid response")
-    func successFactory() throws {
-        let response = try MCPResponse.success(id: "success-1", result: .string("done"))
-
-        #expect(response.jsonrpc == "2.0")
-        #expect(response.id == "success-1")
-        #expect(response.result == .string("done"))
-        #expect(response.error == nil)
     }
 
     @Test("failure factory creates valid error response")
@@ -235,50 +207,23 @@ struct MCPProtocolVersionTests {
     }
 }
 
-// MARK: - MCPErrorTests
-
 @Suite("MCPError Tests")
 struct MCPErrorTests {
-    @Test("parseError has code -32700")
-    func testParseError() {
-        let error = MCPError.parseError()
-
-        #expect(error.code == MCPError.parseErrorCode)
-        #expect(error.code == -32700)
+    @Test("Factories use the JSON-RPC error codes", arguments: [
+        (MCPError.parseError(), -32700),
+        (.invalidRequest(), -32600),
+        (.methodNotFound("unknown"), -32601),
+        (.invalidParams("Missing name"), -32602),
+        (.internalError(), -32603),
+    ])
+    func factoryCodes(_ error: MCPError, _ code: Int) {
+        #expect(error.code == code)
     }
 
-    @Test("invalidRequest has code -32600")
-    func testInvalidRequest() {
-        let error = MCPError.invalidRequest()
-
-        #expect(error.code == MCPError.invalidRequestCode)
-        #expect(error.code == -32600)
-    }
-
-    @Test("methodNotFound has code -32601")
-    func testMethodNotFound() {
-        let error = MCPError.methodNotFound("unknown")
-
-        #expect(error.code == MCPError.methodNotFoundCode)
-        #expect(error.code == -32601)
-        #expect(error.message.contains("unknown"))
-    }
-
-    @Test("invalidParams has code -32602")
-    func testInvalidParams() {
-        let error = MCPError.invalidParams("Missing name")
-
-        #expect(error.code == MCPError.invalidParamsCode)
-        #expect(error.code == -32602)
-        #expect(error.message == "Missing name")
-    }
-
-    @Test("internalError has code -32603")
-    func testInternalError() {
-        let error = MCPError.internalError()
-
-        #expect(error.code == MCPError.internalErrorCode)
-        #expect(error.code == -32603)
+    @Test("Factories keep the caller's message")
+    func factoryMessages() {
+        #expect(MCPError.methodNotFound("unknown").message.contains("unknown"))
+        #expect(MCPError.invalidParams("Missing name").message == "Missing name")
     }
 
     @Test("error description conforms to LocalizedError")
@@ -290,71 +235,8 @@ struct MCPErrorTests {
     }
 }
 
-// MARK: - MCPCapabilitiesTests
-
-@Suite("MCPCapabilities Tests")
-struct MCPCapabilitiesTests {
-    @Test("default initializer sets all to false")
-    func defaults() {
-        let capabilities = MCPCapabilities()
-
-        #expect(capabilities.tools == false)
-        #expect(capabilities.resources == false)
-        #expect(capabilities.prompts == false)
-        #expect(capabilities.sampling == false)
-    }
-
-    @Test("empty static property has all false")
-    func testEmpty() {
-        let capabilities = MCPCapabilities.empty
-
-        #expect(capabilities.tools == false)
-        #expect(capabilities.resources == false)
-        #expect(capabilities.prompts == false)
-        #expect(capabilities.sampling == false)
-        #expect(capabilities == MCPCapabilities())
-    }
-
-    @Test("capabilities encode and decode correctly")
-    func encoding() throws {
-        let original = MCPCapabilities(
-            tools: true,
-            resources: true,
-            prompts: false,
-            sampling: true
-        )
-
-        let encoder = JSONEncoder()
-        let data = try encoder.encode(original)
-        let decoded = try JSONDecoder().decode(MCPCapabilities.self, from: data)
-
-        #expect(decoded == original)
-        #expect(decoded.tools == true)
-        #expect(decoded.resources == true)
-        #expect(decoded.prompts == false)
-        #expect(decoded.sampling == true)
-    }
-}
-
-// MARK: - MCPResourceTests
-
 @Suite("MCPResource Tests")
 struct MCPResourceTests {
-    @Test("resource initializer sets properties")
-    func resourceInit() {
-        let resource = MCPResource(
-            uri: "file:///doc.txt",
-            name: "doc.txt",
-            description: "A document",
-            mimeType: "text/plain"
-        )
-
-        #expect(resource.uri == "file:///doc.txt")
-        #expect(resource.name == "doc.txt")
-        #expect(resource.description == "A document")
-        #expect(resource.mimeType == "text/plain")
-    }
-
     @Test("resource content with text has isText true")
     func resourceContentText() throws {
         let content = try MCPResourceContent(

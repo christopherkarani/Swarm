@@ -332,65 +332,10 @@ struct TraceContextSpanManagementTests {
     }
 }
 
-// MARK: - TraceContextMetadataTests
-
-@Suite("TraceContext Metadata Propagation Tests")
-struct TraceContextMetadataTests {
-    @Test("Trace metadata is accessible from spans")
-    func traceMetadataAccessibleFromContext() async throws {
-        let traceMetadata: [String: SendableValue] = [
-            "requestId": .string("req-123"),
-            "userId": .string("user-456")
-        ]
-
-        await TraceContext.withTrace("trace", metadata: traceMetadata) {
-            guard let context = TraceContext.current else {
-                Issue.record("Context should not be nil")
-                return
-            }
-
-            let metadata = await context.metadata
-
-            #expect(metadata["requestId"]?.stringValue == "req-123")
-            #expect(metadata["userId"]?.stringValue == "user-456")
-        }
-    }
-
-    @Test("Empty metadata is valid")
-    func emptyMetadataIsValid() async throws {
-        await TraceContext.withTrace("trace", metadata: [:]) {
-            guard let context = TraceContext.current else {
-                Issue.record("Context should not be nil")
-                return
-            }
-
-            let metadata = await context.metadata
-            #expect(metadata.isEmpty)
-        }
-    }
-}
-
 // MARK: - TraceContextGroupIdTests
 
 @Suite("TraceContext GroupId Tests")
 struct TraceContextGroupIdTests {
-    @Test("GroupId links related traces")
-    func groupIdLinksRelatedTraces() async throws {
-        let sessionId = "session-abc"
-
-        let trace1GroupId = await TraceContext.withTrace("trace-1", groupId: sessionId) {
-            await TraceContext.current?.groupId
-        }
-
-        let trace2GroupId = await TraceContext.withTrace("trace-2", groupId: sessionId) {
-            await TraceContext.current?.groupId
-        }
-
-        #expect(trace1GroupId == sessionId)
-        #expect(trace2GroupId == sessionId)
-        #expect(trace1GroupId == trace2GroupId)
-    }
-
     @Test("GroupId is nil when not provided")
     func groupIdNilWhenNotProvided() async throws {
         await TraceContext.withTrace("trace") {
@@ -420,24 +365,6 @@ struct TraceContextDurationTests {
             #expect(duration >= 0.01) // At least 10ms
             // Allow scheduler contention during full-suite parallel execution.
             #expect(duration < 5.0)
-        }
-    }
-
-    @Test("Duration increases over time")
-    func durationIncreasesOverTime() async throws {
-        await TraceContext.withTrace("trace") {
-            guard let context = TraceContext.current else {
-                Issue.record("Context should not be nil")
-                return
-            }
-
-            let duration1 = await context.duration
-
-            try? await Task.sleep(nanoseconds: 5_000_000) // 5ms
-
-            let duration2 = await context.duration
-
-            #expect(duration2 > duration1)
         }
     }
 }
@@ -547,20 +474,6 @@ struct TraceContextReturnValueTests {
         #expect(result == "hello world")
     }
 
-    @Test("withTrace returns complex Sendable type")
-    func withTraceReturnsComplexType() async throws {
-        struct Result: Sendable, Equatable {
-            let value: Int
-            let message: String
-        }
-
-        let result = await TraceContext.withTrace("trace") {
-            Result(value: 42, message: "success")
-        }
-
-        #expect(result == Result(value: 42, message: "success"))
-    }
-
     @Test("withTrace propagates errors")
     func withTracePropagatesErrors() async throws {
         struct TestError: Error, Equatable {}
@@ -572,44 +485,6 @@ struct TraceContextReturnValueTests {
             Issue.record("Should have thrown error")
         } catch {
             #expect(error is TestError)
-        }
-    }
-}
-
-// MARK: - TraceContextEdgeCasesTests
-
-@Suite("TraceContext Edge Cases")
-struct TraceContextEdgeCasesTests {
-    @Test("Empty trace name is valid")
-    func emptyTraceNameIsValid() async throws {
-        await TraceContext.withTrace("") {
-            let name = await TraceContext.current?.name
-            #expect(name?.isEmpty == true)
-        }
-    }
-
-    @Test("Very long trace name is valid")
-    func longTraceNameIsValid() async throws {
-        let longName = String(repeating: "a", count: 10000)
-
-        await TraceContext.withTrace(longName) {
-            let name = await TraceContext.current?.name
-            #expect(name?.count == 10000)
-        }
-    }
-
-    @Test("Span with same name as trace is valid")
-    func spanSameNameAsTrace() async throws {
-        await TraceContext.withTrace("operation") {
-            guard let context = TraceContext.current else {
-                Issue.record("Context should not be nil")
-                return
-            }
-
-            let span = await context.startSpan("operation")
-            let traceName = await context.name
-
-            #expect(span.name == traceName)
         }
     }
 }

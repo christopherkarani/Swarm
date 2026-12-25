@@ -5,15 +5,19 @@
 
 import Foundation
 
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
+/// Request field that carries the output token limit.
+public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable {
+    /// `max_tokens`, which most OpenAI-compatible servers use.
+    case maxTokens = "max_tokens"
+
+    /// `max_completion_tokens`, which OpenAI's reasoning models require.
+    case maxCompletionTokens = "max_completion_tokens"
+}
 
 /// How ``OpenAICompatibleProvider`` produces structured JSON.
 ///
-/// Matches the Chunk I honesty rule: only claim
-/// ``StructuredOutputResult/Source/providerNative`` when the request actually
-/// used a provider constraint (`response_format`).
+/// Claims ``StructuredOutputResult/Source/providerNative`` only when the
+/// request actually used a provider constraint (`response_format`).
 public enum OpenAICompatibleStructuredOutputMode: String, Sendable, Equatable, Codable {
     /// Send `response_format` (`json_schema` or `json_object`) and label the
     /// result ``StructuredOutputResult/Source/providerNative``.
@@ -90,6 +94,15 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
     /// and emit input-audio parts. Defaults to `false` (fail closed).
     public var supportsMultimodalAudio: Bool
 
+    /// Request field that carries ``InferenceOptions/maxTokens``.
+    ///
+    /// OpenAI's reasoning models reject `max_tokens`, and many other servers only
+    /// know `max_tokens`. The default follows `baseURL`: `max_completion_tokens`
+    /// for `api.openai.com`, `max_tokens` for every other host. Set
+    /// ``OpenAICompatibleTokenLimitField/maxCompletionTokens`` for a reasoning
+    /// model on Azure OpenAI.
+    public var tokenLimitField: OpenAICompatibleTokenLimitField
+
     /// Creates a configuration.
     ///
     /// - Parameters:
@@ -104,6 +117,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
     ///     Default: ``OpenAICompatibleStructuredOutputMode/nativeJSONSchema``.
     ///   - providerName: Metadata name. Default: `openai-compatible`.
     ///   - supportsMultimodalAudio: Advertise audio attachments. Default: `false`.
+    ///   - tokenLimitField: Request field for the output token limit. Default:
+    ///     `nil`, which chooses the field from `baseURL`.
     public init(
         baseURL: URL,
         apiKey: String? = nil,
@@ -113,7 +128,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
         queryItems: [String: String] = [:],
         structuredOutputMode: OpenAICompatibleStructuredOutputMode = .nativeJSONSchema,
         providerName: String = "openai-compatible",
-        supportsMultimodalAudio: Bool = false
+        supportsMultimodalAudio: Bool = false,
+        tokenLimitField: OpenAICompatibleTokenLimitField? = nil
     ) {
         self.baseURL = baseURL
         self.apiKey = apiKey
@@ -124,6 +140,8 @@ public struct OpenAICompatibleProviderConfiguration: Sendable, Equatable {
         self.structuredOutputMode = structuredOutputMode
         self.providerName = providerName
         self.supportsMultimodalAudio = supportsMultimodalAudio
+        self.tokenLimitField = tokenLimitField
+            ?? (baseURL.host?.lowercased() == "api.openai.com" ? .maxCompletionTokens : .maxTokens)
     }
 
     /// Resolves the effective API key.

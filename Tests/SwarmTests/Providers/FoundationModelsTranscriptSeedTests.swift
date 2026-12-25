@@ -23,31 +23,6 @@ struct FoundationModelsTranscriptSeedTests {
             .toolOutput(name: "weather", content: "72F", toolCallID: "call-1"),
             .response("It is 72F."),
         ])
-        #expect(FoundationModelsTranscriptSeed.messages(from: mapped.entries) == messages)
-    }
-
-    @Test("seed keeps prior roles and splits the pending user prompt")
-    func seedSplitsPendingUserPrompt() {
-        let seed = FoundationModelsTranscriptSeed.seed(
-            messages: [
-                .system("Be brief."),
-                .user("u1"),
-                .assistant("a1"),
-                .user("u2"),
-            ],
-            instructions: "Be brief."
-        )
-        #expect(seed.canRehydrate)
-        #expect(seed.pendingPrompt == "u2")
-        #expect(seed.seedEntries == [
-            .instructions("Be brief."),
-            .prompt(text: "u1", images: []),
-            .response("a1"),
-        ])
-        #expect(
-            FoundationModelsTranscriptSeed.messages(from: seed.seedEntries)
-                == [.user("u1"), .assistant("a1")]
-        )
     }
 
     @Test("history that does not end with a user turn cannot rehydrate")
@@ -56,56 +31,6 @@ struct FoundationModelsTranscriptSeedTests {
             messages: [
                 .user("u1"),
                 .assistant("a1"),
-            ],
-            instructions: nil
-        )
-        #expect(seed.canRehydrate == false)
-    }
-
-    @Test("unpaired tool output cannot rehydrate a Transcript")
-    func unpairedToolOutputCannotRehydrate() {
-        let seed = FoundationModelsTranscriptSeed.seed(
-            messages: [
-                .user("what is the weather?"),
-                .assistant("I'll check."),
-                .tool(name: "weather", content: "72F", toolCallID: "call-1"),
-            ],
-            instructions: nil
-        )
-        #expect(seed.canRehydrate == false)
-    }
-
-    @Test("rehydrate pending prompt keeps ToolChoice.specific suffix")
-    func rehydratePendingPromptKeepsSpecificToolChoice() {
-        let seed = FoundationModelsTranscriptSeed.seed(
-            messages: [
-                .user("u1"),
-                .assistant("a1"),
-                .user("look up"),
-            ],
-            instructions: nil
-        )
-        #expect(seed.canRehydrate)
-        let lookup = ToolSchema(name: "lookup", description: "Look up", parameters: [])
-        let prompt = FoundationModelsPromptFlattening.appendTurnSuffixes(
-            to: seed.pendingPrompt,
-            tools: [lookup],
-            options: InferenceOptions(toolChoice: .specific(toolName: "lookup"))
-        )
-        #expect(prompt.contains(#"call "lookup""#))
-        #expect(prompt.hasPrefix("look up"))
-    }
-
-    @Test("assistant tool-call metadata cannot rehydrate")
-    func assistantToolCallsFlatten() {
-        let seed = FoundationModelsTranscriptSeed.seed(
-            messages: [
-                .user("look up"),
-                .assistant(
-                    "",
-                    toolCalls: [.init(id: "1", name: "search", arguments: ["q": .string("x")])]
-                ),
-                .tool(name: "search", content: "hit", toolCallID: "1"),
             ],
             instructions: nil
         )
@@ -248,18 +173,10 @@ extension FoundationModelsTranscriptSeedTests {
             tools: [],
             messages: rehydratable,
             flattenTools: [],
-            instructions: nil,
-            options: .default
-        )
-        let resolvedRehydrate = FoundationModelsTranscriptSeed.resolve(
-            messages: rehydratable,
-            instructions: nil,
-            tools: [],
             options: .default
         )
         #expect(rehydrated.prompt == "u2")
-        #expect(rehydrated.prompt == resolvedRehydrate.prompt)
-        #expect(rehydrated.images == resolvedRehydrate.images)
+        #expect(rehydrated.images.isEmpty)
         #expect(!rehydrated.session.transcript.isEmpty)
 
         let flattenOnly: [InferenceMessage] = [
@@ -271,7 +188,6 @@ extension FoundationModelsTranscriptSeedTests {
             tools: [],
             messages: flattenOnly,
             flattenTools: [],
-            instructions: nil,
             options: .default
         )
         let resolvedFlatten = FoundationModelsTranscriptSeed.resolve(

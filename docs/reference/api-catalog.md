@@ -5,8 +5,8 @@ Generated from `Sources/Swarm/` on 2026-04-30; source-verified and refreshed for
 Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That command does not regenerate exhaustive rows; update high-risk public rows by hand after source changes.
 
 - Scope: all `.swift` files under `Sources/Swarm/`, excluding `Internal/GraphRuntime/`
-- Source files scanned: 279 (286 including `Internal/GraphRuntime/`)
-- Public/open symbols cataloged: 2475
+- Source files scanned: 282 (289 including `Internal/GraphRuntime/`)
+- Public/open symbols cataloged: 2454
 
 ## 1. Swarm (entry point)
 
@@ -25,16 +25,12 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 10 | var | public | AgentConfiguration.effectiveContextProfile | `public var effectiveContextProfile: ContextProfile { get }` |
-| 22 | var | public | AgentConfiguration.inferenceOptions | `public var inferenceOptions: InferenceOptions { get }` |
+| 13 | var | package | AgentConfiguration.inferenceOptions | `package var inferenceOptions: InferenceOptions { get }` |
 
 ### Core/AgentConfiguration.swift
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 10 | enum | public | ContextMode | `public enum ContextMode` |
-| 12 | case | public | ContextMode.adaptive | `public case adaptive` |
-| 15 | case | public | ContextMode.strict4k | `public case strict4k` |
 | 46 | struct | public | InferencePolicy | `public struct InferencePolicy` |
 | 48 | enum | public | InferencePolicy.LatencyTier | `public enum LatencyTier` |
 | 50 | case | public | InferencePolicy.LatencyTier.interactive | `public case interactive` |
@@ -49,7 +45,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 76 | var | public | InferencePolicy.networkState | `public var networkState: InferencePolicy.NetworkState` |
 | 78 | func | public | InferencePolicy.init(latencyTier:privacyRequired:tokenBudget:networkState:) | `public init(latencyTier: InferencePolicy.LatencyTier = .interactive, privacyRequired: Bool = false, tokenBudget: Int? = nil, networkState: InferencePolicy.NetworkState = .online)` |
 | 108 | func | public | AgentConfiguration.autoPreviousResponseId(_:) | `public @discardableResult func autoPreviousResponseId(_ value: Bool) -> AgentConfiguration` |
-| 108 | func | public | AgentConfiguration.contextMode(_:) | `public @discardableResult func contextMode(_ value: ContextMode) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.contextProfile(_:) | `public @discardableResult func contextProfile(_ value: ContextProfile) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.autoAttachMetricsCollector(_:) | `public @discardableResult func autoAttachMetricsCollector(_ value: Bool) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.defaultTracingEnabled(_:) | `public @discardableResult func defaultTracingEnabled(_ value: Bool) -> AgentConfiguration` |
@@ -60,11 +55,10 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 108 | func | public | AgentConfiguration.maxIterations(_:) | `public @discardableResult func maxIterations(_ value: Int) -> AgentConfiguration` |
 | 884 | func | public | AgentConfiguration.maxConsecutiveToolRepeats(_:) | `public @discardableResult func maxConsecutiveToolRepeats(_ value: Int) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.maxTokens(_:) | `public @discardableResult func maxTokens(_ value: Int?) -> AgentConfiguration` |
-| 108 | func | public | AgentConfiguration.modelSettings(_:) | `public @discardableResult func modelSettings(_ value: ModelSettings?) -> AgentConfiguration` |
+| 108 | func | public | AgentConfiguration.modelSettings(_:) | `public @discardableResult func modelSettings(_ value: ModelSettings) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.name(_:) | `public @discardableResult func name(_ value: String) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.parallelToolCalls(_:) | `public @discardableResult func parallelToolCalls(_ value: Bool) -> AgentConfiguration` |
 | — | func | public | AgentConfiguration.maxConcurrentToolCalls(_:) | `public @discardableResult func maxConcurrentToolCalls(_ value: Int) -> AgentConfiguration` |
-| 108 | func | public | AgentConfiguration.previousResponseId(_:) | `public @discardableResult func previousResponseId(_ value: String?) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.sessionHistoryLimit(_:) | `public @discardableResult func sessionHistoryLimit(_ value: Int?) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.stopOnToolError(_:) | `public @discardableResult func stopOnToolError(_ value: Bool) -> AgentConfiguration` |
 | 108 | func | public | AgentConfiguration.stopSequences(_:) | `public @discardableResult func stopSequences(_ value: [String]) -> AgentConfiguration` |
@@ -76,12 +70,8 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 125 | var | public | AgentConfiguration.maxIterations | `public var maxIterations: Int` |
 | 287 | var | public | AgentConfiguration.maxConsecutiveToolRepeats | `public var maxConsecutiveToolRepeats: Int` |
 | 129 | var | public | AgentConfiguration.timeout | `public var timeout: Duration` |
-| 135 | var | public | AgentConfiguration.temperature | `public var temperature: Double` |
-| 139 | var | public | AgentConfiguration.maxTokens | `public var maxTokens: Int?` |
-| 143 | var | public | AgentConfiguration.stopSequences | `public var stopSequences: [String]` |
-| 159 | var | public | AgentConfiguration.modelSettings | `public var modelSettings: ModelSettings?` |
+| 304 | var | public | AgentConfiguration.modelSettings | `public var modelSettings: ModelSettings` |
 | 166 | var | public | AgentConfiguration.contextProfile | `public var contextProfile: ContextProfile` |
-| 172 | var | public | AgentConfiguration.contextMode | `public var contextMode: ContextMode` |
 | 187 | var | public | AgentConfiguration.inferencePolicy | `public var inferencePolicy: InferencePolicy?` |
 | 193 | var | public | AgentConfiguration.enableStreaming | `public var enableStreaming: Bool` |
 | 197 | var | public | AgentConfiguration.includeToolCallDetails | `public var includeToolCallDetails: Bool` |
@@ -91,12 +81,11 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 235 | var | public | AgentConfiguration.parallelToolCalls | `public var parallelToolCalls: Bool` |
 | — | var | public | AgentConfiguration.maxConcurrentToolCalls | `public var maxConcurrentToolCalls: Int` |
 | — | var | public | AgentConfiguration.defaultMaxConcurrentToolCalls | `public static let defaultMaxConcurrentToolCalls: Int` |
-| 245 | var | public | AgentConfiguration.previousResponseId | `public var previousResponseId: String?` |
 | 253 | var | public | AgentConfiguration.autoPreviousResponseId | `public var autoPreviousResponseId: Bool` |
 | 264 | var | public | AgentConfiguration.defaultTracingEnabled | `public var defaultTracingEnabled: Bool` |
 | 265 | var | public | AgentConfiguration.autoAttachMetricsCollector | `public var autoAttachMetricsCollector: Bool` |
 | 608 | var | public | AgentConfiguration.resilience | `public var resilience: ResilienceConfiguration` |
-| 630 | func | public | AgentConfiguration.init(name:maxIterations:maxConsecutiveToolRepeats:timeout:temperature:maxTokens:stopSequences:modelSettings:contextProfile:inferencePolicy:enableStreaming:includeToolCallDetails:stopOnToolError:includeReasoning:sessionHistoryLimit:contextMode:parallelToolCalls:maxConcurrentToolCalls:previousResponseId:autoPreviousResponseId:defaultTracingEnabled:autoAttachMetricsCollector:resilience:) | `public init(name: String = "Agent", maxIterations: Int = 10, maxConsecutiveToolRepeats: Int = 3, timeout: Duration = .seconds(60), temperature: Double = 1.0, maxTokens: Int? = nil, stopSequences: [String] = [], modelSettings: ModelSettings? = nil, contextProfile: ContextProfile = .platformDefault, inferencePolicy: InferencePolicy? = nil, enableStreaming: Bool = true, includeToolCallDetails: Bool = true, stopOnToolError: Bool = false, includeReasoning: Bool = true, sessionHistoryLimit: Int? = 50, contextMode: ContextMode = .adaptive, parallelToolCalls: Bool = false, maxConcurrentToolCalls: Int = AgentConfiguration.defaultMaxConcurrentToolCalls, previousResponseId: String? = nil, autoPreviousResponseId: Bool = false, defaultTracingEnabled: Bool = true, autoAttachMetricsCollector: Bool = false, resilience: ResilienceConfiguration = .disabled)` |
+| 675 | func | public | AgentConfiguration.init(name:maxIterations:maxConsecutiveToolRepeats:timeout:modelSettings:contextProfile:inferencePolicy:enableStreaming:includeToolCallDetails:stopOnToolError:includeReasoning:sessionHistoryLimit:parallelToolCalls:maxConcurrentToolCalls:autoPreviousResponseId:defaultTracingEnabled:autoAttachMetricsCollector:resilience:) | `public init(name: String = "Agent", maxIterations: Int = 10, maxConsecutiveToolRepeats: Int = 3, timeout: Duration = .seconds(60), modelSettings: ModelSettings = ModelSettings(), contextProfile: ContextProfile = .platformDefault, inferencePolicy: InferencePolicy? = nil, enableStreaming: Bool = true, includeToolCallDetails: Bool = true, stopOnToolError: Bool = false, includeReasoning: Bool = true, sessionHistoryLimit: Int? = 50, parallelToolCalls: Bool = false, maxConcurrentToolCalls: Int = AgentConfiguration.defaultMaxConcurrentToolCalls, autoPreviousResponseId: Bool = false, defaultTracingEnabled: Bool = true, autoAttachMetricsCollector: Bool = false, resilience: ResilienceConfiguration = .disabled)` |
 | 108 | func | public | AgentConfiguration.resilience(_:) | `public @discardableResult func resilience(_ value: ResilienceConfiguration) -> AgentConfiguration` |
 | 345 | var | public | AgentConfiguration.description | `public var description: String { get }` |
 
@@ -141,6 +130,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 593 | case | public | AgentError.providerOwnedToolLoopRequiresExecutor | `public case providerOwnedToolLoopRequiresExecutor` |
 | 366 | case | public | AgentError.duplicateHandoffToolName(name:) | `public case duplicateHandoffToolName(name: String)` |
 | 380 | case | public | AgentError.handoffToolNameCollidesWithTool(name:) | `public case handoffToolNameCollidesWithTool(name: String)` |
+| 405 | case | public | AgentError.toolApprovalUnavailable(toolName:) | `public case toolApprovalUnavailable(toolName: String)` |
 | 565 | case | public | AgentError.structuredOutputDecodingFailed(reason:underlying:) | `public case structuredOutputDecodingFailed(reason: String, underlying: (any Error)?)` |
 | 212 | case | public | AgentError.toolCallLoopDetected(toolNames:repetitions:) | `public case toolCallLoopDetected(toolNames: [String], repetitions: Int)` |
 | 464 | case | public | AgentError.authenticationFailed(reason:) | `public case authenticationFailed(reason: String)` |
@@ -288,6 +278,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 37 | var | public | AgentResult.duration | `public let duration: Duration` |
 | 40 | var | public | AgentResult.tokenUsage | `public let tokenUsage: TokenUsage?` |
 | 43 | var | public | AgentResult.metadata | `public let metadata: [String : SendableValue]` |
+| 80 | var | public | AgentResult.finishReason | `public var finishReason: InferenceResponse.FinishReason? { get }` |
 | 54 | func | public | AgentResult.init(output:toolCalls:toolResults:iterationCount:duration:tokenUsage:metadata:) | `public init(output: String, toolCalls: [ToolCall] = [], toolResults: [ToolResult] = [], iterationCount: Int = 1, duration: Duration = .zero, tokenUsage: TokenUsage? = nil, metadata: [String : SendableValue] = [:])` |
 | 210 | var | public | AgentResult.description | `public var description: String { get }` |
 | 227 | var | public | AgentResult.runtimeEngine | `public var runtimeEngine: String? { get }` |
@@ -393,7 +384,8 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 459 | var | public | InferenceResponse.ParsedToolCall.name | `public let name: String` |
 | 462 | var | public | InferenceResponse.ParsedToolCall.arguments | `public let arguments: [String : SendableValue]` |
 | 725 | var | public | InferenceResponse.ParsedToolCall.thoughtSignature | `public let thoughtSignature: String?` |
-| 733 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil)` |
+| 732 | var | public | InferenceResponse.ParsedToolCall.invalidReason | `public let invalidReason: String?` |
+| 741 | func | public | InferenceResponse.ParsedToolCall.init(id:name:arguments:thoughtSignature:invalidReason:) | `public init(id: String? = nil, name: String, arguments: [String : SendableValue], thoughtSignature: String? = nil, invalidReason: String? = nil)` |
 | 477 | var | public | InferenceResponse.content | `public let content: String?` |
 | 480 | var | public | InferenceResponse.toolCalls | `public let toolCalls: [InferenceResponse.ParsedToolCall]` |
 | 483 | var | public | InferenceResponse.finishReason | `public let finishReason: InferenceResponse.FinishReason` |
@@ -529,13 +521,13 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 51 | func | public | Conversation.stream(_:) | `public nonisolated func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, any Error>` |
 | 57 | func | public | Conversation.streamText(_:) | `public @discardableResult func streamText(_ input: String) async throws -> String` |
 
-### Core/Environment.swift
+### Core/AgentEnvironmentValue.swift
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 12 | struct | public | Environment | `public @propertyWrapper struct Environment<Value> where Value : Sendable` |
-| 15 | func | public | Environment.init(_:) | `public init(_ keyPath: KeyPath<AgentEnvironment, Value>)` |
-| 19 | var | public | Environment.wrappedValue | `public var wrappedValue: Value { get }` |
+| 23 | struct | public | AgentEnvironmentValue | `public @propertyWrapper struct AgentEnvironmentValue<Value> where Value : Sendable` |
+| 26 | func | public | AgentEnvironmentValue.init(_:) | `public init(_ keyPath: KeyPath<AgentEnvironment, Value>)` |
+| 30 | var | public | AgentEnvironmentValue.wrappedValue | `public var wrappedValue: Value { get }` |
 
 ### Core/EnvironmentAgent.swift
 
@@ -776,6 +768,18 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 30 | case | public | InferenceStreamEvent.usage(promptTokens:completionTokens:) | `public case usage(promptTokens: Int, completionTokens: Int)` |
 | 33 | case | public | InferenceStreamEvent.done | `public case done` |
 
+### Core/IntegrationsTrait.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 10 | enum | public | IntegrationsTrait | `public enum IntegrationsTrait` |
+| 12 | var | public | IntegrationsTrait.isEnabled | `public static var isEnabled: Bool { get }` |
+| 24 | func | public | IntegrationsTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String) -> String` |
+| 36 | func | public | IntegrationsTrait.warnIfUnavailable(feature:logger:) | `public static func warnIfUnavailable(feature: String, logger: Logger = Log.agents)` |
+| 47 | enum | public | DurableTrait | `public enum DurableTrait` |
+| 49 | var | public | DurableTrait.isEnabled | `public static var isEnabled: Bool { get }` |
+| 60 | func | public | DurableTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String) -> String` |
+
 ### Core/Logger+Swarm.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -879,33 +883,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 20 | var | public | PartialToolCallUpdate.index | `public let index: Int` |
 | 25 | var | public | PartialToolCallUpdate.argumentsFragment | `public let argumentsFragment: String` |
 | 27 | func | public | PartialToolCallUpdate.init(providerCallId:toolName:index:argumentsFragment:) | `public init(providerCallId: String, toolName: String, index: Int, argumentsFragment: String)` |
-
-### Core/ResponseTracker.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-| 15 | struct | public | SessionMetadata | `public struct SessionMetadata` |
-| 17 | var | public | SessionMetadata.sessionId | `public let sessionId: String` |
-| 20 | var | public | SessionMetadata.lastAccessTime | `public let lastAccessTime: Date` |
-| 23 | var | public | SessionMetadata.responseCount | `public let responseCount: Int` |
-| 31 | func | public | SessionMetadata.init(sessionId:lastAccessTime:responseCount:) | `public init(sessionId: String, lastAccessTime: Date, responseCount: Int)` |
-| 106 | class | public | ResponseTracker | `public actor ResponseTracker` |
-| 115 | var | public | ResponseTracker.maxHistorySize | `public nonisolated let maxHistorySize: Int` |
-| 125 | var | public | ResponseTracker.maxSessions | `public nonisolated let maxSessions: Int?` |
-| 156 | func | public | ResponseTracker.init(maxHistorySize:maxSessions:now:) | `public init(maxHistorySize: Int = 100, maxSessions: Int? = 1000, now: @escaping @Sendable () -> Date = { TurnEnvironment.live.now() })` |
-| 194 | func | public | ResponseTracker.recordResponse(_:sessionId:) | `public func recordResponse(_ response: AgentResponse, sessionId: String)` |
-| 248 | func | public | ResponseTracker.getLatestResponseId(for:) | `public func getLatestResponseId(for sessionId: String) -> String?` |
-| 272 | func | public | ResponseTracker.getResponse(responseId:sessionId:) | `public func getResponse(responseId: String, sessionId: String) -> AgentResponse?` |
-| 303 | func | public | ResponseTracker.getHistory(for:limit:) | `public func getHistory(for sessionId: String, limit: Int? = nil) -> [AgentResponse]` |
-| 333 | func | public | ResponseTracker.clearHistory(for:) | `public func clearHistory(for sessionId: String)` |
-| 352 | func | public | ResponseTracker.clearAllHistory() | `public func clearAllHistory()` |
-| 370 | func | public | ResponseTracker.getCount(for:) | `public func getCount(for sessionId: String) -> Int` |
-| 391 | func | public | ResponseTracker.getAllSessionIds() | `public func getAllSessionIds() -> [String]` |
-| 405 | func | public | ResponseTracker.getTotalResponseCount() | `public func getTotalResponseCount() -> Int` |
-| 438 | func | public | ResponseTracker.removeSessions(lastAccessedBefore:) | `public @discardableResult func removeSessions(lastAccessedBefore date: Date) -> Int` |
-| 468 | func | public | ResponseTracker.removeSessions(notAccessedWithin:) | `public @discardableResult func removeSessions(notAccessedWithin interval: TimeInterval) -> Int` |
-| 496 | func | public | ResponseTracker.getSessionMetadata(for:) | `public func getSessionMetadata(for sessionId: String) -> SessionMetadata?` |
-| 534 | func | public | ResponseTracker.getAllSessionMetadata() | `public func getAllSessionMetadata() -> [SessionMetadata]` |
 
 ### Core/RunHooks.swift
 
@@ -1078,6 +1055,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 35 | struct | public | StructuredOutputRequest | `public struct StructuredOutputRequest` |
 | 47 | var | public | StructuredOutputRequest.required | `public var required: Bool` |
 | 56 | struct | public | StructuredOutputResult | `public struct StructuredOutputResult` |
+| 79 | var | public | StructuredOutputResult.usage | `public var usage: TokenUsage?` |
 | 91 | struct | public | StructuredAgentResult | `public struct StructuredAgentResult` |
 | 107 | struct | public | DecodedStructuredAgentResult | `public struct DecodedStructuredAgentResult<Output> where Output : Sendable` |
 | 109 | var | public | DecodedStructuredAgentResult.agentResult | `public let agentResult: AgentResult` |
@@ -1109,20 +1087,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 
 ## 3. Agents
 
-### Core/ToolCallLoopDetector.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-| 9 | struct | public | ToolCallLoop | `public struct ToolCallLoop` |
-| 11 | var | public | ToolCallLoop.toolNames | `public let toolNames: [String]` |
-| 14 | var | public | ToolCallLoop.repetitions | `public let repetitions: Int` |
-| 17 | func | public | ToolCallLoop.init(toolNames:repetitions:) | `public init(toolNames: [String], repetitions: Int)` |
-| 47 | struct | public | ToolCallLoopDetector | `public struct ToolCallLoopDetector` |
-| 52 | var | public | ToolCallLoopDetector.maxConsecutiveRepeats | `public var maxConsecutiveRepeats: Int` |
-| 57 | func | public | ToolCallLoopDetector.init(maxConsecutiveRepeats:) | `public init(maxConsecutiveRepeats: Int = 3)` |
-| 67 | func | public | ToolCallLoopDetector.observe(_:) | `public mutating func observe(_ calls: [InferenceResponse.ParsedToolCall]) -> ToolCallLoop?` |
-| 86 | func | public | ToolCallLoopDetector.reset() | `public mutating func reset()` |
-
 ### Agents/Agent.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -1139,21 +1103,20 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 200 | var | public | Agent.metricsCollector | `public private(set) var metricsCollector: MetricsCollector?` |
 | 58 | var | public | Agent.guardrailRunnerConfiguration | `public let guardrailRunnerConfiguration: GuardrailRunnerConfiguration` |
 | 61 | var | public | Agent.handoffs | `public var handoffs: [AnyHandoffConfiguration] { get }` |
-| 80 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(tools: [any AnyJSONTool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
-| 111 | func | public | Agent.init(_:tools:instructions:configuration:memory:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(_ inferenceProvider: any InferenceProvider, tools: [any AnyJSONTool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
-| 150 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(tools: [some Tool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
-| 203 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffAgents:) | `public init(tools: [any AnyJSONTool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffAgents: [any AgentRuntime]) throws` |
+| 262 | func | public | Agent.init(tools:instructions:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(tools: [any AnyJSONTool] = [], instructions: String = "", configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
 | 647 | func | public | Agent.withHandoffs(_:) | `public @discardableResult func withHandoffs(_ agents: [any AgentRuntime]) throws -> Agent` |
-| 260 | func | public | Agent.init(_:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:tools:) | `public init(_ instructions: String, configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = [], @ToolBuilder tools: () -> [any AnyJSONTool] = { [] }) throws` |
+| 702 | func | public | Agent.withToolApproval(_:) | `public @discardableResult func withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent` |
+| 370 | func | public | Agent.init(_:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:tools:) | `public init(_ instructions: String, configuration: AgentConfiguration = .default, memory: (any Memory)? = nil, inferenceProvider: (any InferenceProvider)? = nil, tracer: (any Tracer)? = nil, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = [], @ToolBuilder tools: () -> [any AnyJSONTool] = { [] }) throws` |
 | 1130 | func | public | Agent.makeDefaultMemory() | `public static func makeDefaultMemory() throws -> any Memory` _(Integrations: `DefaultAgentMemory`; lean: `SlidingWindowMemory`)_ |
 | 295 | func | public | Agent.run(_:session:observer:) | `public func run(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult` |
+| 34 | func | public | Agent.run(_:attachments:session:observer:) | `public func run(_ input: String, attachments: [InferenceMessage.Attachment], session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResult` |
 | 50 | func | public | Agent.runStructured(_:request:session:observer:) | `public func runStructured(_ input: String, request: StructuredOutputRequest, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> StructuredAgentResult` |
 | 93 | func | public | Agent.runStructured(_:_:request:session:observer:) | `public func runStructured<Output>(_ type: Output.Type, _ input: String, request: StructuredOutputRequest, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> DecodedStructuredAgentResult<Output> where Output : Decodable, Output : Sendable` |
 | 303 | func | public | Agent.cancel() | `public func cancel() async` |
 | 313 | func | public | Agent.stream(_:session:observer:) | `public func stream(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, any Error>` |
+| 175 | func | public | Agent.stream(_:attachments:session:observer:) | `public func stream(_ input: String, attachments: [InferenceMessage.Attachment], session: (any Session)? = nil, observer: (any AgentObserver)? = nil) -> AsyncThrowingStream<AgentEvent, Error>` |
 | 336 | func | public | Agent.runWithResponse(_:session:observer:) | `public func runWithResponse(_ input: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResponse` |
-| 1542 | func | public | Agent.init(name:instructions:tools:inferenceProvider:memory:tracer:configuration:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:) | `public init(name: String, instructions: String = "", tools: [any AnyJSONTool] = [], inferenceProvider: (any InferenceProvider)? = nil, memory: (any Memory)? = nil, tracer: (any Tracer)? = nil, configuration: AgentConfiguration = .default, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffs: [AnyHandoffConfiguration] = []) throws` |
-| 1604 | func | public | Agent.init(name:instructions:tools:inferenceProvider:memory:tracer:configuration:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffAgents:) | `public init(name: String, instructions: String = "", tools: [any AnyJSONTool] = [], inferenceProvider: (any InferenceProvider)? = nil, memory: (any Memory)? = nil, tracer: (any Tracer)? = nil, configuration: AgentConfiguration = .default, inputGuardrails: [any InputGuardrail] = [], outputGuardrails: [any OutputGuardrail] = [], guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default, handoffAgents: [any AgentRuntime]) throws` |
+| 161 | func | public | Agent.runWithResponse(_:continuing:session:observer:) | `public func runWithResponse(_ input: String, continuing previousResponseId: String, session: (any Session)? = nil, observer: (any AgentObserver)? = nil) async throws -> AgentResponse` |
 
 ## 4. Tools
 
@@ -1229,6 +1192,21 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 210 | func | public | ParallelToolExecutor.executeInParallel(_:using:agent:context:errorStrategy:) | `public func executeInParallel(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext?, errorStrategy: ParallelExecutionErrorStrategy) async throws -> [ToolExecutionResult]` |
 | 404 | func | public | ParallelToolExecutor.executeAllCapturingErrors(_:using:agent:context:) | `public func executeAllCapturingErrors(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext? = nil) async throws -> [ToolExecutionResult]` |
 | 432 | func | public | ParallelToolExecutor.executeAllOrFail(_:using:agent:context:) | `public func executeAllOrFail(_ calls: [ToolCall], using registry: ToolRegistry, agent: any AgentRuntime, context: AgentContext? = nil) async throws -> [ToolExecutionResult]` |
+
+### Tools/ToolApproval.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 9 | enum | public | ToolApprovalDecision | `public enum ToolApprovalDecision` |
+| 11 | case | public | ToolApprovalDecision.approve | `public case approve` |
+| 17 | case | public | ToolApprovalDecision.deny(reason:) | `public case deny(reason: String? = nil)` |
+| 21 | struct | public | ToolApprovalRequest | `public struct ToolApprovalRequest` |
+| 23 | var | public | ToolApprovalRequest.call | `public let call: ToolCall` |
+| 26 | var | public | ToolApprovalRequest.toolDescription | `public let toolDescription: String` |
+| 29 | var | public | ToolApprovalRequest.sideEffectLevel | `public let sideEffectLevel: ToolSideEffectLevel` |
+| 32 | var | public | ToolApprovalRequest.agentName | `public let agentName: String` |
+| 35 | func | public | ToolApprovalRequest.init(call:toolDescription:sideEffectLevel:agentName:) | `public init(call: ToolCall, toolDescription: String, sideEffectLevel: ToolSideEffectLevel, agentName: String)` |
+| 49 | typealias | public | ToolApprovalHandler | `public typealias ToolApprovalHandler = @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision` |
 
 ### Tools/ToolExecutionSemantics.swift
 
@@ -1423,7 +1401,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 21 | var | public | WebSearchTool.description | `public let description: String` |
 | 21 | func | public | WebSearchTool.execute(arguments:) | `public func execute(arguments: [String : SendableValue]) async throws -> SendableValue` |
 | 21 | var | public | WebSearchTool.name | `public let name: String` |
-| 21 | var | public | WebSearchTool.parameters | `public let parameters: [ToolParameter]` |
+| 21 | var | public | WebSearchTool.parameters | `public var parameters: [ToolParameter] { get }` |
 | 22 | struct | public | WebSearchTool | `public struct WebSearchTool` |
 | 57 | func | public | WebSearchTool.init(apiKey:) | `public init(apiKey: String)` |
 | 68 | func | public | WebSearchTool.execute() | `public func execute() async throws -> String` |
@@ -1567,9 +1545,9 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
 | — | struct | public | ContextCoreEmbeddingAdapter | Bridges Swarm `EmbeddingProvider` into ContextCore |
-| — | enum | public | SemanticEmbeddingAvailability | `ensureModelAvailable()`, `isAvailable`, `reprobe()`, `isKnownDegradedDefault(for:)` |
+| — | enum | public | SemanticEmbeddingAvailability | `ensureModelAvailable(configuration:progressHandler:)`, `isAvailable`, `reprobe()`, `isKnownDegradedDefault(for:)` |
 | — | struct | public | EmbeddingModelDeliveryConfiguration | Download URL, pinned SHA-256, cache directory |
-| — | enum | public | EmbeddingModelCatalog | Publishing-target URL + `expectedSHA256` |
+| — | enum | public | EmbeddingModelCatalog | Publishing-target URL + placeholder `expectedSHA256`; no default model is published yet |
 | — | var | public | ContextCoreMemoryConfiguration.downloadsEmbeddingModelAutomatically | Default `false`; failed auto-download does not block session start |
 | — | var | public | ContextCoreMemoryConfiguration.embeddingModelDelivery | Delivery config used when auto-download is on |
 
@@ -2516,11 +2494,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 78 | func | public | RateLimiter.tryAcquire() | `public func tryAcquire() -> Bool` |
 | 88 | func | public | RateLimiter.reset() | `public func reset()` |
 
-### Resilience/Resilience.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-
 ### Resilience/ResilienceConfiguration.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -2676,7 +2649,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 449 | func | public | Workflow.observed(by:) | `public func observed(by observer: some AgentObserver) -> Workflow` |
 | — | func | public | Workflow.fallback(primary:to:retries:) | `public func fallback(primary: some AgentRuntime, to backup: some AgentRuntime, retries: Int = 0) -> Workflow` |
 | 476 | func | public | Workflow.run(_:) | `public func run(_ input: String) async throws -> AgentResult` |
-| 520 | func | public | Workflow.stream(_:) | `public func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, Error>` |
+| 478 | func | public | Workflow.stream(_:) | `public func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, Error>` |
 
 ### Workflow/WorkflowCheckpointing.swift
 
@@ -2960,6 +2933,7 @@ Provider-facing conversation message. The payload is a closed `Body`; `role`, `c
 | 9 | struct | public | InferenceProviderCapabilities | `public struct InferenceProviderCapabilities: OptionSet, Sendable, Hashable` |
 | 46 | var | public | InferenceProviderCapabilities.multimodalAudio | `public static let multimodalAudio: InferenceProviderCapabilities` |
 | 50 | var | public | InferenceProviderCapabilities.multimodalImages | `public static let multimodalImages: InferenceProviderCapabilities` |
+| 58 | var | public | InferenceProviderCapabilities.emptyToolLists | `public static let emptyToolLists: InferenceProviderCapabilities` |
 | 111 | var | public | InferenceMessage.body | `public let body: InferenceMessage.Body` |
 | 114 | var | public | InferenceMessage.attachments | `public let attachments: [InferenceMessage.Attachment]` |
 | 114 | var | public | InferenceMessage.role | `public var role: InferenceMessage.Role { get }` |
@@ -2990,10 +2964,19 @@ OpenAI-compatible Chat Completions provider (`URLSession` only). Covers OpenAI, 
 | struct | public | OpenAICompatibleProvider | `public struct OpenAICompatibleProvider` |
 | var | public | OpenAICompatibleProviderConfiguration.apiKeyReference | `public var apiKeyReference: SecretReference?` |
 | 91 | var | public | OpenAICompatibleProviderConfiguration.supportsMultimodalAudio | `public var supportsMultimodalAudio: Bool` |
+| 109 | var | public | OpenAICompatibleProviderConfiguration.tokenLimitField | `public var tokenLimitField: OpenAICompatibleTokenLimitField` |
+| 13 | enum | public | OpenAICompatibleTokenLimitField | `public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable` |
 | func | public | OpenAICompatibleProviderConfiguration.resolveAPIKey(using:reference:) | `public func resolveAPIKey(using store: (any SecretStore)?, reference: SecretReference? = nil) async throws -> String?` |
 | func | public | OpenAICompatibleProvider.init(configuration:secretStore:session:) | `public init(configuration: OpenAICompatibleProviderConfiguration, secretStore: any SecretStore, session: URLSession = .shared)` |
 | func | public | InferenceProvider.openAICompatible(_:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, session: URLSession = .shared) -> OpenAICompatibleProvider` |
 | func | public | InferenceProvider.openAICompatible(_:secretStore:session:) | `public static func openAICompatible(_ configuration: OpenAICompatibleProviderConfiguration, secretStore: any SecretStore, session: URLSession = .shared) -> OpenAICompatibleProvider` |
+
+### Providers/FoundationModels/FoundationModelsUnavailability.swift
+
+| Line | Kind | Access | Name | Signature |
+|------|------|--------|------|-----------|
+| 14 | enum | public | FoundationModelsUnavailability | `public enum FoundationModelsUnavailability: Sendable, Equatable, CaseIterable` |
+| 25 | var | public | FoundationModelsUnavailability.message | `public var message: String { get }` |
 
 ### Providers/FoundationModels/FoundationModelsInferenceProvider.swift
 
@@ -3008,22 +2991,25 @@ First-class Apple Foundation Models path (on-device `SystemLanguageModel`, plus 
 | 133 | struct | public | FoundationModelsInferenceProvider | `public struct FoundationModelsInferenceProvider` |
 | 143 | var | public | FoundationModelsInferenceProvider.isAvailable | `public static var isAvailable: Bool { get }` |
 | 152 | func | public | FoundationModelsInferenceProvider.isAvailable(_:) | `public static func isAvailable(_ model: SystemLanguageModel) -> Bool` |
-| 157 | func | public | FoundationModelsInferenceProvider.ifAvailable(configuration:profile:ownsToolLoop:model:) | `public static func ifAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider?` |
-| 177 | func | public | FoundationModelsInferenceProvider.ifAvailable(model:configuration:profile:ownsToolLoop:) | `public static func ifAvailable(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider?` |
+| 164 | var | public | FoundationModelsInferenceProvider.unavailability | `public static var unavailability: FoundationModelsUnavailability? { get }` |
+| 170 | func | public | FoundationModelsInferenceProvider.unavailability(of:) | `public static func unavailability(of model: SystemLanguageModel) -> FoundationModelsUnavailability?` |
+| 180 | func | public | FoundationModelsInferenceProvider.unavailability(of:) | `public static func unavailability(of model: PrivateCloudComputeLanguageModel) -> FoundationModelsUnavailability?` |
+| 157 | func | public | FoundationModelsInferenceProvider.ifAvailable(configuration:profile:ownsToolLoop:model:) | `public static func ifAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider?` |
+| 177 | func | public | FoundationModelsInferenceProvider.ifAvailable(model:configuration:profile:ownsToolLoop:) | `public static func ifAvailable(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider?` |
 | 197 | func | public | FoundationModelsInferenceProvider.isPrivateCloudComputeAvailable(_:) | `public static func isPrivateCloudComputeAvailable(_ model: PrivateCloudComputeLanguageModel = .init()) -> Bool` |
-| 208 | func | public | FoundationModelsInferenceProvider.privateCloudComputeIfAvailable(configuration:profile:ownsToolLoop:model:) | `public static func privateCloudComputeIfAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false, model: PrivateCloudComputeLanguageModel = .init()) -> FoundationModelsInferenceProvider?` |
-| 232 | func | public | FoundationModelsInferenceProvider.init(configuration:profile:ownsToolLoop:model:) | `public init(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false, model: SystemLanguageModel = .default)` |
-| 254 | func | public | FoundationModelsInferenceProvider.init(model:configuration:profile:ownsToolLoop:) | `public init(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false)` |
+| 208 | func | public | FoundationModelsInferenceProvider.privateCloudComputeIfAvailable(configuration:profile:ownsToolLoop:model:) | `public static func privateCloudComputeIfAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false, model: PrivateCloudComputeLanguageModel = .init()) -> FoundationModelsInferenceProvider?` |
+| 232 | func | public | FoundationModelsInferenceProvider.init(configuration:profile:ownsToolLoop:model:) | `public init(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false, model: SystemLanguageModel = .default)` |
+| 254 | func | public | FoundationModelsInferenceProvider.init(model:configuration:profile:ownsToolLoop:) | `public init(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false)` |
 | 892 | func | public | InferenceProvider.foundationModels(configuration:model:) | `public static func foundationModels(configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
 | 903 | func | public | InferenceProvider.foundationModelsOwningToolLoop(configuration:model:) | `public static func foundationModelsOwningToolLoop(configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
 | 915 | func | public | InferenceProvider.foundationModels(instructions:prewarmOnInit:) | `public static func foundationModels(instructions: String, prewarmOnInit: Bool = false) -> FoundationModelsInferenceProvider` |
 | 928 | func | public | InferenceProvider.foundationModelsOwningToolLoop(instructions:prewarmOnInit:) | `public static func foundationModelsOwningToolLoop(instructions: String, prewarmOnInit: Bool = false) -> FoundationModelsInferenceProvider` |
-| 945 | func | public | InferenceProvider.foundationModels(profile:configuration:model:) | `public static func foundationModels(profile: some DynamicProfile, configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
-| 958 | func | public | InferenceProvider.foundationModelsOwningToolLoop(profile:configuration:model:) | `public static func foundationModelsOwningToolLoop(profile: some DynamicProfile, configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
-| 976 | func | public | InferenceProvider.foundationModels(model:configuration:profile:) | `public static func foundationModels(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil) -> FoundationModelsInferenceProvider` |
-| 990 | func | public | InferenceProvider.foundationModelsOwningToolLoop(model:configuration:profile:) | `public static func foundationModelsOwningToolLoop(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil) -> FoundationModelsInferenceProvider` |
-| 1009 | func | public | InferenceProvider.privateCloudCompute(configuration:profile:ownsToolLoop:) | `public static func privateCloudCompute(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider` |
-| 1026 | func | public | InferenceProvider.privateCloudComputeIfAvailable(configuration:profile:ownsToolLoop:) | `public static func privateCloudComputeIfAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider?` |
+| 945 | func | public | InferenceProvider.foundationModels(profile:configuration:model:) | `public static func foundationModels(profile: some DynamicAgentProfile, configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
+| 958 | func | public | InferenceProvider.foundationModelsOwningToolLoop(profile:configuration:model:) | `public static func foundationModelsOwningToolLoop(profile: some DynamicAgentProfile, configuration: FoundationModelsProviderConfiguration = .default, model: SystemLanguageModel = .default) -> FoundationModelsInferenceProvider` |
+| 976 | func | public | InferenceProvider.foundationModels(model:configuration:profile:) | `public static func foundationModels(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil) -> FoundationModelsInferenceProvider` |
+| 990 | func | public | InferenceProvider.foundationModelsOwningToolLoop(model:configuration:profile:) | `public static func foundationModelsOwningToolLoop(model: some LanguageModel, configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil) -> FoundationModelsInferenceProvider` |
+| 1009 | func | public | InferenceProvider.privateCloudCompute(configuration:profile:ownsToolLoop:) | `public static func privateCloudCompute(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider` |
+| 1026 | func | public | InferenceProvider.privateCloudComputeIfAvailable(configuration:profile:ownsToolLoop:) | `public static func privateCloudComputeIfAvailable(configuration: FoundationModelsProviderConfiguration = .default, profile: (any DynamicAgentProfile)? = nil, ownsToolLoop: Bool = false) -> FoundationModelsInferenceProvider?` |
 
 ### Providers/FoundationModels/FoundationModelsReasoningLevel.swift
 
@@ -3059,20 +3045,20 @@ Experimental adapter wrapping a user `FoundationModels.Tool` as a Swarm `AnyJSON
 
 ### Providers/FoundationModels/DynamicProfile.swift
 
-Swarm capture-path types. Owned-loop consumes ``Profile`` / ``ProfileHistoryPolicy`` through an internal Apple profile bridge; these names are not `LanguageModelSession.DynamicProfile`.
+Swarm capture-path types. Owned-loop consumes ``AgentProfile`` / ``ProfileHistoryPolicy`` through an internal Apple profile bridge; these names are not `LanguageModelSession.DynamicProfile`.
 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
-| 30 | struct | public | Profile | `public struct Profile` |
-| 84 | enum | public | ProfileToolFilter | `public enum ProfileToolFilter` |
-| 106 | struct | public | ProfileGenerationOverrides | `public struct ProfileGenerationOverrides` |
-| 148 | enum | public | ProfileHistoryPolicy | `public enum ProfileHistoryPolicy` |
-| 198 | struct | public | DynamicInstructions | `public struct DynamicInstructions` |
-| 247 | protocol | public | DynamicProfile | `public protocol DynamicProfile` |
-| 253 | struct | public | StaticDynamicProfile | `public struct StaticDynamicProfile` |
-| 264 | struct | public | ClosureDynamicProfile | `public struct ClosureDynamicProfile` |
-| 291 | class | public | ProfileMode | `public final class ProfileMode<Mode>` |
-| 314 | struct | public | ModeSwitchingDynamicProfile | `public struct ModeSwitchingDynamicProfile<Mode>` |
+| 32 | struct | public | AgentProfile | `public struct AgentProfile` |
+| 86 | enum | public | ProfileToolFilter | `public enum ProfileToolFilter` |
+| 108 | struct | public | ProfileGenerationOverrides | `public struct ProfileGenerationOverrides` |
+| 150 | enum | public | ProfileHistoryPolicy | `public enum ProfileHistoryPolicy` |
+| 200 | struct | public | AgentInstructions | `public struct AgentInstructions` |
+| 250 | protocol | public | DynamicAgentProfile | `public protocol DynamicAgentProfile` |
+| 256 | struct | public | StaticDynamicProfile | `public struct StaticDynamicProfile` |
+| 267 | struct | public | ClosureDynamicProfile | `public struct ClosureDynamicProfile` |
+| 294 | class | public | ProfileMode | `public final class ProfileMode<Mode>` |
+| 317 | struct | public | ModeSwitchingDynamicProfile | `public struct ModeSwitchingDynamicProfile<Mode>` |
 
 ### Providers/FailoverProvider.swift
 
@@ -3519,7 +3505,6 @@ Without it this product is a hollow module exposing ``OpenTelemetryTrait``.
 | 7 | var | public | OpenTelemetryTrait.isEnabled | `public static var isEnabled: Bool { get }` |
 | 21 | func | public | OpenTelemetryTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String = "SwarmOpenTelemetry") -> String` |
 
-
 #### Sources/SwarmOpenTelemetry/OpenTelemetryInferenceProvider.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -3591,7 +3576,6 @@ is a hollow module exposing ``MCPTrait``.
 | 7 | enum | public | MCPTrait | `public enum MCPTrait` |
 | 9 | var | public | MCPTrait.isEnabled | `public static var isEnabled: Bool { get }` |
 | 21 | func | public | MCPTrait.requirementMessage(for:) | `public static func requirementMessage(for feature: String = "SwarmMCP") -> String` |
-
 
 #### Sources/SwarmMCP/SwarmMCPServerService.swift
 

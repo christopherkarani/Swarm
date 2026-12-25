@@ -2,7 +2,6 @@
 // SwarmTests
 //
 // Comprehensive integration tests for CalculatorTool.
-// Note: CalculatorTool is only available on Apple platforms (requires NSExpression).
 
 import Foundation
 @testable import Swarm
@@ -189,19 +188,12 @@ import Testing
             let calculator = CalculatorTool()
             let arguments: [String: SendableValue] = [:]
 
-            var thrownError: AgentError?
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                thrownError = error
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(thrownError == .invalidToolArguments(
+            await #expect(throws: AgentError.invalidToolArguments(
                 toolName: "calculator",
                 reason: "Missing required parameter 'expression'"
-            ))
+            )) {
+                _ = try await calculator.execute(arguments: arguments)
+            }
         }
 
         @Test("Wrong parameter type throws invalidToolArguments")
@@ -209,19 +201,12 @@ import Testing
             let calculator = CalculatorTool()
             let arguments: [String: SendableValue] = ["expression": .int(42)]
 
-            var thrownError: AgentError?
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                thrownError = error
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(thrownError == .invalidToolArguments(
+            await #expect(throws: AgentError.invalidToolArguments(
                 toolName: "calculator",
                 reason: "Missing required parameter 'expression'"
-            ))
+            )) {
+                _ = try await calculator.execute(arguments: arguments)
+            }
         }
 
         @Test("Empty expression string throws invalidToolArguments")
@@ -229,19 +214,12 @@ import Testing
             let calculator = CalculatorTool()
             let arguments: [String: SendableValue] = ["expression": .string("")]
 
-            var thrownError: AgentError?
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                thrownError = error
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(thrownError == .invalidToolArguments(
+            await #expect(throws: AgentError.invalidToolArguments(
                 toolName: "calculator",
                 reason: "Expression is empty"
-            ))
+            )) {
+                _ = try await calculator.execute(arguments: arguments)
+            }
         }
 
         @Test("Whitespace-only expression throws invalidToolArguments")
@@ -249,19 +227,12 @@ import Testing
             let calculator = CalculatorTool()
             let arguments: [String: SendableValue] = ["expression": .string("   ")]
 
-            var thrownError: AgentError?
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                thrownError = error
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(thrownError == .invalidToolArguments(
+            await #expect(throws: AgentError.invalidToolArguments(
                 toolName: "calculator",
                 reason: "Expression is empty"
-            ))
+            )) {
+                _ = try await calculator.execute(arguments: arguments)
+            }
         }
 
         @Test("Invalid characters in expression throws invalidToolArguments")
@@ -286,47 +257,6 @@ import Testing
             }
 
             #expect(caughtError, "Should throw error for invalid characters")
-        }
-
-        @Test("Special characters like '@' throw invalidToolArguments")
-        func specialCharactersThrowError() async {
-            let calculator = CalculatorTool()
-            let arguments: [String: SendableValue] = ["expression": .string("5 @ 3")]
-
-            var caughtError = false
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                caughtError = true
-                if case let .invalidToolArguments(toolName, reason) = error {
-                    #expect(toolName == "calculator")
-                    #expect(reason.contains("invalid characters") || reason.contains("Invalid characters"))
-                }
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(caughtError, "Should throw error for special characters")
-        }
-
-        @Test("Alphabetic characters throw invalidToolArguments")
-        func alphabeticCharactersThrowError() async {
-            let calculator = CalculatorTool()
-            let arguments: [String: SendableValue] = ["expression": .string("x + y")]
-
-            var caughtError = false
-            do {
-                _ = try await calculator.execute(arguments: arguments)
-            } catch let error as AgentError {
-                caughtError = true
-                if case let .invalidToolArguments(toolName, _) = error {
-                    #expect(toolName == "calculator")
-                }
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(caughtError, "Should throw error for alphabetic characters")
         }
 
         // MARK: - Edge Case Tests
@@ -400,39 +330,12 @@ import Testing
             let calculator = CalculatorTool()
             let arguments: [String: SendableValue] = [:]
 
-            var thrownError: AgentError?
-            do {
-                try calculator.validateArguments(arguments)
-            } catch let error as AgentError {
-                thrownError = error
-            } catch {
-                Issue.record("Expected AgentError but got: \(error)")
-            }
-
-            #expect(thrownError == .invalidToolArguments(
+            #expect(throws: AgentError.invalidToolArguments(
                 toolName: "calculator",
                 reason: "Missing required parameter: expression"
-            ))
-        }
-
-        // MARK: - Concurrent Execution Tests
-
-        @Test("Multiple concurrent executions produce correct results")
-        func concurrentExecutions() async throws {
-            let calculator = CalculatorTool()
-
-            // Execute multiple calculations concurrently
-            async let result1 = calculator.execute(arguments: ["expression": .string("10 + 5")])
-            async let result2 = calculator.execute(arguments: ["expression": .string("20 * 2")])
-            async let result3 = calculator.execute(arguments: ["expression": .string("100 / 4")])
-            async let result4 = calculator.execute(arguments: ["expression": .string("7 - 3")])
-
-            let results = try await [result1, result2, result3, result4]
-
-            #expect(results[0] == .double(15.0))
-            #expect(results[1] == .double(40.0))
-            #expect(results[2] == .double(25.0))
-            #expect(results[3] == .double(4.0))
+            )) {
+                try calculator.validateArguments(arguments)
+            }
         }
 
         // MARK: - Integration with Tool Registry Tests

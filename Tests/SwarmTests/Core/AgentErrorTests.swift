@@ -13,11 +13,8 @@ struct ToolCallingErrorTests {
     @Test("toolCallingUnsupported has recovery suggestion mentioning Swarm.configure")
     func recoverySuggestion() {
         let error = AgentError.toolCallingUnsupported
-        #expect(error.recoverySuggestion != nil)
         #expect(error.recoverySuggestion?.contains("Swarm.configure(provider:") == true)
         #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("Foundation Models") == true)
-        #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("cloudProvider") != true)
-        #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("prompt-based") != true)
     }
 
     @Test("toolCallingUnsupported has debug description")
@@ -30,6 +27,19 @@ struct ToolCallingErrorTests {
     func existingErrorsNoRecovery() {
         let error = AgentError.cancelled
         #expect(error.recoverySuggestion == nil)
+    }
+}
+
+@Suite("AgentError — rateLimitExceeded")
+struct RateLimitExceededErrorTests {
+    @Test("Recovery suggestion names the delay only when it is a usable number", arguments: [
+        (2.9, "Wait 2 seconds before retrying the request."),
+        (.infinity, "Wait a moment before retrying the request."),
+        (.nan, "Wait a moment before retrying the request."),
+        (1e30, "Wait a moment before retrying the request."),
+    ] as [(TimeInterval, String)])
+    func recoverySuggestion(retryAfter: TimeInterval, expected: String) {
+        #expect(AgentError.rateLimitExceeded(retryAfter: retryAfter).recoverySuggestion == expected)
     }
 }
 

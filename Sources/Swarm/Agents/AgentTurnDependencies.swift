@@ -101,37 +101,13 @@ struct AgentTurnDependencyQuery {
     var defaultMemory: (any Memory)?
     var explicitTracer: (any Tracer)?
     var metricsCollector: MetricsCollector?
-    var baseTools: [any AnyJSONTool]
-    var environment: AgentEnvironment
+    var baseTools: [any AnyJSONTool] = []
+    var environment = AgentEnvironment()
     var globalProvider: (any InferenceProvider)?
     var globalWebSearch: WebSearchTool.Configuration?
     var foundationModelsProvider: (any InferenceProvider)?
-
-    init(
-        configuration: AgentConfiguration,
-        explicitProvider: (any InferenceProvider)? = nil,
-        explicitMemory: (any Memory)? = nil,
-        defaultMemory: (any Memory)? = nil,
-        explicitTracer: (any Tracer)? = nil,
-        metricsCollector: MetricsCollector? = nil,
-        baseTools: [any AnyJSONTool] = [],
-        environment: AgentEnvironment = AgentEnvironment(),
-        globalProvider: (any InferenceProvider)? = nil,
-        globalWebSearch: WebSearchTool.Configuration? = nil,
-        foundationModelsProvider: (any InferenceProvider)? = nil
-    ) {
-        self.configuration = configuration
-        self.explicitProvider = explicitProvider
-        self.explicitMemory = explicitMemory
-        self.defaultMemory = defaultMemory
-        self.explicitTracer = explicitTracer
-        self.metricsCollector = metricsCollector
-        self.baseTools = baseTools
-        self.environment = environment
-        self.globalProvider = globalProvider
-        self.globalWebSearch = globalWebSearch
-        self.foundationModelsProvider = foundationModelsProvider
-    }
+    /// Why the on-device model can't be used, for the "no provider" errors.
+    var foundationModelsUnavailability: FoundationModelsUnavailability?
 }
 
 /// Single resolution point turning an ``AgentTurnDependencyQuery`` into
@@ -198,7 +174,7 @@ enum AgentTurnDependencyResolver {
 
             throw AgentError.inferenceProviderUnavailable(
                 reason: """
-                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.
+                AgentConfiguration.inferencePolicy.privacyRequired is true, but no private inference provider is available.\(appleReason(query))
 
                 Use Apple Foundation Models on a supported device, or configure a provider that reports \
                 InferenceProviderCapabilities.privateInference via `await Swarm.configure(provider: ...)`.
@@ -223,12 +199,16 @@ enum AgentTurnDependencyResolver {
 
         throw AgentError.inferenceProviderUnavailable(
             reason: """
-            No inference provider configured and Apple Foundation Models are unavailable.
+            No inference provider configured and Apple Foundation Models are unavailable.\(appleReason(query))
 
             Configure a provider globally via `await Swarm.configure(provider: ...)` \
             or pass one explicitly to Agent(...).
             """
         )
+    }
+
+    private static func appleReason(_ query: AgentTurnDependencyQuery) -> String {
+        query.foundationModelsUnavailability.map { " \($0.message)" } ?? ""
     }
 
     private static func isPrivateInference(_ provider: any InferenceProvider) -> Bool {
@@ -329,7 +309,7 @@ enum AgentTurnDependencyResolver {
     /// Assembles per-run inference options from configuration and an already-read response id.
     ///
     /// Previous-response continuation applies only to providers advertising
-    /// `.responseContinuation`; an explicit configured ID wins over
+    /// `.responseContinuation`; an explicit per-run ID wins over
     /// `latestResponseID`. The shell awaits ``ResponseTracker``; this function
     /// does not.
     static func inferenceOptions(
@@ -345,7 +325,7 @@ enum AgentTurnDependencyResolver {
             return options
         }
 
-        if let explicit = configuration.previousResponseId?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if let explicit = configuration.pinnedPreviousResponseId?.trimmingCharacters(in: .whitespacesAndNewlines),
            !explicit.isEmpty {
             options.previousResponseId = explicit
             return options

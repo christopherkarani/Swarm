@@ -15,7 +15,7 @@ enum OpenAICompatibleSSEEvent: Sendable, Equatable {
 /// Incremental SSE parser for `data:` lines, `[DONE]`, and multi-line events.
 ///
 /// Malformed JSON lines are reported as ``OpenAICompatibleSSEEvent/malformed(_:)``
-/// so the provider can skip them without aborting the stream.
+/// so the provider can say which chunk it could not read.
 struct OpenAICompatibleSSEParser: Sendable {
     private var pendingDataLines: [String] = []
 
@@ -528,8 +528,7 @@ private func lossyDecode<T: Decodable, K: CodingKey>(
     return boxed ?? nil
 }
 
-/// Lossy token count mirroring the legacy coerce-then-truncate behavior
-/// (integer, floating-point, or boolean wire values).
+/// Lossy token count: accepts integer, floating-point, or boolean wire values.
 private func lossyTokenCount<K: CodingKey>(
     from container: KeyedDecodingContainer<K>,
     forKey key: K

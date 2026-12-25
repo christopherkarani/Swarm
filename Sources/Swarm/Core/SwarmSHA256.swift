@@ -2,7 +2,7 @@ import Foundation
 
 /// Portable SHA-256 for lean Swarm.
 ///
-/// Linux has no CryptoKit, and `swift-crypto` is Integrations-only, so core
+/// Linux has no CryptoKit, and `swift-crypto` comes with the Durable trait, so core
 /// hashing cannot import either. This implementation backs
 /// `SwarmTranscript.transcriptHash()`.
 enum SwarmSHA256: Sendable {

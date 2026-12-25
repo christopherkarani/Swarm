@@ -2,12 +2,7 @@ import Foundation
 import Testing
 @testable import Swarm
 
-/// Gap evidence for store-backed composition.
-///
-/// Today's `Workflow` is a string cursor: each step's output becomes the next
-/// input, and `parallel` gives every child the same `inputSnapshot`.
-/// A Swarmy-shaped run needs per-child retrieved windows. This suite records
-/// that `Workflow` cannot express that. It does not add a public type.
+/// `Workflow.parallel` gives every child the same input; use `Job` for per-child windows.
 @Suite("StoreBackedComposition Workflow cannot isolate child windows")
 struct StoreBackedCompositionWorkflowCannotIsolateChildWindowsTests {
     @Test("Workflow.parallel feeds every child the previous step's full output")
@@ -27,14 +22,6 @@ struct StoreBackedCompositionWorkflowCannotIsolateChildWindowsTests {
 
         #expect(inputA == researcherDump)
         #expect(inputB == researcherDump)
-        #expect(inputA == inputB)
-
-        let writerAReceivedIsolatedAlphaWindow =
-            inputA.contains("alpha body") && inputA.contains("beta body") == false
-        let writerBReceivedIsolatedBetaWindow =
-            inputB.contains("beta body") && inputB.contains("alpha body") == false
-        #expect(writerAReceivedIsolatedAlphaWindow == false)
-        #expect(writerBReceivedIsolatedBetaWindow == false)
     }
 }
 

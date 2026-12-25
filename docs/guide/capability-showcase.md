@@ -10,8 +10,8 @@ It lives entirely in-package:
 
 ## Commands
 
-The full matrix (including durable Hive checkpointing) requires the
-`Integrations` SwiftPM trait. Lean default builds omit `durable`.
+The full matrix requires the `Integrations` SwiftPM trait. Lean default builds omit
+`durable`, which needs the `Durable` trait.
 
 ```bash
 swift run --traits Integrations SwarmCapabilityShowcase list
@@ -35,7 +35,7 @@ swift run --traits Integrations SwarmCapabilityShowcase smoke
 | `workspace` | `AgentWorkspace`, `Agent.onDevice`, `Agent.spec`, and `WorkspaceWriter` load and write correctly |
 | `guardrails` | input, output, and tool guardrails can pass and trip deterministically |
 | `resilience` | retry, fallback, rate limiting, and circuit breaker helpers behave correctly |
-| `durable` | durable workflow checkpoint and resume (requires `Integrations` trait) |
+| `durable` | durable workflow checkpoint and resume (requires the `Durable` trait, which `Integrations` includes) |
 | `observability` | a custom tracer receives agent trace events |
 | `mcp` | MCP tool discovery and MCP tool bridging both execute locally |
 | `providers` | global provider config, per-agent override, and `MultiProvider` routing work |

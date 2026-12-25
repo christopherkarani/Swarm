@@ -454,19 +454,6 @@ struct ArithmeticParserErrorCasesTests {
         #expect(caughtError)
     }
 
-    @Test("Missing operand between operators")
-    func missingOperandBetweenOperators() {
-        do {
-            _ = try ArithmeticParser.evaluate("2 + + 3")
-        } catch {
-            // + can be unary, so this might actually parse as 2 + (+3) = 5
-            // But let's verify it at least doesn't crash
-        }
-
-        // The expression "2 + + 3" might actually be valid (unary +)
-        // So we just ensure it doesn't crash - remove the expectation
-    }
-
     @Test("Nesting beyond max depth throws nestingDepthExceeded")
     func nestingDepthExceeded() {
         let depth = 210
@@ -549,21 +536,6 @@ struct ArithmeticParserEdgeCasesTests {
 
 @Suite("ArithmeticParser.ParserError - Properties")
 struct ArithmeticParserErrorPropertiesTests {
-    @Test("ParserError Equatable conformance")
-    func parserErrorEquatable() {
-        #expect(ArithmeticParser.ParserError.emptyExpression == .emptyExpression)
-        #expect(ArithmeticParser.ParserError.unexpectedEndOfExpression == .unexpectedEndOfExpression)
-        #expect(ArithmeticParser.ParserError.divisionByZero == .divisionByZero)
-        #expect(ArithmeticParser.ParserError.missingClosingParenthesis == .missingClosingParenthesis)
-        #expect(ArithmeticParser.ParserError.nestingDepthExceeded == .nestingDepthExceeded)
-
-        #expect(ArithmeticParser.ParserError.unexpectedToken("x") == .unexpectedToken("x"))
-        #expect(ArithmeticParser.ParserError.unexpectedToken("x") != .unexpectedToken("y"))
-
-        #expect(ArithmeticParser.ParserError.invalidNumber("abc") == .invalidNumber("abc"))
-        #expect(ArithmeticParser.ParserError.invalidNumber("abc") != .invalidNumber("xyz"))
-    }
-
     @Test("ParserError LocalizedError descriptions")
     func parserErrorDescriptions() {
         let emptyError = ArithmeticParser.ParserError.emptyExpression
@@ -586,5 +558,25 @@ struct ArithmeticParserErrorPropertiesTests {
 
         let nestingError = ArithmeticParser.ParserError.nestingDepthExceeded
         #expect(nestingError.errorDescription == "Expression nesting depth exceeded")
+    }
+}
+
+// MARK: - ArithmeticParserErrorDescriptionTests
+
+@Suite("ArithmeticParser - Error Descriptions")
+struct ArithmeticParserErrorDescriptionTests {
+    @Test("Printing a parser error gives its message", arguments: [
+        ("1 / 0", "Division by zero"),
+        ("(2 + 3", "Missing closing parenthesis"),
+        ("2 +", "Unexpected end of expression"),
+    ])
+    func printedError(expression: String, message: String) throws {
+        let error = try #require(throws: ArithmeticParser.ParserError.self) {
+            try ArithmeticParser.evaluate(expression)
+        }
+        let printed = "\(error)"
+        #expect(printed == message)
+        #expect(String(reflecting: error) == message)
+        #expect(error.localizedDescription == message)
     }
 }

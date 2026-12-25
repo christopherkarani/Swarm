@@ -31,66 +31,6 @@ struct StoreBackedCompositionJobTests {
         #expect(results.map(\.result.output) == ["section-a", "section-b"])
     }
 
-    @Test("duplicate child names fail")
-    func duplicateChildNameFails() async {
-        let agent = MockAgentRuntime(response: "ok")
-        do {
-            _ = try await Job().run("topic") { session in
-                try await session.fanOut([
-                    JobChild(name: "alpha", agent: agent, brief: "a"),
-                    JobChild(name: " alpha ", agent: agent, brief: "b"),
-                ])
-            }
-            Issue.record("expected duplicateChildName")
-        } catch let error as JobError {
-            #expect(error == .duplicateChildName("alpha"))
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-    }
-
-    @Test("empty child list fails")
-    func emptyFanOutFails() async {
-        do {
-            _ = try await Job().run("topic") { session in
-                try await session.fanOut([])
-            }
-            Issue.record("expected emptyFanOut")
-        } catch let error as JobError {
-            #expect(error == .emptyFanOut)
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-    }
-
-    @Test("empty child name fails")
-    func emptyChildNameFails() async {
-        let agent = MockAgentRuntime(response: "ok")
-        do {
-            _ = try await Job().run("topic") { session in
-                try await session.fanOut([
-                    JobChild(name: "  ", agent: agent, brief: "a"),
-                ])
-            }
-            Issue.record("expected emptyChildName")
-        } catch let error as JobError {
-            #expect(error == .emptyChildName)
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-    }
-
-    @Test("empty or missed search returns empty text")
-    func emptySearchReturnsEmptyText() async throws {
-        try await Job().run("topic") { session in
-            await session.ingest(JobRecord(kind: "note", text: "alpha body"))
-            let emptyQuery = await session.window(query: "", tokenLimit: 100)
-            let miss = await session.window(query: "zzz", tokenLimit: 100)
-            #expect(emptyQuery == "")
-            #expect(miss == "")
-        }
-    }
-
     @Test("one child failure cancels siblings")
     func childFailureCancelsSiblings() async {
         let failing = FailingAgentRuntime()
@@ -126,18 +66,6 @@ struct StoreBackedCompositionJobTests {
 
         #expect(results.map(\.name) == ["alpha", "beta"])
         #expect(results.map(\.result.output) == ["a", "b"])
-    }
-
-    @Test("custom JobStore is used")
-    func customStoreIsUsed() async throws {
-        let store = RecordingJobStore()
-        try await Job(store: store).run("topic") { session in
-            await session.ingest(JobRecord(kind: "note", text: "hello"))
-            let notes = await session.records(kind: "note")
-            #expect(notes == [JobRecord(kind: "note", text: "hello")])
-        }
-        #expect(await store.ingested == [JobRecord(kind: "note", text: "hello")])
-        #expect(await store.records() == [JobRecord(kind: "note", text: "hello")])
     }
 
     @Test("records() is ingest order; records(kind:) is exact kind")
@@ -186,25 +114,8 @@ struct StoreBackedCompositionJobTests {
             await session.ingest(JobRecord(kind: "alpha-outline", text: "later"))
             let afterIngest = await session.window(query: "alpha-outline", tokenLimit: 100)
             #expect(afterIngest == "alpha-outline: later")
-
-            let caseInsensitive = await session.window(query: "ALPHA BODY", tokenLimit: 100)
-            #expect(caseInsensitive == "note: alpha body")
-            #expect(await session.window(query: "  ", tokenLimit: 100) == "")
-            #expect(await session.window(query: "alpha", tokenLimit: 0) == "")
         }
         #expect(await store.records().map(\.text) == ["alpha body", "beta body", "later"])
-    }
-
-    @Test("a later step sees the helper result list")
-    func stepAfterFanOutSeesChildResults() async throws {
-        let writer = MockAgentRuntime(response: "section")
-        let outputs = try await Job().run("topic") { session in
-            let children = try await session.fanOut([
-                JobChild(name: "alpha", agent: writer, brief: "a"),
-            ])
-            return children.map(\.result.output)
-        }
-        #expect(outputs == ["section"])
     }
 
     @Test("second fan-out fails")

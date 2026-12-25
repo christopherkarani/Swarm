@@ -3,8 +3,6 @@
 //
 // Opt-in barge-in detector. Does not open Agent.
 
-import Foundation
-
 /// Voice-activity updates used for barge-in while the session is speaking.
 public enum VoiceActivityEvent: Sendable, Equatable {
     /// Speech was detected over the interrupt threshold.

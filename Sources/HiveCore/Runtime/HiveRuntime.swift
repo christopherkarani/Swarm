@@ -1,5 +1,4 @@
 import Foundation
-import Mutex
 
 /// Attempt kinds multiplexed through the shared per-thread enqueue path.
 private enum HiveAttemptKind<Schema: HiveSchema>: Sendable {
@@ -7,8 +6,6 @@ private enum HiveAttemptKind<Schema: HiveSchema>: Sendable {
     case resume(interruptID: HiveInterruptID, payload: Schema.ResumePayload)
     case externalWrites(writes: [AnyHiveWrite<Schema>])
 }
-
-// MARK: - HiveRuntime
 
 /// Deterministic runtime for executing a compiled graph.
 public actor HiveRuntime<Schema: HiveSchema> {
@@ -73,39 +70,43 @@ public actor HiveRuntime<Schema: HiveSchema> {
 
         let previous = threadQueues[threadID]
         let outcome = Task { [weak self] in
-            if let previous {
-                await previous.value
-            }
-            guard let self else { throw CancellationError() }
-            switch kind {
-            case .run(let input):
-                return try await self.runAttempt(
-                    threadID: threadID,
-                    input: input,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
-            case .resume(let interruptID, let payload):
-                return try await self.resumeAttempt(
-                    threadID: threadID,
-                    interruptID: interruptID,
-                    payload: payload,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
-            case .externalWrites(let writes):
-                return try await self.applyExternalWritesAttempt(
-                    threadID: threadID,
-                    writes: writes,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
+            try await withTaskCancellationHandler {
+                if let previous {
+                    await previous.value
+                }
+                guard let self else { throw CancellationError() }
+                switch kind {
+                case .run(let input):
+                    return try await self.runAttempt(
+                        threadID: threadID,
+                        input: input,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                case .resume(let interruptID, let payload):
+                    return try await self.resumeAttempt(
+                        threadID: threadID,
+                        interruptID: interruptID,
+                        payload: payload,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                case .externalWrites(let writes):
+                    return try await self.applyExternalWritesAttempt(
+                        threadID: threadID,
+                        writes: writes,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                }
+            } onCancel: {
+                streamController.liftBackpressure()
             }
         }
 
@@ -121,7 +122,6 @@ public actor HiveRuntime<Schema: HiveSchema> {
             streamController: streamController
         )
     }
-
 
     // MARK: - State
 
@@ -142,12 +142,7 @@ public actor HiveRuntime<Schema: HiveSchema> {
         error: Error
     ) -> HiveRunHandle<Schema> {
         let attemptID = HiveRunAttemptID(UUID())
-        let runID: HiveRunID
-        if let existing = threadStates[threadID] {
-            runID = existing.runID
-        } else {
-            runID = HiveRunID(UUID())
-        }
+        let runID = threadStates[threadID]?.runID ?? HiveRunID(UUID())
         let capacity = max(1, options.eventBufferCapacity)
         let streamController = HiveEventStreamController(capacity: capacity)
         let events = streamController.makeStream()

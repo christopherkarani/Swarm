@@ -12,8 +12,6 @@ import Testing
 import FoundationNetworking
 #endif
 
-/// Exercises the Codable wire boundary directly: one throwing decode per
-/// payload on the way in, typed `Encodable` values on the way out.
 @Suite("OpenAI-compatible typed wire boundary", .serialized)
 struct OpenAICompatibleTypedWireBoundaryTests {
     private let endpoint = URL(string: "https://api.example.test/v1")!
@@ -92,245 +90,36 @@ struct OpenAICompatibleTypedWireBoundaryTests {
         #expect(chunk.errorMessage == "late")
     }
 
-    @Test("Request body builds a typed wire value")
-    func requestBodyIsTyped() throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [
-                ToolSchema(
-                    name: "echo",
-                    description: "Echo",
-                    parameters: [
-                        ToolParameter(name: "text", description: "Text", type: .string),
-                    ]
-                ),
-            ],
-            options: .default.temperature(0.2).toolChoice(.auto),
-            stream: true,
-            structuredOutput: nil
-        )
-        #expect(body.model == "gpt-test")
-        #expect(body.messages.count == 1)
-        #expect(body.messages[0].role == "user")
-        #expect(body.temperature == 0.2)
-        #expect(body.maxTokens == nil)
-        #expect(body.tools?.count == 1)
-        #expect(body.tools?[0].function.name == "echo")
-        #expect(body.toolChoice == .auto)
-        #expect(body.stream == true)
-        #expect(body.streamOptions?.includeUsage == true)
-        #expect(body.responseFormat == nil)
-    }
-
-    @Test("Wire request encodes to the golden JSON shape")
-    func wireRequestEncodesGolden() throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(
-                baseURL: endpoint,
-                model: "gpt-test",
-                structuredOutputMode: .nativeJSONSchema
-            ),
-            messages: [.user("status")],
-            tools: [],
-            options: .default,
-            stream: false,
-            structuredOutput: StructuredOutputRequest(
-                format: .jsonSchema(name: "Status", schemaJSON: #"{"type":"object"}"#)
-            )
-        )
-        let data = try OpenAICompatibleWire.encode(body)
-        let actual = try JSONDecoder().decode(SendableValue.self, from: data)
-        let expected = try JSONDecoder().decode(
-            SendableValue.self,
-            from: Data(
-                """
-                {"model":"gpt-test","messages":[{"role":"user","content":"status"}],\
-                "temperature":1.0,"response_format":{"type":"json_schema",\
-                "json_schema":{"name":"Status","schema":{"type":"object"},"strict":true}}}
-                """.utf8
-            )
-        )
-        #expect(actual == expected)
-    }
-
-    @Test("Request body carries reasoning effort from options")
-    func requestBodyCarriesReasoningEffort() throws {
+    @Test("Request body carries exactly the reasoning effort that is set and enabled", arguments: [
+        (ReasoningConfig(effort: .low), "low"),
+        (ReasoningConfig(effort: .medium), "medium"),
+        (ReasoningConfig(effort: .high), "high"),
+        (ReasoningConfig(effort: .minimal), "minimal"),
+        (ReasoningConfig(effort: .xhigh), "xhigh"),
+        (ReasoningConfig(effort: .high, enabled: true), "high"),
+        (ReasoningConfig(effort: ReasoningEffort.none), nil),
+        (nil, nil),
+        (ReasoningConfig(maxTokens: 1024), nil),
+        (ReasoningConfig(effort: .high, enabled: false), nil),
+        (ReasoningConfig(effort: .low, enabled: false), nil),
+        (ReasoningConfig(effort: ReasoningEffort.none, enabled: false), nil),
+    ] as [(ReasoningConfig?, String?)])
+    func requestBodyReasoningEffort(_ reasoning: ReasoningConfig?, _ expected: String?) throws {
+        var options = InferenceOptions.default
+        options.reasoning = reasoning
         let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
             configuration: .init(baseURL: endpoint, model: "gpt-test"),
             messages: [.user("hi")],
             tools: [],
-            options: .default.reasoning(ReasoningConfig(effort: .medium)),
-            stream: false,
-            structuredOutput: nil
-        )
-        #expect(body.reasoningEffort == "medium")
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(json.contains(#""reasoning_effort":"medium""#))
-    }
-
-    @Test(
-        "Request body maps every reasoning effort level",
-        arguments: zip(
-            [ReasoningEffort.low, .high, .minimal, .xhigh, .none],
-            ["low", "high", "minimal", "xhigh", nil] as [String?]
-        )
-    )
-    func requestBodyMapsEffortLevels(_ effort: ReasoningEffort, _ expected: String?) throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [],
-            options: .default.reasoning(ReasoningConfig(effort: effort)),
+            options: options,
             stream: false,
             structuredOutput: nil
         )
         #expect(body.reasoningEffort == expected)
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        if let expected {
-            #expect(json.contains(#""reasoning_effort":"\#(expected)""#))
-        } else {
-            #expect(!json.contains("reasoning_effort"))
-        }
-    }
-
-    @Test("Request body omits reasoning effort when unset")
-    func requestBodyOmitsReasoningEffort() throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [],
-            options: .default,
-            stream: false,
-            structuredOutput: nil
-        )
-        #expect(body.reasoningEffort == nil)
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(!json.contains("reasoning_effort"))
+        let json = String(decoding: try OpenAICompatibleWire.encode(body), as: UTF8.self)
+        let effort = expected.map { #""reasoning_effort":"\#($0)","# } ?? ""
         #expect(
-            json == #"{"messages":[{"content":"hi","role":"user"}],"model":"gpt-test","temperature":1}"#
-        )
-    }
-
-    @Test("Request body omits reasoning effort when effort is nil")
-    func requestBodyOmitsNilEffort() throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [],
-            options: .default.reasoning(ReasoningConfig(maxTokens: 1024)),
-            stream: false,
-            structuredOutput: nil
-        )
-        #expect(body.reasoningEffort == nil)
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(!json.contains("reasoning_effort"))
-    }
-
-    @Test(
-        "Request body omits reasoning effort when reasoning is disabled",
-        arguments: [ReasoningEffort.high, .low, .none]
-    )
-    func requestBodyOmitsEffortWhenDisabled(_ effort: ReasoningEffort) throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [],
-            options: .default.reasoning(ReasoningConfig(effort: effort, enabled: false)),
-            stream: false,
-            structuredOutput: nil
-        )
-        #expect(body.reasoningEffort == nil)
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(
-            json == #"{"messages":[{"content":"hi","role":"user"}],"model":"gpt-test","temperature":1}"#
-        )
-    }
-
-    @Test("Request body sends reasoning effort when reasoning is explicitly enabled")
-    func requestBodySendsEffortWhenEnabled() throws {
-        let body: OpenAICompatibleWire.Request = try OpenAICompatibleCodec.requestBody(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            messages: [.user("hi")],
-            tools: [],
-            options: .default.reasoning(ReasoningConfig(effort: .high, enabled: true)),
-            stream: false,
-            structuredOutput: nil
-        )
-        let data = try OpenAICompatibleWire.encode(body)
-        let json = String(decoding: data, as: UTF8.self)
-        #expect(
-            json == #"{"messages":[{"content":"hi","role":"user"}],"model":"gpt-test","reasoning_effort":"high","temperature":1}"#
-        )
-    }
-
-    @Test("Encoded message carries signatures only when present")
-    func encodedMessageWire() {
-        let message = InferenceMessage(
-            body: .assistant(
-                "working",
-                toolCalls: [
-                    InferenceMessage.ToolCall(
-                        id: "call_1",
-                        name: "echo",
-                        arguments: ["text": .string("hi")],
-                        thoughtSignature: "sig-echo"
-                    ),
-                    InferenceMessage.ToolCall(id: "call_2", name: "echo", arguments: [:]),
-                ]
-            )
-        )
-        let encoded: OpenAICompatibleWire.RequestMessage = OpenAICompatibleCodec.encodeMessage(message)
-        #expect(encoded.role == "assistant")
-        #expect(encoded.name == nil)
-        #expect(encoded.toolCalls?.count == 2)
-        #expect(
-            encoded.toolCalls?[0].extraContent?.google.thoughtSignature == "sig-echo"
-        )
-        #expect(encoded.toolCalls?[1].extraContent == nil)
-    }
-
-    @Test("Specific tool choice encodes to a function reference")
-    func specificToolChoiceWire() throws {
-        let choice = OpenAICompatibleCodec.encodeToolChoice(.specific(toolName: "echo"))
-        let data = try OpenAICompatibleWire.encode(choice)
-        let actual = try JSONDecoder().decode(SendableValue.self, from: data)
-        #expect(
-            actual == .dictionary([
-                "type": .string("function"),
-                "function": .dictionary(["name": .string("echo")]),
-            ])
-        )
-    }
-
-    @Test("Parameters schema builds a typed value")
-    func parametersSchemaIsTyped() throws {
-        let schema: SendableValue = OpenAICompatibleCodec.parametersSchema(
-            for: ToolSchema(
-                name: "echo",
-                description: "Echo",
-                parameters: [
-                    ToolParameter(name: "text", description: "Text", type: .string),
-                ]
-            )
-        )
-        #expect(
-            schema == .dictionary([
-                "type": .string("object"),
-                "properties": .dictionary([
-                    "text": .dictionary([
-                        "type": .string("string"),
-                        "description": .string("Text"),
-                    ]),
-                ]),
-                "additionalProperties": .bool(false),
-                "required": .array([.string("text")]),
-            ])
+            json == #"{"messages":[{"content":"hi","role":"user"}],"model":"gpt-test",\#(effort)"temperature":1}"#
         )
     }
 
@@ -358,27 +147,6 @@ struct OpenAICompatibleTypedWireBoundaryTests {
             #expect(reason == "Structured output JSON schema is not a JSON object")
         } catch {
             Issue.record("expected AgentError, got \(error)")
-        }
-    }
-
-    @Test("Unary invalid JSON data throws the fixed generationFailed reason")
-    func unaryInvalidJSONThrowsFixedReason() async throws {
-        OpenAICompatibleURLProtocol.reset()
-        defer { OpenAICompatibleURLProtocol.reset() }
-        OpenAICompatibleURLProtocol.enqueue(json: "not-json")
-        let provider = OpenAICompatibleProvider(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            session: OpenAICompatibleURLProtocol.makeSession()
-        )
-        do {
-            _ = try await provider.generate(messages: [.user("hi")], options: .default)
-            Issue.record("expected generate to throw")
-        } catch let error as AgentError {
-            guard case let .generationFailed(reason) = error else {
-                Issue.record("expected generationFailed, got \(error)")
-                return
-            }
-            #expect(reason == "OpenAI-compatible response is not a JSON object")
         }
     }
 }

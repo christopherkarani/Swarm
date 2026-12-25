@@ -9,17 +9,13 @@ import Foundation
 
 /// An agent that uses structured LLM tool calling APIs for reliable tool invocation.
 ///
-/// Unlike Agent which parses tool calls from text output, Agent
-/// leverages the LLM's native tool calling capabilities via `generateWithToolCalls()`
-/// for more reliable and type-safe tool invocation.
-///
 /// If no inference provider is configured, Agent will try to use Apple Foundation Models
 /// (on-device) when available. If Foundation Models are unavailable and no provider is set,
 /// Agent throws `AgentError.inferenceProviderUnavailable`.
 ///
 /// Provider resolution order is:
 /// 1. Apple Foundation Models when `inferencePolicy.privacyRequired` is true
-/// 2. An explicit provider passed to `Agent(...)` (including `Agent(_:)`)
+/// 2. An explicit `inferenceProvider:` passed to `Agent(...)`
 /// 3. A provider set via `.environment(\.inferenceProvider, ...)`
 /// 4. `Swarm.defaultProvider` (set via `Swarm.configure(provider:)`)
 /// 5. Apple Foundation Models (on-device), if available
@@ -43,8 +39,6 @@ import Foundation
 /// print(result.output)
 /// ```
 public struct Agent: AgentRuntime, Sendable {
-    // MARK: Public
-
     // MARK: - Agent Protocol Properties
 
     /// The tools available to this agent for function calling.
@@ -68,13 +62,6 @@ public struct Agent: AgentRuntime, Sendable {
     ///
     /// If no instructions are provided, a default instruction set is used:
     /// `"You are a helpful AI assistant with access to tools."`
-    ///
-    /// ## Example Instructions
-    /// ```swift
-    /// "You are a weather assistant. Be concise and friendly."
-    /// ```
-    ///
-    /// To set instructions, use one of the ``Agent`` initializers.
     public private(set) var instructions: String
 
     /// The runtime configuration settings for this agent.
@@ -129,14 +116,7 @@ public struct Agent: AgentRuntime, Sendable {
     /// The optional custom inference provider for LLM requests.
     ///
     /// The inference provider determines which LLM backend the agent uses for generating
-    /// responses. If not set, the agent follows a resolution order to find a provider:
-    ///
-    /// 1. Apple Foundation Models when `configuration.inferencePolicy.privacyRequired` is true
-    /// 2. Explicit provider passed to ``Agent`` initialization
-    /// 3. Provider set via `.environment(\.inferenceProvider, ...)`
-    /// 4. ``Swarm/defaultProvider`` (configured via `Swarm.configure(provider:)`)
-    /// 5. Apple Foundation Models (on-device), if available
-    /// 6. Throws ``AgentError/inferenceProviderUnavailable``
+    /// see the resolution order on ``Agent``.
     ///
     /// ## Usage
     /// Set a specific provider when you want this agent to use a different backend than
@@ -153,9 +133,6 @@ public struct Agent: AgentRuntime, Sendable {
     /// Guardrails are executed in order during ``run(_:session:observer:)`` and
     /// ``stream(_:session:observer:)`` before any LLM calls are made.
     ///
-    /// ## Adding Guardrails
-    /// Use an ``Agent`` initializer to configure input guardrails.
-    ///
     /// See ``InputGuardrail`` for creating custom guardrails.
     public private(set) var inputGuardrails: [any InputGuardrail]
 
@@ -168,9 +145,6 @@ public struct Agent: AgentRuntime, Sendable {
     /// Guardrails are executed after the LLM generates a response but before it's
     /// returned in ``run(_:session:observer:)``.
     ///
-    /// ## Adding Guardrails
-    /// Use an ``Agent`` initializer to configure output guardrails.
-    ///
     /// See ``OutputGuardrail`` for creating custom guardrails.
     public private(set) var outputGuardrails: [any OutputGuardrail]
 
@@ -182,10 +156,6 @@ public struct Agent: AgentRuntime, Sendable {
     ///
     /// If not set but ``AgentConfiguration/defaultTracingEnabled`` is `true`,
     /// a default ``SwiftLogTracer`` is automatically created.
-    ///
-    /// ## Setting a Tracer
-    /// Use ``init(_:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:tools:)``
-    /// or pass a tracer to an ``Agent`` initializer.
     ///
     /// See ``Tracer`` for the protocol definition and available implementations.
     public private(set) var tracer: (any Tracer)?
@@ -291,16 +261,6 @@ public struct Agent: AgentRuntime, Sendable {
 
     /// Designated initializer with explicit per-run dependencies.
     ///
-    /// ``runEnvironment`` defaults to ``AgentRunEnvironment/live`` so agents
-    /// built through public initializers share dedup and session-serialization
-    /// state exactly as they did when these dependencies were process globals.
-    ///
-    /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two handoffs
-    ///   share an effective tool name.
-    /// - Throws: ``AgentError/handoffToolNameCollidesWithTool(name:)`` if a
-    ///   handoff's effective name equals a registered tool name.
-    /// - Throws: `ToolRegistryError.duplicateToolName` if duplicate tool names
-    ///   are provided.
     init(
         tools: [any AnyJSONTool] = [],
         instructions: String = "",
@@ -342,154 +302,9 @@ public struct Agent: AgentRuntime, Sendable {
         self.runEnvironment = runEnvironment
     }
 
-    /// Convenience initializer that takes an unlabeled inference provider.
+    /// The canonical initializer: instructions-first, `@ToolBuilder` trailing closure.
     ///
-    /// This enables an opinionated, easy setup:
-    /// ```swift
-    /// let agent = try Agent(.foundationModels())
-    /// ```
-    public init(
-        _ inferenceProvider: any InferenceProvider,
-        tools: [any AnyJSONTool] = [],
-        instructions: String = "",
-        configuration: AgentConfiguration = .default,
-        memory: (any Memory)? = nil,
-        tracer: (any Tracer)? = nil,
-        inputGuardrails: [any InputGuardrail] = [],
-        outputGuardrails: [any OutputGuardrail] = [],
-        guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default,
-        handoffs: [AnyHandoffConfiguration] = []
-    ) throws {
-        try self.init(
-            tools: tools,
-            instructions: instructions,
-            configuration: configuration,
-            memory: memory,
-            inferenceProvider: inferenceProvider,
-            tracer: tracer,
-            inputGuardrails: inputGuardrails,
-            outputGuardrails: outputGuardrails,
-            guardrailRunnerConfiguration: guardrailRunnerConfiguration,
-            handoffs: handoffs
-        )
-    }
-
-    /// Creates a new Agent with typed tools.
-    /// - Parameters:
-    ///   - tools: Typed tools available to the agent. Default: []
-    ///   - instructions: System instructions defining agent behavior. Default: ""
-    ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
-    ///   - inferenceProvider: Optional custom inference provider. Default: nil
-    ///   - tracer: Optional tracer for observability. Default: nil
-    ///   - inputGuardrails: Input validation guardrails. Default: []
-    ///   - outputGuardrails: Output validation guardrails. Default: []
-    ///   - guardrailRunnerConfiguration: Configuration for guardrail runner. Default: .default
-    ///   - handoffs: Handoff configurations for multi-agent orchestration. Default: []
-    /// - Throws: `ToolRegistryError.duplicateToolName` if duplicate tool names are provided.
-    /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two handoffs share an
-    ///   effective tool name.
-    /// - Throws: ``AgentError/handoffToolNameCollidesWithTool(name:)`` if a handoff's
-    ///   effective name equals a registered tool name, including disabled tools.
-    public init(
-        tools: [some Tool] = [],
-        instructions: String = "",
-        configuration: AgentConfiguration = .default,
-        memory: (any Memory)? = nil,
-        inferenceProvider: (any InferenceProvider)? = nil,
-        tracer: (any Tracer)? = nil,
-        inputGuardrails: [any InputGuardrail] = [],
-        outputGuardrails: [any OutputGuardrail] = [],
-        guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default,
-        handoffs: [AnyHandoffConfiguration] = []
-    ) throws {
-        let bridged = tools.map { AnyJSONToolAdapter($0) }
-        try self.init(
-            tools: bridged,
-            instructions: instructions,
-            configuration: configuration,
-            memory: memory,
-            inferenceProvider: inferenceProvider,
-            tracer: tracer,
-            inputGuardrails: inputGuardrails,
-            outputGuardrails: outputGuardrails,
-            guardrailRunnerConfiguration: guardrailRunnerConfiguration,
-            handoffs: handoffs
-        )
-    }
-
-    /// Creates a new Agent with simplified handoff declaration.
-    ///
-    /// This convenience initializer accepts an array of `AgentRuntime` conforming agents
-    /// and automatically wraps each one as an `AnyHandoffConfiguration`, simplifying
-    /// multi-agent orchestration setup.
-    ///
-    /// Example:
-    /// ```swift
-    /// let triageAgent = try Agent(
-    ///     "Route requests to the right specialist.",
-    ///     handoffs: [
-    ///         billingAgent.asHandoff { $0.name("handoff_to_billing") },
-    ///         supportAgent.asHandoff { $0.name("handoff_to_support") },
-    ///     ]
-    /// )
-    /// ```
-    ///
-    /// - Parameters:
-    ///   - tools: Tools available to the agent. Default: []
-    ///   - instructions: System instructions defining agent behavior. Default: ""
-    ///   - configuration: Agent configuration settings. Default: .default
-    ///   - memory: Extra context for the agent, such as notes or documents. Conversation history belongs in a ``Session``. Default: an in-process memory from ``makeDefaultMemory(waxStoreURL:)``
-    ///   - inferenceProvider: Optional custom inference provider. Default: nil
-    ///   - tracer: Optional tracer for observability. Default: nil
-    ///   - inputGuardrails: Input validation guardrails. Default: []
-    ///   - outputGuardrails: Output validation guardrails. Default: []
-    ///   - guardrailRunnerConfiguration: Configuration for guardrail runner. Default: .default
-    ///   - handoffAgents: Agents to hand off to, automatically wrapped as handoff configurations.
-    /// - Throws: `ToolRegistryError.duplicateToolName` if duplicate tool names are provided.
-    /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two agents share an
-    ///   effective handoff tool name (for example two ``Agent`` values with no override).
-    /// - Throws: ``AgentError/handoffToolNameCollidesWithTool(name:)`` if a handoff's
-    ///   effective name equals a registered tool name, including disabled tools.
-    @_disfavoredOverload
-    public init(
-        tools: [any AnyJSONTool] = [],
-        instructions: String = "",
-        configuration: AgentConfiguration = .default,
-        memory: (any Memory)? = nil,
-        inferenceProvider: (any InferenceProvider)? = nil,
-        tracer: (any Tracer)? = nil,
-        inputGuardrails: [any InputGuardrail] = [],
-        outputGuardrails: [any OutputGuardrail] = [],
-        guardrailRunnerConfiguration: GuardrailRunnerConfiguration = .default,
-        handoffAgents: [any AgentRuntime]
-    ) throws {
-        let configs = handoffAgents.map { agent in
-            AnyHandoffConfiguration(
-                targetAgent: agent,
-                toolNameOverride: nil,
-                toolDescription: nil
-            )
-        }
-        try self.init(
-            tools: tools,
-            instructions: instructions,
-            configuration: configuration,
-            memory: memory,
-            inferenceProvider: inferenceProvider,
-            tracer: tracer,
-            inputGuardrails: inputGuardrails,
-            outputGuardrails: outputGuardrails,
-            guardrailRunnerConfiguration: guardrailRunnerConfiguration,
-            handoffs: configs
-        )
-    }
-
-    // MARK: - V3 Canonical Init
-
-    /// V3 canonical initializer — instructions-first, `@ToolBuilder` trailing closure.
-    ///
-    /// This is the recommended path for creating agents in V3:
+    /// This is the recommended path for creating agents:
     /// ```swift
     /// let agent = try Agent("You are a helpful assistant.") {
     ///     WeatherTool()
@@ -539,9 +354,8 @@ public struct Agent: AgentRuntime, Sendable {
         )
     }
 
-    // MARK: Private
-
     private(set) var _handoffs: [AnyHandoffConfiguration]
+    private(set) var toolApprovalHandler: ToolApprovalHandler?
 
     // MARK: - Internal State
 
@@ -593,6 +407,9 @@ public struct Agent: AgentRuntime, Sendable {
     struct FinalAssistantResponse: Sendable {
         let content: String
         let structuredOutput: StructuredOutputResult?
+        var usage: TokenUsage?
+        /// `nil` when the provider only returned text.
+        var finishReason: InferenceResponse.FinishReason?
     }
 
     // MARK: - Turn Dependency Resolution
@@ -629,13 +446,14 @@ public struct Agent: AgentRuntime, Sendable {
             globalWebSearch: await runEnvironment.webConfiguration(),
             foundationModelsProvider: needsFoundationModels
                 ? DefaultInferenceProviderFactory.makeFoundationModelsProviderIfAvailable()
+                : nil,
+            foundationModelsUnavailability: needsFoundationModels
+                ? DefaultInferenceProviderFactory.foundationModelsUnavailability()
                 : nil
         )
         return try AgentTurnDependencyResolver.resolve(query)
     }
 }
-
-// MARK: - V3 Modifiers
 
 public extension Agent {
     /// Sets the memory system. Returns a new Agent with memory configured.
@@ -671,11 +489,53 @@ public extension Agent {
         return copy
     }
 
+    /// Returns a copy that continues from `previousResponseId` for one run.
+    ///
+    /// Backs ``runWithResponse(_:continuing:session:observer:)``; the copy shares
+    /// this agent's run registry, so ``cancel()`` still reaches the run. The ID
+    /// is trimmed, and a blank ID pins nothing.
+    internal func pinningPreviousResponseId(_ previousResponseId: String?) -> Agent {
+        var copy = self
+        let trimmed = previousResponseId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.configuration.pinnedPreviousResponseId = trimmed?.isEmpty == false ? trimmed : nil
+        return copy
+    }
+
+    /// Asks the app before a tool that needs approval runs.
+    ///
+    /// The handler is called for tools whose ``ToolExecutionSemantics`` have
+    /// ``ToolApprovalRequirement/always``. The run waits for its answer, and the
+    /// wait doesn't count against ``AgentConfiguration/timeout``.
+    ///
+    /// ```swift
+    /// let agent = try Agent("Manage my calendar.") { DeleteEventTool() }
+    ///     .withToolApproval { request in
+    ///         await dialogs.confirm("Allow \(request.call.toolName)?")
+    ///             ? .approve
+    ///             : .deny()
+    ///     }
+    /// ```
+    ///
+    /// One run asks one question at a time. Agents that this agent calls as
+    /// tools use the same handler unless they have their own. When the run is
+    /// cancelled, so is the task that runs the handler.
+    ///
+    /// Without a handler, a call to such a tool ends the run with
+    /// ``AgentError/toolApprovalUnavailable(toolName:)``. In a durable workflow
+    /// the handler isn't used: the workflow pauses with
+    /// ``WorkflowApprovalRequired``.
+    @discardableResult
+    func withToolApproval(_ handler: @escaping ToolApprovalHandler) -> Agent {
+        var copy = self
+        copy.toolApprovalHandler = handler
+        return copy
+    }
+
     /// Sets handoff agents for multi-agent orchestration.
     ///
-    /// Two ``Agent`` values without overrides share `handoff_to_agent` and throw.
-    /// Build the parent with ``AnyHandoffConfiguration`` overrides when targets
-    /// share a runtime type.
+    /// The model sees each target by its ``AgentConfiguration/name``, as
+    /// `handoff_to_billing` for "Billing". Two ``Agent`` values without a name
+    /// share `handoff_to_agent` and throw.
     ///
     /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two agents share
     ///   an effective handoff tool name.

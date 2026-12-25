@@ -74,14 +74,14 @@ public enum ChatSession {
             case let .output(.token(token)):
                 if printStream {
                     print(token, terminator: "")
-                    fflush(stdout)
+                    fflush(nil)
                 }
                 streamed += token
             case let .tool(.completed(call, _)):
                 invokedToolNames.append(call.toolName)
                 if printStream {
                     print("\n[tool: \(call.toolName)]", terminator: "")
-                    fflush(stdout)
+                    fflush(nil)
                 }
             case let .lifecycle(.completed(result)):
                 if streamed.isEmpty {

@@ -63,17 +63,20 @@ struct VoiceAppleAdapterTests {
         #endif
     }
 
-    @Test("appleOnDevice is not declared on VoiceSession.swift")
-    func factoryLivesOnAppleExtension() throws {
-        let sessionSource = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("Sources/Swarm/Voice/VoiceSession.swift"),
-            encoding: .utf8
-        )
-        #expect(!sessionSource.contains("appleOnDevice"))
+    @Test("a run stopped before it starts ends without preparing anything")
+    func stoppedRunNeverPrepares() async throws {
+        #if canImport(Speech) && canImport(AVFoundation)
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            let run = AppleSpeechCaptureRun()
+            await run.stop()
+            let (_, continuation) = AsyncThrowingStream<SpeechTranscript, Error>.makeStream()
+            // Preparing this locale would throw, so returning shows that the
+            // run never got near the microphone.
+            try await run.run(
+                configuration: VoiceSessionConfiguration(locale: Locale(identifier: "zz-ZZ")),
+                continuation: continuation
+            )
+        }
+        #endif
     }
 }

@@ -75,14 +75,41 @@ struct AgentTurnTranscript: Sendable, Equatable {
 
     private(set) var conversationMessages: [Message]
     private(set) var memoryMessages: [MemoryMessage]
+    /// What the model sees in place of a long tool result, by index into
+    /// `conversationMessages`. Everything that outlives the turn keeps the full
+    /// text, because the pointer in the short one can't be resolved later.
+    private var shortenedResults: [Int: String] = [:]
+    /// Audio and images that belong to the user's input. They go to the model
+    /// for this turn only and are not stored.
+    private let inputAttachments: [InferenceMessage.Attachment]
+    private let inputIndex: Int
 
     var inferenceMessages: [InferenceMessage] {
-        conversationMessages.map(\.inferenceMessage)
+        var messages = conversationMessages.map(\.inferenceMessage)
+        for (index, text) in shortenedResults {
+            guard case let .toolResult(toolName, _, toolCallID) = conversationMessages[index] else { continue }
+            messages[index] = .tool(name: toolName, content: text, toolCallID: toolCallID)
+        }
+        if !inputAttachments.isEmpty, messages.indices.contains(inputIndex) {
+            messages[inputIndex] = InferenceMessage(
+                body: messages[inputIndex].body,
+                attachments: inputAttachments
+            )
+        }
+        return messages
     }
 
-    init(conversationMessages: [Message] = [], memoryMessages: [MemoryMessage] = []) {
+    /// - Parameter inputAttachments: Sent with the last of `conversationMessages`,
+    ///   which has to be the user's input then.
+    init(
+        conversationMessages: [Message] = [],
+        memoryMessages: [MemoryMessage] = [],
+        inputAttachments: [InferenceMessage.Attachment] = []
+    ) {
         self.conversationMessages = conversationMessages
         self.memoryMessages = memoryMessages
+        self.inputAttachments = inputAttachments
+        inputIndex = conversationMessages.count - 1
     }
 
     mutating func appendAssistant(
@@ -101,7 +128,14 @@ struct AgentTurnTranscript: Sendable, Equatable {
         )
     }
 
-    mutating func appendToolResult(toolName: String, result: String, toolCallID: String? = nil) {
+    /// - Parameter shortened: Sent to the model during this turn instead of `result`.
+    mutating func appendToolResult(
+        toolName: String,
+        result: String,
+        shortened: String? = nil,
+        toolCallID: String? = nil
+    ) {
+        shortenedResults[conversationMessages.count] = shortened
         conversationMessages.append(.toolResult(toolName: toolName, result: result, toolCallID: toolCallID))
         memoryMessages.append(
             SwarmTranscriptCodec.encodeMessage(
@@ -111,6 +145,11 @@ struct AgentTurnTranscript: Sendable, Equatable {
                 toolCallID: toolCallID
             )
         )
+    }
+
+    /// Sends full tool results from now on.
+    mutating func restoreFullToolResults() {
+        shortenedResults = [:]
     }
 
     mutating func appendOwnedLoopTranscript(

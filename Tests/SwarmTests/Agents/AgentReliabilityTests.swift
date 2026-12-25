@@ -118,23 +118,6 @@ struct AgentReliabilityTests {
         #expect(recorded.started == [1])
         #expect(recorded.ended == [1])
     }
-
-    @Test("Agent emits onIterationEnd for terminal final-answer return")
-    func reactAlwaysEmitsIterationEndOnTerminalReturn() async throws {
-        let provider = MockInferenceProvider(responses: ["Final Answer: done"])
-        let observer = IterationRecordingObserver()
-        let agent = try Agent(
-            tools: [],
-            instructions: "Iteration hook test ReAct agent",
-            inferenceProvider: provider
-        )
-
-        _ = try await agent.run("test", observer: observer)
-        let recorded = await observer.recorded()
-
-        #expect(recorded.started == [1])
-        #expect(recorded.ended == [1])
-    }
 }
 
 private actor IterationRecordingObserver: AgentObserver {
@@ -184,7 +167,7 @@ private actor HangingInferenceProvider: InferenceProvider, MessagesFromPromptInf
     }
 }
 
-private func awaitTaskResult<T: Sendable>(
+func awaitTaskResult<T: Sendable>(
     _ task: Task<T, Error>,
     timeout: Duration
 ) async -> Result<T, Error>? {

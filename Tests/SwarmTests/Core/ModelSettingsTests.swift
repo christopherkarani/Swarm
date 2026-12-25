@@ -1,12 +1,7 @@
 // ModelSettingsTests.swift
 // SwarmTests
 //
-// Comprehensive tests for ModelSettings, ToolChoice, and supporting enums.
-//
-// Tests are split across multiple files for maintainability:
-// - ModelSettingsTests.swift: Initialization, fluent builder, merge, codable, equatable
-// - ModelSettingsTests+Validation.swift: All validation tests
-// - ModelSettingsTests+Enums.swift: ToolChoice, TruncationStrategy, Verbosity, CacheRetention
+// Tests for ModelSettings initialization, fluent builder, merge, and coding.
 
 import Foundation
 @testable import Swarm
@@ -36,17 +31,6 @@ struct ModelSettingsInitializationTests {
         #expect(settings.repetitionPenalty == nil)
         #expect(settings.minP == nil)
         #expect(settings.providerSettings == nil)
-        #expect(settings.reasoning == nil)
-    }
-
-    @Test("Static default preset - all values are nil")
-    func staticDefaultPreset() {
-        let settings = ModelSettings.default
-
-        #expect(settings.temperature == nil)
-        #expect(settings.topP == nil)
-        #expect(settings.topK == nil)
-        #expect(settings.maxTokens == nil)
         #expect(settings.reasoning == nil)
     }
 
@@ -375,60 +359,6 @@ struct ModelSettingsCodableTests {
         #expect(decoded.reasoning?.maxTokens == 4096)
         #expect(decoded.reasoning?.exclude == true)
         #expect(decoded.reasoning?.enabled == false)
-    }
-}
-
-// MARK: - ModelSettingsEquatableTests
-
-@Suite("ModelSettings Equatable Tests")
-struct ModelSettingsEquatableTests {
-    @Test("Equal settings are equal")
-    func equalSettings() {
-        let settings1 = ModelSettings()
-            .temperature(0.7)
-            .topP(0.9)
-            .maxTokens(1024)
-
-        let settings2 = ModelSettings()
-            .temperature(0.7)
-            .topP(0.9)
-            .maxTokens(1024)
-
-        #expect(settings1 == settings2)
-    }
-
-    @Test("Different settings are not equal")
-    func differentSettings() {
-        let settings1 = ModelSettings().temperature(0.7)
-        let settings2 = ModelSettings().temperature(0.8)
-
-        #expect(settings1 != settings2)
-    }
-
-    @Test("Presets are equatable")
-    func presetsEquatable() {
-        let creative1 = ModelSettings.creative
-        let creative2 = ModelSettings.creative
-
-        #expect(creative1 == creative2)
-        #expect(ModelSettings.creative != ModelSettings.precise)
-        #expect(ModelSettings.precise != ModelSettings.balanced)
-    }
-
-    @Test("Settings with different reasoning are not equal")
-    func differentReasoningNotEqual() {
-        let settings1 = ModelSettings().reasoning(ReasoningConfig(effort: .low))
-        let settings2 = ModelSettings().reasoning(ReasoningConfig(effort: .high))
-
-        #expect(settings1 != settings2)
-    }
-
-    @Test("Settings with same reasoning are equal")
-    func sameReasoningEqual() {
-        let settings1 = ModelSettings().reasoning(ReasoningConfig(effort: .medium, maxTokens: 2048))
-        let settings2 = ModelSettings().reasoning(ReasoningConfig(effort: .medium, maxTokens: 2048))
-
-        #expect(settings1 == settings2)
     }
 }
 

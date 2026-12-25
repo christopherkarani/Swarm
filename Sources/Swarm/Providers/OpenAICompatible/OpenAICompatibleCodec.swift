@@ -96,26 +96,34 @@ enum OpenAICompatibleCodec: Sendable {
         structuredOutput: StructuredOutputRequest?,
         capabilities: InferenceProviderCapabilities = []
     ) throws -> OpenAICompatibleWire.Request {
-        OpenAICompatibleWire.Request(
+        let responseFormat = try responseFormatWire(
+            configuration: configuration,
+            tools: tools,
+            structuredOutput: structuredOutput
+        )
+        var messages = messages
+        if let structuredOutput, responseFormat == nil {
+            // Nothing else in the request asks for JSON.
+            messages = addingInstruction(for: structuredOutput, to: messages)
+        }
+        return OpenAICompatibleWire.Request(
             model: configuration.model,
             messages: encodeMessages(messages, capabilities: capabilities),
             temperature: options.temperature,
-            maxTokens: options.maxTokens,
+            maxTokens: configuration.tokenLimitField == .maxTokens ? options.maxTokens : nil,
+            maxCompletionTokens: configuration.tokenLimitField == .maxCompletionTokens ? options.maxTokens : nil,
             stop: options.stopSequences.isEmpty ? nil : options.stopSequences,
             topP: options.topP,
             presencePenalty: options.presencePenalty,
             frequencyPenalty: options.frequencyPenalty,
             seed: options.seed,
-            parallelToolCalls: options.parallelToolCalls,
+            // OpenAI rejects this field on a request without tools.
+            parallelToolCalls: tools.isEmpty ? nil : options.parallelToolCalls,
             tools: tools.isEmpty ? nil : tools.map(encodeTool),
             toolChoice: tools.isEmpty ? nil : options.toolChoice.map(encodeToolChoice),
             stream: stream ? true : nil,
             streamOptions: stream ? OpenAICompatibleWire.StreamOptions(includeUsage: true) : nil,
-            responseFormat: try responseFormatWire(
-                configuration: configuration,
-                tools: tools,
-                structuredOutput: structuredOutput
-            ),
+            responseFormat: responseFormat,
             reasoningEffort: reasoningEffortWire(options.reasoning)
         )
     }
@@ -154,6 +162,21 @@ enum OpenAICompatibleCodec: Sendable {
             return nil
         }
         return try encodeResponseFormat(structuredOutput)
+    }
+
+    /// Puts the structured output instruction in the system message.
+    ///
+    /// In a tool loop the last message can be a tool result, and some hosts
+    /// reject a user message right after one.
+    private static func addingInstruction(
+        for request: StructuredOutputRequest,
+        to messages: [InferenceMessage]
+    ) -> [InferenceMessage] {
+        guard let first = messages.first, first.role == .system else {
+            return [.system(StructuredOutputPromptBuilder.instruction(for: request))] + messages
+        }
+        let system = StructuredOutputPromptBuilder.appendInstruction(to: first.content, request: request)
+        return [.system(system)] + messages.dropFirst()
     }
 
     static func encodeMessages(
@@ -323,8 +346,9 @@ enum OpenAICompatibleCodec: Sendable {
     static func inferenceResponse(from chunk: OpenAICompatibleChatChunk) throws -> InferenceResponse {
         let choice = chunk.choices.first
         let message = choice?.message ?? choice?.delta
-        let toolCalls = (message?.toolCalls ?? []).map(parsedToolCall)
-        let finishReason = finishReason(from: choice?.finishReason, hasToolCalls: !toolCalls.isEmpty)
+        let requestedCalls = (message?.toolCalls ?? []).map(parsedToolCall)
+        let finishReason = finishReason(from: choice?.finishReason, hasToolCalls: !requestedCalls.isEmpty)
+        let toolCalls = finishReason == .maxTokens ? requestedCalls.map(\.cutOff) : requestedCalls
 
         if finishReason == .contentFilter {
             throw AgentError.contentFiltered(
@@ -342,26 +366,52 @@ enum OpenAICompatibleCodec: Sendable {
     }
 
     static func parsedToolCall(_ delta: OpenAICompatibleChatChunk.ToolCallDelta) -> InferenceResponse.ParsedToolCall {
-        InferenceResponse.ParsedToolCall(
+        parsedToolCall(
             id: delta.id,
             name: delta.name ?? "",
-            arguments: decodeArguments(delta.arguments),
+            arguments: delta.arguments,
             thoughtSignature: delta.thoughtSignature
         )
     }
 
-    static func decodeArguments(_ json: String) -> [String: SendableValue] {
+    static func parsedToolCall(
+        id: String?,
+        name: String,
+        arguments json: String,
+        thoughtSignature: String?
+    ) -> InferenceResponse.ParsedToolCall {
+        let arguments = decodeArguments(json)
+        return InferenceResponse.ParsedToolCall(
+            id: id,
+            name: name,
+            arguments: arguments ?? [:],
+            thoughtSignature: thoughtSignature,
+            invalidReason: arguments == nil ? invalidArgumentsReason(json) : nil
+        )
+    }
+
+    /// Decodes a tool call's arguments, or returns `nil` when they aren't a JSON object.
+    ///
+    /// Empty text and `null` mean a call without arguments. Several servers send
+    /// them for tools that take none.
+    static func decodeArguments(_ json: String) -> [String: SendableValue]? {
         let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let data = trimmed.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data)
-        else {
+        guard !trimmed.isEmpty, trimmed != "null" else {
             return [:]
         }
-        if case let .dictionary(dictionary) = SendableValue.fromJSONValue(object) {
-            return dictionary
+        guard let data = trimmed.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              case let .dictionary(dictionary) = SendableValue.fromJSONValue(object)
+        else {
+            return nil
         }
-        return [:]
+        return dictionary
+    }
+
+    private static func invalidArgumentsReason(_ json: String) -> String {
+        let limit = 200
+        let shown = json.count > limit ? json.prefix(limit) + "…" : json[...]
+        return "The arguments were not a complete JSON object, so the tool was not run. Received: \(shown)"
     }
 
     static func finishReason(from raw: String?, hasToolCalls: Bool) -> InferenceResponse.FinishReason {
@@ -519,13 +569,23 @@ enum OpenAICompatibleCodec: Sendable {
 /// Accumulates streamed tool-call deltas into ``InferenceStreamUpdate`` values.
 struct OpenAICompatibleStreamAccumulator: Sendable {
     private var toolCalls: [Int: AccumulatedToolCall] = [:]
+    private var content = ""
+    private var usage: TokenUsage?
+    private var rawFinishReason: String?
     private var emittedCompleted = false
+
+    /// Whether the server said why the reply ended.
+    var hasFinishReason: Bool { rawFinishReason != nil }
 
     mutating func consume(_ chunk: OpenAICompatibleChatChunk) -> [InferenceStreamUpdate] {
         var updates: [InferenceStreamUpdate] = []
 
         for choice in chunk.choices {
+            if let reason = choice.finishReason, !reason.isEmpty {
+                rawFinishReason = reason
+            }
             if let content = choice.delta?.content, !content.isEmpty {
+                self.content += content
                 updates.append(.outputChunk(content))
             }
             for delta in choice.delta?.toolCalls ?? [] {
@@ -558,6 +618,7 @@ struct OpenAICompatibleStreamAccumulator: Sendable {
         }
 
         if let usage = chunk.usage {
+            self.usage = usage
             updates.append(.usage(usage))
         }
 
@@ -565,24 +626,36 @@ struct OpenAICompatibleStreamAccumulator: Sendable {
     }
 
     mutating func finish() -> [InferenceStreamUpdate] {
-        completeToolCalls()
-    }
-
-    private mutating func completeToolCalls() -> [InferenceStreamUpdate] {
-        guard !emittedCompleted, !toolCalls.isEmpty else {
+        guard !emittedCompleted else {
             return []
         }
         emittedCompleted = true
-        let parsed = toolCalls.keys.sorted().compactMap { index -> InferenceResponse.ParsedToolCall? in
-            guard let call = toolCalls[index] else { return nil }
-            return InferenceResponse.ParsedToolCall(
+
+        let requestedCalls = toolCalls.keys.sorted().compactMap { toolCalls[$0] }.map { call in
+            OpenAICompatibleCodec.parsedToolCall(
                 id: call.id.isEmpty ? nil : call.id,
                 name: call.name,
-                arguments: OpenAICompatibleCodec.decodeArguments(call.arguments),
+                arguments: call.arguments,
                 thoughtSignature: call.thoughtSignature.isEmpty ? nil : call.thoughtSignature
             )
         }
-        return parsed.isEmpty ? [] : [.toolCallsCompleted(parsed)]
+        let finishReason = OpenAICompatibleCodec.finishReason(
+            from: rawFinishReason,
+            hasToolCalls: !requestedCalls.isEmpty
+        )
+        let wasCutOff = finishReason == .maxTokens
+        let calls = wasCutOff ? requestedCalls.map(\.cutOff) : requestedCalls
+
+        var updates: [InferenceStreamUpdate] = calls.isEmpty ? [] : [.toolCallsCompleted(calls)]
+        if wasCutOff {
+            updates.append(.finishedTurn(InferenceResponse(
+                content: content.isEmpty ? nil : content,
+                toolCalls: calls,
+                finishReason: finishReason,
+                usage: usage
+            )))
+        }
+        return updates
     }
 }
 

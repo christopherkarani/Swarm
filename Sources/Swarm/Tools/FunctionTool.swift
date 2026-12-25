@@ -88,19 +88,6 @@ public struct FunctionTool: AnyJSONTool, Sendable {
     ///   - executionSemantics: Runtime behavior configuration. Default: `.automatic`.
     ///   - handler: The closure that implements the tool logic.
     ///
-    /// ## Handler Closure
-    ///
-    /// The handler receives a ``ToolArguments`` wrapper providing convenient
-    /// access to the tool's arguments. It should return a `SendableValue`
-    /// representing the tool's output.
-    ///
-    /// ```swift
-    /// FunctionTool(name: "echo", description: "Echoes input") { args in
-    ///     let message = try args.require("message", as: String.self)
-    ///     return .string("Echo: \(message)")
-    /// }
-    /// ```
-    ///
     /// - SeeAlso: ``ToolArguments``
     public init(
         name: String,
@@ -117,9 +104,6 @@ public struct FunctionTool: AnyJSONTool, Sendable {
     }
 
     /// Executes the tool with the given arguments.
-    ///
-    /// This method wraps the arguments in a ``ToolArguments`` struct and
-    /// invokes the handler closure.
     ///
     /// - Parameter arguments: The arguments dictionary from the tool call.
     /// - Returns: The result from the handler closure.

@@ -336,6 +336,8 @@ struct OpenAICompatibleProviderTests {
         )
         #expect(body["tools"] != nil)
         #expect(body["response_format"] == nil)
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        #expect((messages.first?["content"] as? String)?.contains("valid JSON only") == true)
     }
 
     @Test("Correlates tool_call_id from the prior assistant call when the result omits it")
@@ -374,7 +376,6 @@ struct OpenAICompatibleProviderTests {
         )
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages[2]["tool_call_id"] as? String == "call_add")
-        #expect(messages[2]["tool_call_id"] as? String != "add")
     }
 
     @Test("Reports conversation, tool, streaming, and structured capabilities")

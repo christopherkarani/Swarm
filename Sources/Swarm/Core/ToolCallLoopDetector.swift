@@ -6,15 +6,15 @@
 import Foundation
 
 /// A detected tool-call loop: the same batch repeated consecutively.
-public struct ToolCallLoop: Sendable, Equatable {
+struct ToolCallLoop: Sendable, Equatable {
     /// Tool names in the repeated batch, in call order.
-    public let toolNames: [String]
+    let toolNames: [String]
 
     /// How many consecutive identical batches were observed.
-    public let repetitions: Int
+    let repetitions: Int
 
     /// Creates a detected loop.
-    public init(toolNames: [String], repetitions: Int) {
+    init(toolNames: [String], repetitions: Int) {
         self.toolNames = toolNames
         self.repetitions = repetitions
     }
@@ -30,31 +30,17 @@ public struct ToolCallLoop: Sendable, Equatable {
 ///
 /// The detector is a value type: keep one per run and feed it every
 /// tool-call batch in order.
-///
-/// ## Example
-///
-/// ```swift
-/// var detector = ToolCallLoopDetector()
-/// for batch in batches {
-///     if let loop = detector.observe(batch) {
-///         throw AgentError.toolCallLoopDetected(
-///             toolNames: loop.toolNames,
-///             repetitions: loop.repetitions
-///         )
-///     }
-/// }
-/// ```
-public struct ToolCallLoopDetector: Sendable {
+struct ToolCallLoopDetector: Sendable {
     /// Consecutive identical batches that constitute a loop.
     ///
     /// Values below 2 are raised to 2: a single batch can never be a loop.
     /// Default: 3, which allows one genuine retry of a failed call.
-    public var maxConsecutiveRepeats: Int
+    var maxConsecutiveRepeats: Int
 
     /// Creates a detector.
     ///
     /// - Parameter maxConsecutiveRepeats: Trip threshold. Default: 3.
-    public init(maxConsecutiveRepeats: Int = 3) {
+    init(maxConsecutiveRepeats: Int = 3) {
         self.maxConsecutiveRepeats = max(2, maxConsecutiveRepeats)
     }
 
@@ -64,7 +50,7 @@ public struct ToolCallLoopDetector: Sendable {
     ///   batches reset the streak and never trip.
     /// - Returns: The detected loop once the streak reaches
     ///   ``maxConsecutiveRepeats``; otherwise `nil`.
-    public mutating func observe(_ calls: [InferenceResponse.ParsedToolCall]) -> ToolCallLoop? {
+    mutating func observe(_ calls: [InferenceResponse.ParsedToolCall]) -> ToolCallLoop? {
         guard !calls.isEmpty else {
             reset()
             return nil
@@ -83,7 +69,7 @@ public struct ToolCallLoopDetector: Sendable {
     }
 
     /// Clears the observed streak.
-    public mutating func reset() {
+    mutating func reset() {
         lastFingerprint = nil
         streak = 0
     }

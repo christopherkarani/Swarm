@@ -116,15 +116,6 @@ public struct Workflow: Sendable {
     /// their individual results must be combined into a single output that
     /// downstream steps can process. Choose a strategy based on how you need
     /// to consume the merged results.
-    ///
-    /// ## Topics
-    ///
-    /// ### Merge Strategies
-    /// - ``structured``
-    /// - ``indexed``
-    /// - ``firstCompleted``
-    /// - ``first``
-    /// - ``custom(_:)``
     public enum MergeStrategy: Sendable {
         /// Merges results into a JSON object: `{"0": "output0", "1": "output1", ...}`.
         ///
@@ -197,18 +188,6 @@ public struct Workflow: Sendable {
     }
 
     /// Creates a new empty workflow.
-    ///
-    /// Initialize a workflow and chain steps to build your execution pipeline.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let workflow = Workflow()
-    ///     .step(agentA)
-    ///     .step(agentB)
-    ///
-    /// let result = try await workflow.run("Input")
-    /// ```
     public init() {}
 
     /// Adds a sequential step to the workflow.
@@ -219,16 +198,6 @@ public struct Workflow: Sendable {
     ///
     /// - Parameter agent: The agent to execute at this step.
     /// - Returns: A new workflow with the added step.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let result = try await Workflow()
-    ///     .step(researchAgent)      // Researches the topic
-    ///     .step(outlineAgent)       // Creates outline from research
-    ///     .step(writerAgent)        // Writes from outline
-    ///     .run("Write about Swift concurrency")
-    /// ```
     public func step(_ agent: some AgentRuntime) -> Workflow {
         var copy = self
         copy.steps.append(.single(agent))
@@ -471,17 +440,6 @@ public struct Workflow: Sendable {
     /// - Returns: The final ``AgentResult`` after all steps complete.
     /// - Throws: ``WorkflowError/invalidWorkflow(reason:)`` if the workflow has
     ///   no steps. Also throws if execution fails, times out, or routing fails.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let workflow = Workflow()
-    ///     .step(researchAgent)
-    ///     .step(writerAgent)
-    ///
-    /// let result = try await workflow.run("Write about Swift macros")
-    /// print(result.output)
-    /// ```
     public func run(_ input: String) async throws -> AgentResult {
         try await executeWithTimeout {
             try await executeDirect(input: input)
@@ -595,7 +553,6 @@ public struct Workflow: Sendable {
             return try await agent.run(input, session: nil, observer: observer)
 
         case .parallel(let agents, let merge, _):
-            let inputSnapshot = input
             let completedResults = try await withThrowingTaskGroup(
                 of: (Int, AgentResult).self,
                 returning: [(Int, AgentResult)].self
@@ -603,7 +560,7 @@ public struct Workflow: Sendable {
                 for (index, agent) in agents.enumerated() {
                     let observer = observer
                     group.addTask {
-                        (index, try await agent.run(inputSnapshot, session: nil, observer: observer))
+                        (index, try await agent.run(input, session: nil, observer: observer))
                     }
                 }
 
@@ -810,18 +767,33 @@ private func workflowAgentSignature(_ agent: any AgentRuntime) -> String {
     ].joined(separator: ";")
 }
 
-private func workflowConfigurationSignature(_ configuration: AgentConfiguration) -> String {
+/// Durable identity for an agent configuration.
+///
+/// The component keys and their encodings are frozen at the 0.6 layout so
+/// checkpoints written before the 0.7 configuration consolidation still match:
+/// sampling fields are projected out of ``AgentConfiguration/modelSettings``
+/// into the legacy `temperature` / `maxTokens` / `stopSequences` slots (with
+/// the 0.6 defaults), the residual settings fill the legacy optional
+/// `modelSettings` slot, and the removed `contextMode` knob is pinned to its
+/// 0.6 default. Changing any string here invalidates existing checkpoints.
+func workflowConfigurationSignature(_ configuration: AgentConfiguration) -> String {
     let timeout = configuration.timeout.components
+    let settings = configuration.modelSettings
+    var residualSettings = settings
+    residualSettings.temperature = nil
+    residualSettings.maxTokens = nil
+    residualSettings.stopSequences = nil
+    let legacyModelSettings: ModelSettings? = residualSettings == ModelSettings() ? nil : residualSettings
     let parts = [
         "name=\(workflowSignatureComponent(configuration.name))",
         "maxIterations=\(configuration.maxIterations)",
         "timeout=\(timeout.seconds):\(timeout.attoseconds)",
-        "temperature=\(configuration.temperature)",
-        "maxTokens=\(configuration.maxTokens.map(String.init) ?? "nil")",
-        "stopSequences=\(workflowSignatureComponent(String(reflecting: configuration.stopSequences)))",
-        "modelSettings=\(workflowSignatureComponent(String(reflecting: configuration.modelSettings)))",
+        "temperature=\(settings.temperature ?? 1.0)",
+        "maxTokens=\(settings.maxTokens.map(String.init) ?? "nil")",
+        "stopSequences=\(workflowSignatureComponent(String(reflecting: settings.stopSequences ?? [])))",
+        "modelSettings=\(workflowSignatureComponent(String(reflecting: legacyModelSettings)))",
         "contextProfile=\(workflowSignatureComponent(String(reflecting: configuration.contextProfile)))",
-        "contextMode=\(workflowSignatureComponent(String(reflecting: configuration.contextMode)))",
+        "contextMode=\(workflowSignatureComponent("Swarm.ContextMode.adaptive"))",
         "inferencePolicy=\(workflowSignatureComponent(String(reflecting: configuration.inferencePolicy)))",
         "enableStreaming=\(configuration.enableStreaming)",
         "includeToolCallDetails=\(configuration.includeToolCallDetails)",
@@ -829,7 +801,7 @@ private func workflowConfigurationSignature(_ configuration: AgentConfiguration)
         "includeReasoning=\(configuration.includeReasoning)",
         "sessionHistoryLimit=\(configuration.sessionHistoryLimit.map(String.init) ?? "nil")",
         "parallelToolCalls=\(configuration.parallelToolCalls)",
-        "previousResponseId=\(workflowSignatureComponent(configuration.previousResponseId ?? "nil"))",
+        "previousResponseId=\(workflowSignatureComponent(configuration.pinnedPreviousResponseId ?? "nil"))",
         "autoPreviousResponseId=\(configuration.autoPreviousResponseId)",
         "defaultTracingEnabled=\(configuration.defaultTracingEnabled)",
         "graphRunOptionsOverride=\(workflowSignatureComponent(String(reflecting: configuration.graphRunOptionsOverride)))",

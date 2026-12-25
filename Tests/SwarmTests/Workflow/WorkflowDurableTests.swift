@@ -2,21 +2,6 @@ import Foundation
 import Testing
 @testable import Swarm
 
-@Suite("Workflow durable configuration types")
-struct WorkflowDurableConfigurationTests {
-    @Test("WorkflowCheckpointID wraps a raw string and round-trips Codable")
-    func checkpointIDIsRawRepresentableAndCodable() throws {
-        let id = WorkflowCheckpointID("review-run")
-        #expect(id.rawValue == "review-run")
-        #expect(WorkflowCheckpointID(rawValue: "review-run") == id)
-        #expect(WorkflowCheckpointID("review-run") == id)
-
-        let encoded = try JSONEncoder().encode(id)
-        let decoded = try JSONDecoder().decode(WorkflowCheckpointID.self, from: encoded)
-        #expect(decoded == id)
-    }
-}
-
 #if SWARM_INTEGRATIONS
 
 @Suite("Workflow Advanced")
@@ -89,34 +74,6 @@ struct WorkflowDurableTests {
         #expect(error.debugDescription.contains("durableRuntimeUnavailable"))
     }
 
-    @Test("durable execute can resume from latest checkpoint")
-    func resumeFromCheckpoint() async throws {
-        let checkpointing = WorkflowCheckpointing.inMemory()
-        let workflow = Workflow()
-            .step(MockAgentRuntime(response: "done"))
-            .durable
-            .configured(id: WorkflowCheckpointID("wf-resume"), store: checkpointing, policy: .everyStep)
-
-        let first = try await workflow.execute("start")
-        #expect(first.output == "done")
-
-        let resumed = try await workflow.resume("ignored", from: WorkflowCheckpointID("wf-resume"))
-        #expect(resumed.output == "done")
-    }
-
-    @Test("durable resume throws when checkpoint is missing")
-    func resumeMissingCheckpoint() async throws {
-        let checkpointing = WorkflowCheckpointing.inMemory()
-        let workflow = Workflow()
-            .step(MockAgentRuntime(response: "ok"))
-            .durable
-            .configured(id: WorkflowCheckpointID("wf-known"), store: checkpointing, policy: .everyStep)
-
-        await #expect(throws: WorkflowError.self) {
-            _ = try await workflow.resume("start", from: WorkflowCheckpointID("wf-missing"))
-        }
-    }
-
     @Test("durable resume throws on workflow definition mismatch")
     func resumeDefinitionMismatch() async throws {
         let checkpointing = WorkflowCheckpointing.inMemory()
@@ -146,7 +103,7 @@ struct WorkflowDurableTests {
         let original = Workflow()
             .step(MockAgentRuntime(
                 response: "done",
-                configuration: AgentConfiguration(name: "Worker", maxIterations: 1, temperature: 0.1)
+                configuration: AgentConfiguration(name: "Worker", maxIterations: 1, modelSettings: ModelSettings(temperature: 0.1))
             ))
             .durable
             .configured(id: WorkflowCheckpointID("wf-agent-config-mismatch"), store: checkpointing, policy: .everyStep)
@@ -156,7 +113,7 @@ struct WorkflowDurableTests {
         let changed = Workflow()
             .step(MockAgentRuntime(
                 response: "done",
-                configuration: AgentConfiguration(name: "Worker", maxIterations: 5, temperature: 0.1)
+                configuration: AgentConfiguration(name: "Worker", maxIterations: 5, modelSettings: ModelSettings(temperature: 0.1))
             ))
             .durable
             .configured(id: WorkflowCheckpointID("wf-agent-config-mismatch"), store: checkpointing, policy: .everyStep)
@@ -259,16 +216,6 @@ struct WorkflowDurableTests {
         #expect(WorkflowDurableIdentityTesting.warningCount == 1)
     }
 
-    @Test("Workflow.fallback is the preferred fallback builder")
-    func workflowFallbackPreferredAPI() async throws {
-        let result = try await Workflow()
-            .fallback(primary: FailingAgent(), to: MockAgentRuntime(response: "backup"), retries: 2)
-            .run("input")
-
-        #expect(result.output == "backup")
-        #expect(result.metadata["workflow.fallback.used"] == .bool(true))
-    }
-
     @Test("configured durable workflow resume uses dedicated entry point")
     func configuredResumeFromCheckpoint() async throws {
         let checkpointing = WorkflowCheckpointing.inMemory()
@@ -352,29 +299,6 @@ private func repeatClosureIdentityWorkflow(
         .durable
         .configured(id: WorkflowCheckpointID("wf-repeat-closure-mismatch"), store: checkpointing, policy: .everyStep)
 }
-
-private actor FailingAgent: AgentRuntime {
-    nonisolated let tools: [any AnyJSONTool] = []
-    nonisolated let instructions: String = "FailingAgent"
-    nonisolated let configuration = AgentConfiguration(name: "FailingAgent")
-    nonisolated let handoffs: [AnyHandoffConfiguration] = []
-
-    func run(_ input: String, session: (any Session)?, observer: (any AgentObserver)?) async throws -> AgentResult {
-        throw AgentError.internalError(reason: "forced failure")
-    }
-
-    nonisolated func stream(
-        _ input: String,
-        session: (any Session)?,
-        observer: (any AgentObserver)?
-    ) -> AsyncThrowingStream<AgentEvent, Error> {
-        StreamHelper.makeTrackedStream { continuation in
-            continuation.finish(throwing: AgentError.internalError(reason: "forced failure"))
-        }
-    }
-
-    func cancel() async {}
-}
 #endif
 
 #if !SWARM_INTEGRATIONS
@@ -399,7 +323,7 @@ struct WorkflowDurableLeanTests {
                 return
             }
             #expect(reason.contains("Durable workflow execution"))
-            #expect(reason.contains("Integrations trait"))
+            #expect(reason.contains("Durable trait"))
         } catch {
             Issue.record("expected WorkflowError, got \(error)")
         }

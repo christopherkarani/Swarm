@@ -2,7 +2,7 @@
 
 Guidance for AI coding assistants (Claude Code, Cursor, etc.) working in this
 repository. This file is the canonical, in-repo briefing — read it before making
-changes.
+changes. To build an app with Swarm, read [USING_SWARM.md](USING_SWARM.md) instead.
 
 ## What is Swarm?
 
@@ -38,6 +38,7 @@ The package uses Swift 6.2 with `StrictConcurrency` enabled across all targets.
 Swarm/
 ├── Package.swift                  # SPM manifest (Swift 6.2, products)
 ├── README.md                      # User-facing overview
+├── USING_SWARM.md                 # One-page guide for apps and their coding agents
 ├── Sources/
 │   ├── Swarm/                     # Main library (~270 .swift files)
 │   │   ├── Agents/                # Agent struct, workspace integration
@@ -62,7 +63,7 @@ Swarm/
 │   │   ├── Macros/                # Public macro declarations
 │   │   ├── Integration/           # Membrane and Wax integrations
 │   │   └── Internal/GraphRuntime/ # Compiled DAG runtime (internal)
-│   ├── HiveCore/                  # In-tree durable graph (Integrations only)
+│   ├── HiveCore/                  # In-tree durable graph (Durable trait)
 │   ├── MembraneCore/              # In-tree Membrane core (Integrations only)
 │   ├── Membrane/                  # In-tree Membrane session (Integrations only)
 │   ├── MembraneContextCore/       # In-tree Membrane↔ContextCore (Integrations)
@@ -92,7 +93,7 @@ Swarm/
 ├── Examples/CodeReviewer/         # Standalone example SPM project
 ├── docs/
 │   ├── guide/                     # Getting started, agent workspace, showcase
-│   ├── reference/                 # API catalog, front-facing-api, audits
+│   ├── reference/                 # API catalog, front-facing-api, overview
 │   └── release/                   # release-checklist.md
 └── .github/workflows/             # swift.yml, claude.yml, docs.yml
 ```
@@ -105,6 +106,8 @@ from the repo root.
 ```bash
 swift package resolve         # Resolve dependencies (lean pins without Integrations)
 bash scripts/ci/lean-build-test.sh   # Cold lean resolve + product build + lean tests
+bash scripts/ci/check-doc-snippets.sh # Compile the Swift blocks in the docs (needs a debug build)
+bash scripts/ci/check-examples.sh     # Build the examples and run their demos
 swift build --traits Integrations
 swift test --no-parallel --traits Integrations,MCP,OpenTelemetry
 swift test --no-parallel --traits Integrations,MCP,OpenTelemetry --filter HiveSwarmTests
@@ -114,18 +117,19 @@ swift test --filter SwarmTests.WorkflowTests   # Run a single suite
 # lean-build-test.sh or --traits Integrations on this package root.
 ```
 
-### Integrations trait (off by default)
+### Durable and Integrations traits (off by default)
 
-Default consumers get lean Swarm (core + Foundation Models). Enable the
-`Integrations` trait for durable Hive workflows, ContextCore and Wax
-memory, Membrane adapters, and web helpers.
+Default consumers get lean Swarm (core + Foundation Models). The `Durable` trait
+(`SWARM_DURABLE`) links HiveCore for workflows that checkpoint and resume. The
+`Integrations` trait (`SWARM_INTEGRATIONS`) adds ContextCore and Wax memory, Membrane
+adapters and web helpers, and enables `Durable`.
 
 HiveCore, Membrane (`MembraneCore` / `Membrane` / `MembraneContextCore`), and
 ContextCore (`ContextCoreTypes` / `ContextCoreShaders` / `ContextCoreEngine` /
 `ContextCore`) are **native in-tree** `Sources/` targets — internal modules
-only (no separate library products). They are linked into Swarm only when
-Integrations is on. ContextCore / full Membrane session stack are Apple-only
-(Metal/CoreML); Linux Integrations still links Hive + MembraneCore + web.
+only (no separate library products). HiveCore is linked into Swarm when Durable is on,
+the others when Integrations is on. All of them build on Linux with portable
+backends; Apple platforms add Metal, CoreML and MetalANNS acceleration.
 Wax remains a remote package + trait-gated product; MetalANNS stays remote for
 the ContextCore chain. Lean resolve must not pull package identities `hive`,
 `membrane`, `contextcore`, or `conduit`, and must not pin Wax/MetalANNS/GRDB/
@@ -137,11 +141,6 @@ build + `SWARM_OMIT_INTEGRATION_TARGETS=1` tests) and
 `scripts/ci/verify-lean-resolve.sh`. Bare root `swift build` without
 `--traits Integrations` compiles every registered target — use the lean helper
 or product flags; consumers only build reachable targets.
-
-```bash
-swift build --traits Integrations
-swift test --no-parallel --traits Integrations,MCP,OpenTelemetry
-```
 
 Consumer `Package.swift`:
 
@@ -155,9 +154,6 @@ It exercises `scripts/ci/lean-build-test.sh` (cold lean resolve deny-list +
 product-scoped build + omit-target lean tests) plus a full
 `--traits Integrations` lane (including `HiveSwarmTests` and the capability
 showcase matrix).
-
-The Hive integration tests live in the `HiveSwarmTests` target and require
-`--traits Integrations`.
 
 ### Demo / benchmark executables
 
@@ -192,10 +188,10 @@ CI runs SwiftLint and SwiftFormat on macOS using the tracked root configs:
 docs, and Node artifacts do not affect results. If you change Swift files,
 match the surrounding style and assume both linters will run in CI.
 
-To format using the SwiftFormat package plugin (per README):
+To check formatting:
 
 ```bash
-swift package plugin --allow-writing-to-package-directory swiftformat
+swiftformat Sources Tests --lint
 ```
 
 ## Key Conventions
@@ -215,7 +211,9 @@ swift package plugin --allow-writing-to-package-directory swiftformat
 
 - The canonical initializer is `Agent(_ instructions: String, ...)` with an
   unlabeled instructions string and a trailing `@ToolBuilder` closure for
-  tools. See `Sources/Swarm/Agents/Agent.swift`.
+  tools. See `Sources/Swarm/Agents/Agent.swift`. The only other public init is
+  the advanced `Agent(tools: [any AnyJSONTool], instructions:, ...)` for
+  runtime-assembled tool lists; don't add more convenience inits.
 - Provider resolution order is documented at the top of `Agent.swift`:
   1. explicit provider passed in (or privacy-required FM-first path),
   2. `.environment(\.inferenceProvider, ...)`,
@@ -256,7 +254,7 @@ swift package plugin --allow-writing-to-package-directory swiftformat
   layout backed by `AGENTS.md` + `.swarm/agents/<id>.md` + `.swarm/skills/` +
   `.swarm/memory/`. **Do not confuse the runtime `AGENTS.md` (workspace
   instructions consumed by Swarm) with this `CLAUDE.md` (briefing for AI coding
-  assistants).** The runtime `AGENTS.md` is git-ignored at the repo root.
+  assistants).** The `AGENTS.md` at this repo's root is tracked contributor guidance.
 - Always call `try await workspace.validate()` from new tests that touch the
   workspace.
 
@@ -272,10 +270,13 @@ swift package plugin --allow-writing-to-package-directory swiftformat
   dependency and no `LLM.*` / `cloudProvider` façade.
 - Native tool calling bridges Swarm `ToolSchema` to Apple's
   `FoundationModels.Tool`.
-- Swarm `DynamicProfile` / `Profile` / `DynamicInstructions` / `ProfileMode`
-  are Swarm types used by `.foundationModels(profile:)`. They are **not**
-  Apple's `LanguageModelSession.DynamicProfile` (OS 27). Do not mix the
-  modules. Capture still re-resolves the Swarm profile each turn.
+- Swarm `DynamicAgentProfile` / `AgentProfile` / `AgentInstructions` /
+  `ProfileMode` are Swarm types used by `.foundationModels(profile:)`. They
+  are **not** Apple's `LanguageModelSession.DynamicProfile` / `Profile` /
+  `DynamicInstructions` (OS 27). The old name `DynamicInstructions` is an
+  unavailable typealias that only offers the rename. `Profile` and
+  `DynamicProfile` have no alias, because one would hide Apple's. Capture still
+  re-resolves the Swarm profile each turn.
 
 ### Mocks & Test Helpers
 
@@ -300,9 +301,9 @@ swift package plugin --allow-writing-to-package-directory swiftformat
 3. **Keep public surfaces `Sendable` and DocC-commented.** Public types in this
    package carry rich DocC comments — match that style on anything new.
 4. **Don't over-engineer.** Per the project's documentation history, prefer
-   small, surgical changes that preserve the existing public API. Audit reports
-   live in `docs/reference/` (`api-catalog.md`, `front-facing-api.md`,
-   `documentation-*.md`) — consult them before introducing new public types.
+   small, surgical changes that preserve the existing public API. Consult
+   `docs/reference/` (`api-catalog.md`, `front-facing-api.md`) before
+   introducing new public types.
 5. **Run the deterministic matrix.** Before opening a PR, run
    `swift run --traits Integrations SwarmCapabilityShowcase matrix` in addition
    to `swift test` to
@@ -311,30 +312,10 @@ swift package plugin --allow-writing-to-package-directory swiftformat
 7. **Do not commit `Package.resolved`.** It is git-ignored intentionally —
    Swarm is a library and consumers resolve their own dependency graph.
 
-## Things That Are Git-Ignored (and Why)
+## Git-Ignored Paths
 
-The `.gitignore` deliberately excludes a number of paths AI assistants might
-otherwise want to create or check in. **Do not work around these.**
-
-- `.claude/`, `.mcp.json`, `.agent_context.md`, `AGENTS.md` — local AI tooling
-  config, except `AGENTS.md`, which is intentionally tracked as the repo-level
-  guardrail for future agents.
-- `.swift-version` — contributors keep this locally; CI selects Swift through
-  the workflow environment.
-- `Package.resolved` — library, not application.
-- `docs/plans/`, `docs/prompts/`, `docs/work-packages/`, `docs/validation/`,
-  `tasks/`, `scripts/` (except `scripts/ci/`), `IMPLEMENTATION_PLAN.md`,
-  `HIVE_EXTENSIBILITY_INTEGRATION_PLAN.md`, `PRODUCTION_READINESS_AUDIT.md` —
-  internal planning artifacts.
-- `marketing/`, `website/`, VitePress build output.
-- `docs/reference/*audit-report.md`, `docs/reference/documentation-*-report.md`,
-  `docs/reference/documentation-improvement-plan.md`,
-  `docs/reference/api-quality-assessment.md`,
-  `docs/reference/twitter-article-*.md`, `docs/swarm-hacker-news-blog.md`,
-  `docs/superpowers/` — internal audit, planning, and marketing artifacts.
-
-`CLAUDE.md` itself was previously git-ignored; it has been intentionally
-un-ignored so this guidance can live in-repo.
+See the list in `AGENTS.md` and do not work around it. `.swift-version` stays
+local too: CI selects Swift through the workflow environment.
 
 ## Public API Stability
 

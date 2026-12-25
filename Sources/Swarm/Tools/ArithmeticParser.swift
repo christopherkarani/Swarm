@@ -88,24 +88,15 @@ struct ArithmeticParser: Sendable {
     /// - Parameter expression: The arithmetic expression to evaluate.
     /// - Returns: The numeric result of the expression.
     /// - Throws: `ParserError` if the expression is invalid or cannot be evaluated.
-    ///
-    /// Example:
-    /// ```swift
-    /// let result = try ArithmeticParser.evaluate("2 + 3 * 4")
-    /// // result == 14.0
-    /// ```
     static func evaluate(_ expression: String) throws -> Double {
-        // Check for empty expression
         let trimmed = expression.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             throw ParserError.emptyExpression
         }
 
-        // Tokenize
         var tokenizer = Tokenizer(trimmed)
         let tokens = try tokenizer.tokenize()
 
-        // Parse and evaluate
         var parser = Parser(tokens: tokens)
         return try parser.parse()
     }
@@ -200,14 +191,12 @@ struct ArithmeticParser: Sendable {
             return .number(value)
         }
 
-        /// Skips whitespace characters.
         private mutating func skipWhitespace() {
             while currentIndex < input.endIndex, input[currentIndex].isWhitespace {
                 advance()
             }
         }
 
-        /// Advances the current index by one position.
         private mutating func advance() {
             currentIndex = input.index(after: currentIndex)
         }
@@ -242,7 +231,6 @@ struct ArithmeticParser: Sendable {
         private let tokens: [Token]
         private var position: Int = 0
 
-        /// Gets the current token.
         private var currentToken: Token {
             guard position < tokens.count else {
                 return .end
@@ -325,7 +313,6 @@ struct ArithmeticParser: Sendable {
             }
         }
 
-        /// Advances to the next token.
         private mutating func advance() {
             position += 1
         }
@@ -346,10 +333,10 @@ struct ArithmeticParser: Sendable {
     }
 }
 
-// MARK: - ArithmeticParser.ParserError + LocalizedError
+// MARK: - ArithmeticParser.ParserError + CustomStringConvertible
 
-extension ArithmeticParser.ParserError: LocalizedError {
-    var errorDescription: String? {
+extension ArithmeticParser.ParserError: CustomStringConvertible {
+    var description: String {
         switch self {
         case .emptyExpression:
             "Expression is empty"
@@ -369,10 +356,10 @@ extension ArithmeticParser.ParserError: LocalizedError {
     }
 }
 
-// MARK: - ArithmeticParser.ParserError + CustomDebugStringConvertible
+// MARK: - ArithmeticParser.ParserError + LocalizedError
 
-extension ArithmeticParser.ParserError: CustomDebugStringConvertible {
-    var debugDescription: String {
-        "ArithmeticParser.ParserError.\(self)"
+extension ArithmeticParser.ParserError: LocalizedError {
+    var errorDescription: String? {
+        description
     }
 }

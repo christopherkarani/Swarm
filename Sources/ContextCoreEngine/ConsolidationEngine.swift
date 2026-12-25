@@ -156,15 +156,6 @@ public actor ConsolidationEngine: ConsolidationEngineProtocol {
         return matrix
     }
 
-    /// Runs a full consolidation pass for the active session.
-    ///
-    /// - Parameters:
-    ///   - session: Session identifier used for bookkeeping.
-    ///   - episodicStore: Episodic memory store.
-    ///   - semanticStore: Semantic memory store.
-    ///   - threshold: Duplicate similarity threshold.
-    /// - Returns: Consolidation summary.
-    /// - Throws: Store, dimension, and Metal execution errors.
     public func consolidate(
         session _: UUID,
         episodicStore: any ConsolidationEpisodicStore,

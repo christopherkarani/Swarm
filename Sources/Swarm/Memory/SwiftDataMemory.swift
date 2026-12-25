@@ -85,13 +85,10 @@
         // MARK: - AgentMemory Conformance
 
         public func add(_ message: MemoryMessage) async {
-            let persisted = PersistedMessage(from: message, conversationId: conversationId)
-            modelContext.insert(persisted)
-
             do {
+                try PersistedMessage.store([message], conversationId: conversationId, in: modelContext)
                 try modelContext.save()
 
-                // Trim if needed
                 if maxMessages > 0 {
                     await trimToMaxMessages()
                 }
@@ -134,13 +131,10 @@
 
         // MARK: Private
 
-        /// The SwiftData model container.
         private let modelContainer: ModelContainer
 
-        /// Actor-isolated model context for database operations.
         private let modelContext: ModelContext
 
-        /// Token estimator for context retrieval.
         private let tokenEstimator: any TokenEstimator
 
         // MARK: - Private Methods
@@ -173,12 +167,8 @@
         ///
         /// - Parameter messages: Messages to add.
         func addAll(_ messages: [MemoryMessage]) async {
-            for message in messages {
-                let persisted = PersistedMessage(from: message, conversationId: conversationId)
-                modelContext.insert(persisted)
-            }
-
             do {
+                try PersistedMessage.store(messages, conversationId: conversationId, in: modelContext)
                 try modelContext.save()
 
                 if maxMessages > 0 {

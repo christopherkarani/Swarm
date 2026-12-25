@@ -73,14 +73,18 @@ public struct AgentResult: Sendable, Equatable {
     /// Metadata about the execution.
     public let metadata: [String: SendableValue]
 
+    /// Why the final reply ended, when the provider reports it.
+    ///
+    /// ``InferenceResponse/FinishReason/maxTokens`` means that ``output`` was cut
+    /// off at the output token limit.
+    public var finishReason: InferenceResponse.FinishReason? {
+        guard case let .string(value)? = metadata[Self.finishReasonMetadataKey] else { return nil }
+        return InferenceResponse.FinishReason(rawValue: value)
+    }
+
+    static let finishReasonMetadataKey = "response.finish_reason"
+
     /// Creates a new agent result from paired invocations.
-    /// - Parameters:
-    ///   - output: The final output text.
-    ///   - invocations: Tool invocations in order.
-    ///   - iterationCount: Number of iterations. Default: 1
-    ///   - duration: Execution duration. Default: .zero
-    ///   - tokenUsage: Token usage stats. Default: nil
-    ///   - metadata: Additional metadata. Default: [:]
     public init(
         output: String,
         invocations: [ToolInvocation],
@@ -102,14 +106,6 @@ public struct AgentResult: Sendable, Equatable {
     /// Calls are visited in order; the first unused result with a matching
     /// ``ToolResult/callId`` is paired. Results that do not match any call are
     /// dropped. Calls without a matching result are omitted from ``invocations``.
-    /// - Parameters:
-    ///   - output: The final output text.
-    ///   - toolCalls: Tool calls made. Default: []
-    ///   - toolResults: Tool execution results. Default: []
-    ///   - iterationCount: Number of iterations. Default: 1
-    ///   - duration: Execution duration. Default: .zero
-    ///   - tokenUsage: Token usage stats. Default: nil
-    ///   - metadata: Additional metadata. Default: [:]
     public init(
         output: String,
         toolCalls: [ToolCall] = [],

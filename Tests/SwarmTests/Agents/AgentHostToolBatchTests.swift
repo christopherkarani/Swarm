@@ -19,8 +19,14 @@ struct AgentHostToolBatchTests {
     @Test("Two parallel-eligible regular tools both run; transcript order matches input")
     func twoRegularToolsBatchInInputOrder() async throws {
         let handshake = ToolHandshake()
-        let search = HandshakeTool(name: "search", handshake: handshake)
-        let calc = HandshakeTool(name: "calc", handshake: handshake)
+        let search = MockTool(name: "search") { _ in
+            await handshake.arrive()
+            return .string("search")
+        }
+        let calc = MockTool(name: "calc") { _ in
+            await handshake.arrive()
+            return .string("calc")
+        }
         let provider = MockInferenceProvider()
         await provider.setToolCallResponses([
             InferenceResponse(
@@ -89,49 +95,6 @@ struct AgentHostToolBatchTests {
         #expect(result.output == "done")
         #expect(result.toolCalls.map(\.toolName) == ["search", "calc"])
         #expect(await log.snapshot() == ["start-search", "end-search", "start-calc", "end-calc"])
-    }
-
-    @Test("stopOnToolError still runs later regulars in the same batch then throws")
-    func stopOnToolErrorRunsLaterRegularsThenThrows() async throws {
-        let failing = MockTool(name: "first") { _ in
-            throw AgentError.toolFailure(toolName: "first", message: "boom", cause: nil)
-        }
-        let succeeding = SpyTool(name: "second", result: .string("ok"))
-        let provider = MockInferenceProvider()
-        await provider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(id: "call_first", name: "first", arguments: [:]),
-                    InferenceResponse.ParsedToolCall(id: "call_second", name: "second", arguments: [:]),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-            InferenceResponse(content: "should not run", toolCalls: [], finishReason: .completed, usage: nil),
-        ])
-        let agent = try Agent(
-            tools: [failing, succeeding],
-            configuration: Self.configuration.stopOnToolError(true),
-            inferenceProvider: provider
-        )
-
-        do {
-            _ = try await agent.run("use both")
-            Issue.record("Expected stopOnToolError to throw")
-        } catch let error as AgentError {
-            switch error {
-            case let .toolFailure(toolName, message, _):
-                #expect(toolName == "first")
-                #expect(message?.contains("boom") == true)
-            default:
-                Issue.record("Expected toolFailure, got \(error)")
-            }
-        } catch {
-            Issue.record("Expected AgentError, got \(error)")
-        }
-
-        #expect(await succeeding.callCount == 1)
     }
 
     @Test("stopOnToolError batch throw pins the first failure message and keeps its cause")
@@ -333,21 +296,6 @@ private actor ToolHandshake {
                 waiter = continuation
             }
         }
-    }
-}
-
-private struct HandshakeTool: AnyJSONTool {
-    let name: String
-    let handshake: ToolHandshake
-
-    var description: String { "Handshake tool \(name)" }
-    var parameters: [ToolParameter] { [] }
-    var inputGuardrails: [any ToolInputGuardrail] { [] }
-    var outputGuardrails: [any ToolOutputGuardrail] { [] }
-
-    func execute(arguments _: [String: SendableValue]) async throws -> SendableValue {
-        await handshake.arrive()
-        return .string(name)
     }
 }
 

@@ -1,5 +1,3 @@
-import Foundation
-
 /// A workflow configured for durable checkpointing with a required identity and store.
 ///
 /// Construct with ``Workflow/Durable/configured(id:store:policy:)``. Both the checkpoint
@@ -84,11 +82,13 @@ public struct DurableWorkflow: Sendable {
     /// ``WorkflowApprovalReplayDiverged/maxAttempts`` such resumes in a row
     /// throws ``WorkflowApprovalReplayDiverged`` before the step runs.
     ///
-    /// A resumed step that fails (for example an inference error after the
-    /// approved call ran) keeps its journal in the released pause, so retrying
-    /// the resume replays the calls that already executed. The guarantee
-    /// relies on that release being saved: if the process crashes mid-resume,
-    /// or the release cannot be written, calls since the pause are
+    /// A resume that fails, is cancelled, or times out keeps the resumed step's
+    /// journal in the released pause, also when a later step is the one that
+    /// failed, so approving again replays the calls that already executed. An
+    /// approved call that was interrupted mid-run is journaled as a failure with
+    /// an unknown outcome, and running it again takes a new approval. The
+    /// guarantee relies on that release being saved: if the process crashes
+    /// mid-resume, or the release cannot be written, calls since the pause are
     /// at-least-once, and a resume after the claim lease expires runs them
     /// again.
     ///
@@ -127,7 +127,7 @@ public struct DurableWorkflow: Sendable {
     ///   decodable checkpoints, or
     ///   ``WorkflowError/durableRuntimeUnavailable(reason:)`` on lean builds.
     public func inspect() async throws -> DurableWorkflowRunInspection {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return try await DurableWorkflowInspector.inspect(
             workflow: workflow,
             run: checkpointID,
@@ -135,7 +135,7 @@ public struct DurableWorkflow: Sendable {
         )
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow inspection")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow inspection")
         )
         #endif
     }
@@ -152,7 +152,7 @@ public struct DurableWorkflow: Sendable {
     ///   decodable checkpoints, or
     ///   ``WorkflowError/durableRuntimeUnavailable(reason:)`` on lean builds.
     public func inspect(run: WorkflowCheckpointID) async throws -> DurableWorkflowRunInspection {
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         return try await DurableWorkflowInspector.inspect(
             workflow: workflow,
             run: run,
@@ -160,7 +160,7 @@ public struct DurableWorkflow: Sendable {
         )
         #else
         throw WorkflowError.durableRuntimeUnavailable(
-            reason: IntegrationsTrait.requirementMessage(for: "Durable workflow inspection")
+            reason: DurableTrait.requirementMessage(for: "Durable workflow inspection")
         )
         #endif
     }

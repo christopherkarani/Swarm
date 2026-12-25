@@ -23,6 +23,17 @@ enum DefaultInferenceProviderFactory {
         return nil
     }
 
+    /// Why the on-device model can't be used. `nil` when it can, and on systems
+    /// without Foundation Models.
+    static func foundationModelsUnavailability() -> FoundationModelsUnavailability? {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            return FoundationModelsInferenceProvider.unavailability
+        }
+        #endif
+        return nil
+    }
+
     /// Returns a Private Cloud Compute provider when quota allows.
     ///
     /// Nil on older systems or when PCC is unavailable or its daily quota is

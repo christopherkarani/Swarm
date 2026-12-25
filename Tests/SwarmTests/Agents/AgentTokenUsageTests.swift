@@ -137,12 +137,12 @@ struct AgentTokenUsageTests {
         #expect(snapshot.totalTokens == combined.totalTokens)
     }
 
-    @Test("Foundation Models path leaves token usage nil without crashing")
-    func foundationModelsLeavesTokenUsageNil() async throws {
+    @Test(
+        "Foundation Models report token usage from OS 27 on",
+        .enabled(if: ProcessInfo.processInfo.environment["SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS"] == "1")
+    )
+    func foundationModelsReportTokenUsage() async throws {
         #if canImport(FoundationModels)
-        guard ProcessInfo.processInfo.environment["SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS"] == "1" else {
-            return
-        }
         guard #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) else { return }
         guard FoundationModelsInferenceProvider.isAvailable else { return }
 
@@ -153,11 +153,14 @@ struct AgentTokenUsageTests {
             inferenceProvider: provider
         )
         let result = try await agent.run("Say hi")
-        #expect(result.tokenUsage == nil)
+        if #available(macOS 27.0, iOS 27.0, visionOS 27.0, *) {
+            let usage = try #require(result.tokenUsage)
+            #expect(usage.inputTokens > 0)
+            #expect(usage.outputTokens > 0)
+        } else {
+            #expect(result.tokenUsage == nil)
+        }
         #expect(!result.output.isEmpty)
-        #else
-        // Linux / non-Apple: Foundation Models is unavailable; nil usage is the contract.
-        #expect(Bool(true))
         #endif
     }
 }

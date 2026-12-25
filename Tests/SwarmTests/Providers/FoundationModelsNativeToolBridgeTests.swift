@@ -67,9 +67,9 @@ struct FoundationModelsSchemaConversionTests {
         #expect(debug.contains("Answer"))
     }
 
-    @Test("Capture tools record into the store and return the sentinel")
+    @Test("Capture tools record into the store and end the turn by throwing")
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
-    func captureToolsRecordAndReturnSentinel() async throws {
+    func captureToolsRecordAndThrow() async throws {
         let store = FoundationModelsToolCaptureStore()
         let parameters = try FoundationModelsSchemaConversion.argumentSchema(
             for: ToolSchema(
@@ -87,8 +87,9 @@ struct FoundationModelsSchemaConversionTests {
             store: store
         )
         let arguments = GeneratedContent(properties: ["text": "hello"])
-        let output = try await tool.call(arguments: arguments)
-        #expect(output == FoundationModelsCaptureTool.sentinelOutput)
+        await #expect(throws: FoundationModelsToolCaptureError.self) {
+            try await tool.call(arguments: arguments)
+        }
 
         let snapshot = await store.snapshot()
         #expect(snapshot.count == 1)
@@ -123,9 +124,9 @@ struct FoundationModelsSchemaConversionTests {
         let weatherTool = try #require(tools[1] as? FoundationModelsCaptureTool)
         let clockTool = try #require(tools[2] as? FoundationModelsCaptureTool)
 
-        _ = try await lookupTool.call(arguments: GeneratedContent(properties: ["query": "swift"]))
-        _ = try await weatherTool.call(arguments: GeneratedContent(properties: ["city": "Tokyo"]))
-        _ = try await clockTool.call(arguments: GeneratedContent(properties: ["tz": "JST"]))
+        _ = try? await lookupTool.call(arguments: GeneratedContent(properties: ["query": "swift"]))
+        _ = try? await weatherTool.call(arguments: GeneratedContent(properties: ["city": "Tokyo"]))
+        _ = try? await clockTool.call(arguments: GeneratedContent(properties: ["tz": "JST"]))
 
         let lookup = Transcript.ToolCall(
             id: "c1",
@@ -145,7 +146,7 @@ struct FoundationModelsSchemaConversionTests {
         let later = Transcript.ToolCall(
             id: "c4",
             toolName: "lookup",
-            arguments: GeneratedContent(properties: ["query": "sentinel-based"])
+            arguments: GeneratedContent(properties: ["query": "later"])
         )
         let entries: [Transcript.Entry] = [
             .response(Transcript.Response(
@@ -155,7 +156,7 @@ struct FoundationModelsSchemaConversionTests {
             .toolCalls(Transcript.ToolCalls([lookup, weather, clock])),
             .response(Transcript.Response(
                 assetIDs: [],
-                segments: [.text(Transcript.TextSegment(content: "Sentinel-mediated final."))]
+                segments: [.text(Transcript.TextSegment(content: "Text after the calls."))]
             )),
             .toolCalls(Transcript.ToolCalls([later])),
         ]
@@ -169,7 +170,6 @@ struct FoundationModelsSchemaConversionTests {
         #expect(response.toolCalls[1].arguments["city"]?.stringValue == "Tokyo")
         #expect(response.toolCalls[2].arguments["tz"]?.stringValue == "JST")
         #expect(response.content == "Let me look those up.")
-        #expect(response.content?.contains("Sentinel-mediated") != true)
     }
 
     @Test("Store fallback is used only when the transcript has no toolCalls marker")
@@ -252,7 +252,7 @@ struct FoundationModelsSchemaConversionTests {
             .toolCalls(Transcript.ToolCalls([])),
             .response(Transcript.Response(
                 assetIDs: [],
-                segments: [.text(Transcript.TextSegment(content: "Sentinel-mediated final."))]
+                segments: [.text(Transcript.TextSegment(content: "Text after the calls."))]
             )),
             .toolCalls(Transcript.ToolCalls([later])),
         ]
@@ -291,7 +291,7 @@ struct FoundationModelsSchemaConversionTests {
             .toolCalls(Transcript.ToolCalls([lookup, weather])),
             .response(Transcript.Response(
                 assetIDs: [],
-                segments: [.text(Transcript.TextSegment(content: "Sentinel-mediated final."))]
+                segments: [.text(Transcript.TextSegment(content: "Text after the calls."))]
             )),
             .toolCalls(Transcript.ToolCalls([later])),
         ]
@@ -300,7 +300,6 @@ struct FoundationModelsSchemaConversionTests {
         )
         #expect(response.toolCalls.map(\.name) == ["lookup", "weather"])
         #expect(response.content == "Checking.")
-        #expect(response.content?.contains("Sentinel-mediated") != true)
     }
 
     @Test("Single-call turn still returns one ParsedToolCall")
@@ -359,15 +358,9 @@ struct FoundationModelsInferenceProviderTests {
         #expect(capabilities.contains(.conversationMessages))
         #expect(capabilities.contains(.privateInference))
         #expect(capabilities.contains(.structuredOutputs))
+        #expect(capabilities.contains(.emptyToolLists))
         #expect(capabilities.contains(.streamingToolCalls) == false)
         #expect(provider.providerName == "foundationmodels")
-    }
-
-    @Test("Dot-syntax foundationModels resolves to first-class provider")
-    @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
-    func dotSyntaxResolves() throws {
-        let provider: any InferenceProvider = .foundationModels()
-        #expect(provider is FoundationModelsInferenceProvider)
     }
 
     @Test("Default factory returns first-class provider when available")
@@ -404,12 +397,10 @@ struct FoundationModelsInferenceProviderTests {
             options: InferenceOptions(toolChoice: .required)
         )
 
-        #expect(response.finishReason == .toolCall || response.finishReason == .completed)
-        if response.finishReason == .toolCall {
-            #expect(response.toolCalls.count >= 1)
-            #expect(response.toolCalls[0].name == "lookup")
-            #expect(response.toolCalls[0].arguments["query"] != nil)
-        }
+        #expect(response.finishReason == .toolCall)
+        let call = try #require(response.toolCalls.first)
+        #expect(call.name == "lookup")
+        #expect(call.arguments["query"] != nil)
     }
 
     @Test(
@@ -538,24 +529,6 @@ struct FoundationModelsExecutingToolTests {
         }
     }
 
-    @Test("Session seam unwraps the deep toolFailure cause past the native wrapper")
-    @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
-    func nativeToolErrorCauseFallbackPrefersDeepCause() {
-        struct Boom: Error, Equatable {}
-        let deep = Boom()
-        let native = FoundationModelsNativeToolError(
-            toolName: "boom",
-            message: "nope",
-            cause: AgentError.toolFailure(toolName: "boom", message: nil, cause: deep)
-        )
-        let mappedCause = native.cause ?? native
-        guard case let .toolFailure(_, _, unwrapped) = mappedCause as? AgentError else {
-            Issue.record("expected nested toolFailure")
-            return
-        }
-        #expect(unwrapped as? Boom == deep)
-    }
-
     @Test("Executing tool fires observer hooks and input guardrails")
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
     func executingToolFiresObserverAndGuardrails() async throws {
@@ -601,16 +574,12 @@ struct FoundationModelsExecutingToolTests {
     @Test("Tool errors return a recoverable string instead of crashing")
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
     func toolErrorsAreRecoverableStrings() async throws {
-        let swarmTool = MockTool(
-            name: "boom",
-            description: "Always fails",
-            handler: { _ in throw AgentError.toolFailure(toolName: "boom", message: "nope", cause: nil) }
-        )
+        let schema = ToolSchema(name: "boom", description: "Always fails", parameters: [])
         let executor = ToolCallExecutor { _, _ in
             throw NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "nope"])
         }
         let tools = try FoundationModelsToolBridge.makeExecutingTools(
-            from: [swarmTool.schema],
+            from: [schema],
             executor: executor
         )
         let executing = try #require(tools.first as? FoundationModelsExecutingTool)
@@ -678,6 +647,23 @@ struct FoundationModelsNativeTranscriptMapperTests {
         #expect(messages[2].role == .assistant)
         #expect(messages[2].content == "Done")
     }
+
+    @Test("Reasoning is left out and an attachment has no text")
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    func skipsReasoning() {
+        let reasoning = Transcript.Reasoning(
+            segments: [.text(Transcript.TextSegment(content: "Let me think"))],
+            signature: nil
+        )
+        let response = Transcript.Response(
+            assetIDs: [],
+            segments: [.text(Transcript.TextSegment(content: "Done"))]
+        )
+        let messages = FoundationModelsNativeTranscriptMapper.turnTranscriptMessages(
+            from: [.reasoning(reasoning), .response(response)]
+        )
+        #expect(messages.map(\.content) == ["Done"])
+    }
 }
 
 @Suite("FoundationModels Native Session Live")
@@ -721,6 +707,40 @@ struct FoundationModelsNativeSessionLiveTests {
         )
         #expect(!result.content.isEmpty)
         #expect(!result.transcriptMessages.isEmpty)
+    }
+
+    @Test(
+        "Live empty tool lists give a plain answer",
+        .enabled(if: FoundationModelsLiveTestGate.isEnabled),
+        arguments: [true, false]
+    )
+    @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
+    func liveEmptyToolList(ownsToolLoop: Bool) async throws {
+        guard FoundationModelsInferenceProvider.isAvailable else { return }
+        let provider = FoundationModelsInferenceProvider(ownsToolLoop: ownsToolLoop)
+        let response = try await provider.generateWithToolCalls(
+            messages: [.user("Say hello.")],
+            tools: [],
+            options: .default,
+            toolExecutor: ToolCallExecutor { _, _ in .string("unused") }
+        )
+        #expect(response.content?.isEmpty == false)
+        #expect(response.toolCalls.isEmpty)
+    }
+
+    @Test(
+        "Live agent instructions are obeyed",
+        .enabled(if: FoundationModelsLiveTestGate.isEnabled)
+    )
+    @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
+    func liveAgentInstructions() async throws {
+        guard FoundationModelsInferenceProvider.isAvailable else { return }
+        let agent = try Agent(
+            "Reply with exactly one word: PINEAPPLE. Never write anything else.",
+            inferenceProvider: FoundationModelsInferenceProvider()
+        )
+        let result = try await agent.run("What is the capital of France?")
+        #expect(result.output.uppercased().contains("PINEAPPLE"))
     }
 }
 

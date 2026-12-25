@@ -86,6 +86,37 @@
             #expect(recalled.map(\.content) == ["gamma", "delta"])
         }
 
+        @Test("rows stored under the message's own ID are still updated, shared, and deleted correctly")
+        func rowsFromEarlierVersionsStayUsable() async throws {
+            if !SwiftDataTestGate.canRun { return }
+
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "swarm-swiftdata-own-id-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            let storeURL = directory.appendingPathComponent("memory.store")
+            let old = MemoryMessage(role: .user, content: "old", timestamp: Date(timeIntervalSince1970: 1))
+            try seedV1Store(url: storeURL, conversationId: "chat-1", messages: [old])
+
+            let container = try SwiftDataTestGate.makeMigratedContainer(url: storeURL)
+            let memory1 = SwiftDataMemory(modelContainer: container, conversationId: "chat-1")
+            let memory2 = SwiftDataMemory(modelContainer: container, conversationId: "chat-2")
+            #expect(await memory1.allMessages() == [old])
+
+            let edited = MemoryMessage(id: old.id, role: .user, content: "edited", timestamp: old.timestamp)
+            await memory1.add(edited)
+            await memory2.add(old)
+            #expect(await memory1.allMessages() == [edited])
+            #expect(await memory2.allMessages() == [old])
+
+            await memory1.clear()
+            #expect(await memory1.isEmpty)
+            #expect(await memory2.allMessages() == [old])
+        }
+
         @Test("MemorySchemaV1 is the current schema")
         func currentSchemaIsV1() {
             if !SwiftDataTestGate.canRun { return }

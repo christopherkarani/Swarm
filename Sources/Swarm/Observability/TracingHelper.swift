@@ -26,8 +26,6 @@ import Foundation
 /// }
 /// ```
 public struct TracingHelper: Sendable {
-    // MARK: Public
-
     /// The underlying tracer (may be nil for no-op behavior)
     public let tracer: (any Tracer)?
 
@@ -56,15 +54,13 @@ public struct TracingHelper: Sendable {
     // MARK: - Lifecycle Events
 
     /// Trace agent execution start
-    ///
-    /// - Parameter input: The input being processed
     public func traceStart(input: String) async {
         guard let tracer else { return }
         // Only log input length, not the content — input may contain credentials or PII.
         await tracer.trace(TraceEvent(
             traceId: traceId,
             kind: .agentStart,
-            message: "LegacyAgent \(agentName) started",
+            message: "Agent \(agentName) started",
             metadata: [
                 "input_length": .int(input.count)
             ],
@@ -97,7 +93,7 @@ public struct TracingHelper: Sendable {
             traceId: traceId,
             duration: duration.timeInterval,
             kind: .agentComplete,
-            message: "LegacyAgent \(agentName) completed",
+            message: "Agent \(agentName) completed",
             metadata: {
                 var metadata: [String: SendableValue] = [
                     "iterations": .int(result.iterationCount),
@@ -118,8 +114,6 @@ public struct TracingHelper: Sendable {
     }
 
     /// Trace agent execution error
-    ///
-    /// - Parameter error: The error that occurred
     public func traceError(_ error: Error) async {
         guard let tracer else { return }
         let duration = ContinuousClock.now - startTime
@@ -128,7 +122,7 @@ public struct TracingHelper: Sendable {
             duration: duration.timeInterval,
             kind: .agentError,
             level: .error,
-            message: "LegacyAgent \(agentName) error: \(error.localizedDescription)",
+            message: "Agent \(agentName) error: \(error.localizedDescription)",
             metadata: {
                 var metadata: [String: SendableValue] = [
                     "error_type": .string(String(describing: type(of: error))),

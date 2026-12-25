@@ -223,8 +223,13 @@ struct WorkflowJournalScope: Sendable {
 /// the step run that call a second time: the second identical call consumes
 /// nothing and pauses for its own approval. Approvals are matched by tool name
 /// and exact arguments, as a multiset, so the order in which a replay reaches
-/// them does not matter. An approval counts as used only once its call is
-/// journaled: a call cancelled after taking its approval gives it back.
+/// them does not matter. When the step pauses, a call cancelled after taking its
+/// approval gives it back to the replay.
+///
+/// **An approved call never runs again unasked.** The outcome of an approved call
+/// can be unknown: it was still running when the step ended, or was interrupted in
+/// a resume that then failed. It may have taken effect, so it is journaled as a
+/// failure that says so, and running it again takes a new approval.
 ///
 /// **Executed calls replay from the journal.** Every tool call that executes
 /// while the gate is armed is recorded. When the step pauses, the journal goes
@@ -256,7 +261,19 @@ actor WorkflowApprovalLedger {
         var scope: UUID?
     }
 
+    /// An approved call whose body started.
+    private struct StartedCall {
+        var call: WorkflowApprovedCall
+        var scope: WorkflowJournalScope?
+    }
+
     private var remaining: [WorkflowApprovedCall]
+    /// Approved calls that have neither been journaled nor given back.
+    private var running: [StartedCall] = []
+    /// Approved calls that were cancelled after they started.
+    private var interrupted: [StartedCall] = []
+    /// `true` once the step ended; what is left of it may not start tool calls.
+    private(set) var isClosed = false
     private var consumed: [WorkflowApprovedCall] = []
     private var prior: [PriorEntry]
     private var recorded: [RecordedEntry] = []
@@ -267,15 +284,45 @@ actor WorkflowApprovalLedger {
     }
 
     /// Consumes one matching approval. Returns `false` when none is left.
-    func consume(_ call: WorkflowApprovedCall) -> Bool {
+    func consume(_ call: WorkflowApprovedCall, scope: WorkflowJournalScope? = nil) -> Bool {
         guard let index = remaining.firstIndex(of: call) else { return false }
         consumed.append(remaining.remove(at: index))
+        running.append(StartedCall(call: call, scope: scope))
         return true
     }
 
-    /// Gives back an approval whose call was cancelled before it was journaled.
-    func restore(_ call: WorkflowApprovedCall) {
-        remaining.append(call)
+    /// Gives back the approval of a call that ended without being journaled.
+    ///
+    /// - Parameter interrupted: `true` when the call was cancelled, so its side
+    ///   effect may have happened; `false` when it paused for a nested approval.
+    func restore(_ call: WorkflowApprovedCall, scope: WorkflowJournalScope? = nil, interrupted wasInterrupted: Bool = false) {
+        let started = removeRunning(call, scope: scope)
+        if wasInterrupted {
+            interrupted.append(started ?? StartedCall(call: call, scope: scope))
+        } else {
+            remaining.append(call)
+        }
+    }
+
+    /// Ends the step: refuses new tool calls and gives running approved calls a
+    /// moment to report their outcome.
+    ///
+    /// Cancellation and timeouts end a step without waiting for its tools, so a
+    /// tool can still be running here.
+    func close() async {
+        guard !isClosed else { return }
+        isClosed = true
+        // A task of its own: the caller is often cancelled, which would end the sleeps.
+        await Task {
+            for _ in 0 ..< 100 where !running.isEmpty {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }.value
+    }
+
+    private func removeRunning(_ call: WorkflowApprovedCall, scope: WorkflowJournalScope?) -> StartedCall? {
+        guard let index = running.firstIndex(where: { $0.call == call && $0.scope?.id == scope?.id }) else { return nil }
+        return running.remove(at: index)
     }
 
     /// `true` when a call of this step execution matched `call`'s approval.
@@ -311,18 +358,44 @@ actor WorkflowApprovalLedger {
     ) {
         prior.removeAll { $0.isReplayed && $0.replayScope == ownScope }
         recorded.removeAll { $0.scope == ownScope }
+        running.removeAll { $0.scope?.id == ownScope }
+        interrupted.removeAll { $0.scope?.id == ownScope }
+        _ = removeRunning(call, scope: scope)
         let journaled = WorkflowJournaledCall(call: call, outcome: outcome, parents: scope?.path)
         recorded.append(RecordedEntry(journaled: journaled, scope: scope?.id))
     }
 
-    /// Approvals not yet consumed.
+    /// Approvals a pause of this step keeps: the unconsumed ones, and those of
+    /// calls that were cancelled.
     var unusedApprovals: [WorkflowApprovedCall] {
-        remaining
+        remaining + interrupted.map(\.call)
     }
 
     /// Every call executed in this step so far, across all its executions.
     var journal: [WorkflowJournaledCall] {
-        prior.map(\.journaled) + recorded.map(\.journaled)
+        prior.map(\.journaled) + recorded.map(\.journaled) + running.map(Self.unknownOutcome)
+    }
+
+    /// What a pause saves, read in one step because a call left behind can still end.
+    var pauseState: (journal: [WorkflowJournaledCall], approved: [WorkflowApprovedCall]) {
+        (journal, unusedApprovals)
+    }
+
+    /// What a failed resume saves. Unlike a pause, a failure does not give back the
+    /// approvals of interrupted calls: they are journaled with an unknown outcome.
+    var failureState: (journal: [WorkflowJournaledCall], approved: [WorkflowApprovedCall]) {
+        (journal + interrupted.map(Self.unknownOutcome), remaining)
+    }
+
+    private static func unknownOutcome(of started: StartedCall) -> WorkflowJournaledCall {
+        WorkflowJournaledCall(
+            call: started.call,
+            outcome: .failure(
+                "The run stopped while this approved call was running, so its outcome is unknown. "
+                    + "It may have completed, and it was not run again."
+            ),
+            parents: started.scope?.path
+        )
     }
 }
 
@@ -355,16 +428,20 @@ enum WorkflowDurableApprovalGate {
         observer: (any AgentObserver)?
     ) async throws -> Bool {
         guard let ledger else { return false }
+        // A step that timed out or was cancelled can leave work behind. Its ledger
+        // is already saved, so a call it started now would run again on replay.
+        guard await !ledger.isClosed else { throw CancellationError() }
         guard let tool = await registry.tool(named: call.toolName) else { return false }
         guard tool.executionSemantics.runtimePolicy().requiresApproval else { return false }
-        guard await !ledger.consume(normalized(call)) else { return true }
+        try Task.checkCancellation()
+        guard await !ledger.consume(normalized(call), scope: scope) else { return true }
         await observer?.onToolApprovalRequested(context: context, agent: agent, call: call)
         throw WorkflowToolApprovalRequest(toolName: call.toolName, arguments: call.arguments)
     }
 
     /// Gives back the approval `call` consumed when it ends without being journaled.
-    static func restore(call: ToolCall) async {
-        await ledger?.restore(normalized(call))
+    static func restore(call: ToolCall, interrupted: Bool) async {
+        await ledger?.restore(normalized(call), scope: scope, interrupted: interrupted)
     }
 
     /// Recorded outcome for `call` when an earlier run of this step executed it.
@@ -386,7 +463,7 @@ enum WorkflowDurableApprovalGate {
     }
 }
 
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 
 /// Versioned JSON envelope for a durable approval interrupt payload.
 ///
@@ -412,6 +489,9 @@ struct WorkflowApprovalRequestEnvelope: Sendable, Equatable, Codable {
     /// Consecutive approve-resumes that paused again without using the
     /// approval they were resumed with; `nil` in older payloads.
     var divergentResumes: Int?
+    /// `true` when a failed resume already used the approval of this pause, so
+    /// approving it again only retries the step; `nil` in older payloads.
+    var approvalUsed: Bool?
 
     func encoded() throws -> String {
         let data = try JSONEncoder().encode(self)

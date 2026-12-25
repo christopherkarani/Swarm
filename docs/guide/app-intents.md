@@ -21,6 +21,7 @@ unit-test it there.
 
 Add `@IntentTool` next to `@Tool`:
 
+<!-- not compiled: needs App Intents, which only Apple platforms have -->
 ```swift
 @Tool("Gets the current weather for a city")
 @IntentTool("Get Weather")
@@ -50,6 +51,7 @@ That generates `WeatherTool.Intent`, an `AppIntent` that:
 
 Make it reachable by voice with an `AppShortcutsProvider`:
 
+<!-- not compiled: needs App Intents, which only Apple platforms have -->
 ```swift
 struct WeatherShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -113,6 +115,7 @@ own `AppIntent` and call `SwarmIntentBridge` from `perform()`.
 
 ## Expose an agent: `@AgentIntent`
 
+<!-- not compiled: needs App Intents, which only Apple platforms have -->
 ```swift
 @AgentIntent("Plan a Trip", description: "Plans weekend trips using live weather")
 struct PlanTripIntent {
@@ -141,6 +144,7 @@ If you'd rather have one intent for every assistant, register the agents in
 that Siri and Shortcuts can list, search, and pick from.
 `AskSwarmAgentIntent` takes an assistant and a request:
 
+<!-- not compiled: needs App Intents, which only Apple platforms have -->
 ```swift
 @main
 struct MyApp: App {

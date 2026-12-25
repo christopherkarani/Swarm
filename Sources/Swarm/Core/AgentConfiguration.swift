@@ -6,15 +6,6 @@
 import Foundation
 import Logging
 
-/// Context envelope mode used by agent prompt construction.
-public enum ContextMode: Sendable, Equatable {
-    /// Adaptive context sizing based on configured profile/platform defaults.
-    case adaptive
-
-    /// Strict 4K token limit for context window.
-    case strict4k
-}
-
 /// Optional graph runtime override for orchestration execution.
 struct SwarmGraphRunOptionsOverride: Sendable, Equatable {
     var maxSteps: Int?
@@ -119,18 +110,6 @@ private extension InferencePolicy {
 /// Use this struct to customize agent behavior including iteration limits,
 /// timeouts, model parameters, and execution options.
 ///
-/// Example:
-/// ```swift
-/// let config = AgentConfiguration.default
-///     .maxIterations(15)
-///     .temperature(0.8)
-///     .timeout(.seconds(120))
-/// ```
-/// Configuration settings for agent execution.
-///
-/// Use this struct to customize agent behavior including iteration limits,
-/// timeouts, model parameters, and execution options.
-///
 /// ## Creating Configurations
 ///
 /// Create a configuration using the static ``default`` property and chain
@@ -144,42 +123,9 @@ private extension InferencePolicy {
 ///     .timeout(.seconds(120))
 /// ```
 ///
-/// ## Builder Methods
-///
-/// All configuration properties have corresponding builder-style modifier
-/// methods that return a new configuration with the updated value:
-///
-/// - ``name(_:)`` - Set the agent name
-/// - ``maxIterations(_:)`` - Set iteration limit
-/// - ``timeout(_:)`` - Set execution timeout
-/// - ``temperature(_:)`` - Set model temperature
-/// - ``maxTokens(_:)`` - Set token limit
-/// - ``stopSequences(_:)`` - Set stop sequences
-/// - ``modelSettings(_:)`` - Set extended model settings
-/// - ``contextProfile(_:)`` - Set context profile
-/// - ``contextMode(_:)`` - Set context mode
-/// - ``inferencePolicy(_:)`` - Set inference routing policy
-/// - ``enableStreaming(_:)`` - Set streaming behavior
-/// - ``includeToolCallDetails(_:)`` - Set tool detail inclusion
-/// - ``stopOnToolError(_:)`` - Set error handling behavior
-/// - ``includeReasoning(_:)`` - Set reasoning inclusion
-/// - ``sessionHistoryLimit(_:)`` - Set history limit
-/// - ``parallelToolCalls(_:)`` - Set parallel execution
-/// - ``maxConcurrentToolCalls(_:)`` - Cap concurrent tool calls
-/// - ``previousResponseId(_:)`` - Set response continuation
-/// - ``autoPreviousResponseId(_:)`` - Set auto response tracking
-/// - ``defaultTracingEnabled(_:)`` - Set default tracing
-/// - ``autoAttachMetricsCollector(_:)`` - Auto-attach a ``MetricsCollector``
-/// - ``resilience(_:)`` - Set retry, circuit-breaker, and rate-limit policies for inference
-///
-/// ## Thread Safety
-///
-/// `AgentConfiguration` is a value type (`struct`) and is `Sendable`, making it
-/// safe to pass across concurrency boundaries.
-///
 /// ## Post-Initialization Writes
 ///
-/// ``maxIterations``, ``timeout``, and ``temperature`` are mutation-proofed:
+/// ``maxIterations`` and ``timeout`` are mutation-proofed:
 /// `didSet` observers coerce any write with the exact same rules (and
 /// ``Log/agents`` warnings) as the designated initializer, so e.g.
 /// `config.maxIterations = 0` reads back as `1`. Property setters cannot
@@ -199,8 +145,8 @@ public struct AgentConfiguration: Sendable, Equatable {
         )
         #else
         AgentConfiguration(
-            sessionHistoryLimit: 12,
-            contextMode: .strict4k
+            contextProfile: .strict4k,
+            sessionHistoryLimit: 12
         )
         #endif
     }
@@ -248,51 +194,30 @@ public struct AgentConfiguration: Sendable, Equatable {
 
     // MARK: - Model Settings
 
-    /// Temperature for model generation (0.0 = deterministic, 2.0 = creative).
-    /// Default: 1.0
+    /// Sampling and provider settings for every inference call.
     ///
-    /// Post-initialization writes are coerced like the initializer: non-finite
-    /// or out-of-range values fall back to 1.0 (with a `Log.agents` warning).
-    public var temperature: Double {
-        didSet { temperature = Self.coercedTemperature(temperature) }
-    }
-
-    /// Maximum tokens to generate per response.
-    /// Default: nil (model default)
-    public var maxTokens: Int?
-
-    /// Sequences that will stop generation when encountered.
-    /// Default: empty
-    public var stopSequences: [String]
-
-    /// Extended model settings for fine-grained control.
-    ///
-    /// When set, values in `modelSettings` take precedence over the individual
-    /// `temperature`, `maxTokens`, and `stopSequences` properties above.
-    /// This allows for backward compatibility while enabling advanced configuration.
+    /// This is the single source for temperature, max output tokens, stop
+    /// sequences, and the other ``ModelSettings`` knobs. `nil` fields use the
+    /// provider default. The fluent ``temperature(_:)``, ``maxTokens(_:)``, and
+    /// ``stopSequences(_:)`` builders write into this value.
     ///
     /// Example:
     /// ```swift
     /// let config = AgentConfiguration.default
-    ///     .modelSettings(ModelSettings.creative
-    ///         .toolChoice(.required)
-    ///         .parallelToolCalls(true)
-    ///     )
+    ///     .modelSettings(ModelSettings.precise.toolChoice(.required))
+    ///     .maxTokens(500)
     /// ```
-    public var modelSettings: ModelSettings?
+    public var modelSettings: ModelSettings
 
     // MARK: - Context Settings
 
     /// Context budgeting profile for long-running agent workflows.
     ///
     /// Default: `.platformDefault`
-    public var contextProfile: ContextProfile
-
-    /// Context envelope mode for prompt construction.
     ///
-    /// When set to `.strict4k`, the runtime uses `ContextProfile.strict4k`
-    /// regardless of `contextProfile`.
-    public var contextMode: ContextMode
+    /// This is the single context-window knob: pick a preset such as
+    /// ``ContextProfile/strict4k`` or build a custom profile.
+    public var contextProfile: ContextProfile
 
     // MARK: - Graph Runtime Settings
 
@@ -315,22 +240,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// When using the graph runtime, these hints feed the runtime's internal routing layer.
     ///
-    /// ## Use Cases
-    /// - **Privacy**: Force on-device inference for sensitive data
-    /// - **Latency**: Prioritize low-latency backends for real-time interactions
-    /// - **Budget**: Limit output tokens to control costs
-    ///
-    /// ## Example
-    /// ```swift
-    /// let policy = InferencePolicy(
-    ///     latencyTier: .interactive,
-    ///     privacyRequired: true,  // Use on-device only
-    ///     tokenBudget: 500
-    /// )
-    /// let config = AgentConfiguration.default
-    ///     .inferencePolicy(policy)
-    /// ```
-    ///
     /// Default: `nil` (use default routing)
     ///
     /// - SeeAlso: ``InferencePolicy``
@@ -346,17 +255,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// When disabled, the complete response is returned as a single
     /// ``AgentEvent/completion(_:)`` event.
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Streaming (default) - good for interactive UIs
-    /// let streamingConfig = AgentConfiguration.default
-    ///     .enableStreaming(true)
-    ///
-    /// // Non-streaming - good for batch processing
-    /// let batchConfig = AgentConfiguration.default
-    ///     .enableStreaming(false)
-    /// ```
     ///
     /// Default: `true`
     ///
@@ -402,17 +300,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// ``ToolCallDetail/error`` field and execution continues. The agent
     /// may attempt to recover or provide partial results.
     ///
-    /// ## Example
-    /// ```swift
-    /// // Strict mode - fail fast on any error
-    /// let strictConfig = AgentConfiguration.default
-    ///     .stopOnToolError(true)
-    ///
-    /// // Lenient mode - collect all results including errors
-    /// let lenientConfig = AgentConfiguration.default
-    ///     .stopOnToolError(false)
-    /// ```
-    ///
     /// Default: `false`
     ///
     /// - SeeAlso: ``ToolCallDetail/error``, ``AgentError/toolCallFailed(_:)``
@@ -457,21 +344,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// Set to `nil` to load all messages (use with caution on long sessions).
     ///
-    /// ## Performance Impact
-    /// - Lower values: Faster inference, less token usage, but less context
-    /// - Higher values: More context, but slower and more expensive
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Recent context only (default)
-    /// let recentConfig = AgentConfiguration.default
-    ///     .sessionHistoryLimit(20)
-    ///
-    /// // Full history for important conversations
-    /// let fullConfig = AgentConfiguration.default
-    ///     .sessionHistoryLimit(nil)
-    /// ```
-    ///
     /// Default: 50
     ///
     /// - SeeAlso: ``ConversationSession``
@@ -485,24 +357,7 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// they will be executed concurrently using Swift's structured concurrency.
     /// This can significantly improve performance but may increase resource usage.
     ///
-    /// ## Performance Impact
-    /// - Sequential: Each tool waits for previous to complete
-    /// - Parallel: All tools execute simultaneously
-    /// - Speedup: Up to N× faster (where N = number of tools)
-    ///
-    /// ## Requirements
-    /// - Tools must be independent (no shared mutable state)
-    /// - All tools must be thread-safe
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Enable parallel execution for independent tools
-    /// let config = AgentConfiguration.default
-    ///     .parallelToolCalls(true)
-    ///
-    /// // Good for: fetching data from multiple APIs
-    /// // Bad for: tools that modify shared resources
-    /// ```
+    /// Tools must be independent of each other and safe to run concurrently.
     ///
     /// Default: `false`
     ///
@@ -528,34 +383,11 @@ public struct AgentConfiguration: Sendable, Equatable {
 
     // MARK: - Response Tracking Settings
 
-    /// Previous response ID for conversation continuation.
+    /// Explicit previous response ID pinned for a single run.
     ///
-    /// Set this to continue a conversation from a specific response.
-    /// The agent uses this ID to retrieve context and maintain continuity
-    /// across separate `run()` calls or sessions.
-    ///
-    /// This is typically used when:
-    /// - Resuming a conversation after app restart
-    /// - Connecting separate agent runs into a coherent thread
-    /// - Implementing conversation branching
-    ///
-    /// - Note: Usually set automatically when `autoPreviousResponseId` is enabled
-    /// - Important: The ID must be a valid response ID from a previous run
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Store the response ID for later continuation
-    /// let response1 = try await agent.run("Hello")
-    /// let responseId = response1.responseId
-    ///
-    /// // Continue the conversation later
-    /// let config = AgentConfiguration.default
-    ///     .previousResponseId(responseId)
-    /// let response2 = try await agent.run("How are you?", config: config)
-    /// ```
-    ///
-    /// - SeeAlso: ``AgentResponse/responseId``, ``autoPreviousResponseId``
-    public var previousResponseId: String?
+    /// Set only by ``Agent/runWithResponse(_:continuing:session:observer:)``
+    /// on a per-run copy; never part of a reusable configuration.
+    var pinnedPreviousResponseId: String?
 
     /// Whether to automatically populate previous response ID.
     ///
@@ -563,26 +395,14 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// run and uses them for conversation continuation within a session.
     /// This provides seamless multi-turn conversations without manual ID management.
     ///
-    /// ## Behavior
-    /// - After each `run()`, the response ID is automatically stored
-    /// - The next `run()` automatically uses this ID for continuation
-    /// - Works within a single agent instance's lifetime
-    ///
-    /// ## Example
-    /// ```swift
-    /// let config = AgentConfiguration.default
-    ///     .autoPreviousResponseId(true)
-    ///
-    /// let agent = Agent(configuration: config)
-    ///
-    /// // These are automatically connected into one conversation
-    /// let r1 = try await agent.run("What's the weather?")
-    /// let r2 = try await agent.run("And tomorrow?")  // Automatically continues
-    /// ```
+    /// Works within a single agent instance's lifetime.
     ///
     /// Default: `false`
     ///
-    /// - SeeAlso: ``previousResponseId``, ``AgentResponse/responseId``
+    /// To continue from one specific response instead, pass it per run with
+    /// ``Agent/runWithResponse(_:continuing:session:observer:)``.
+    ///
+    /// - SeeAlso: ``AgentResponse/responseId``
     public var autoPreviousResponseId: Bool
 
     // MARK: - Observability Settings
@@ -590,27 +410,10 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// Whether to enable default tracing when no explicit tracer is configured.
     ///
     /// When `true` and no tracer is set on the agent or via environment,
-    /// the agent automatically uses a `SwiftLogTracer` at `.debug` level
+    /// the agent automatically uses a `SwiftLogTracer` at `.info` level
     /// for execution tracing. Set to `false` to disable automatic tracing.
     ///
-    /// ## Tracing Behavior
-    /// - `true` + no tracer: Uses `SwiftLogTracer` with `.debug` level
-    /// - `true` + tracer set: Uses the configured tracer
-    /// - `false`: No tracing regardless of other settings
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Default tracing (uses SwiftLogTracer)
-    /// let config1 = AgentConfiguration.default
-    ///     .defaultTracingEnabled(true)
-    ///
-    /// // No automatic tracing
-    /// let config2 = AgentConfiguration.default
-    ///     .defaultTracingEnabled(false)
-    ///
-    /// // Custom tracer takes precedence
-    /// let agent = Agent(configuration: config2, tracer: myCustomTracer)
-    /// ```
+    /// An explicitly configured tracer is always used, whatever this flag says.
     ///
     /// Default: `true`
     ///
@@ -627,16 +430,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// ``Agent/metricsCollector``.
     ///
     /// Default: `false` — metrics collection stays opt-in.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let config = AgentConfiguration.default
-    ///     .autoAttachMetricsCollector(true)
-    /// let agent = try Agent("Be helpful.", configuration: config,
-    ///     inferenceProvider: provider)
-    /// _ = try await agent.run("Hello")
-    /// let snapshot = await agent.metricsCollector?.snapshot()
-    /// ```
     ///
     /// - SeeAlso: ``autoAttachMetricsCollector(_:)``, ``MetricsCollector``,
     ///   ``Agent/metricsCollector``
@@ -665,21 +458,17 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///   - name: The agent name for identification. Default: "Agent"
     ///   - maxIterations: Maximum reasoning iterations. Default: 10
     ///   - timeout: Maximum execution time. Default: 60 seconds
-    ///   - temperature: Model temperature (0.0-2.0). Default: 1.0
-    ///   - maxTokens: Maximum tokens per response. Default: nil
-    ///   - stopSequences: Generation stop sequences. Default: []
-    ///   - modelSettings: Extended model settings. Default: nil
+    ///   - modelSettings: Sampling and provider settings (temperature, max tokens,
+    ///     stop sequences, …). Default: `ModelSettings()` (provider defaults)
     ///   - enableStreaming: Enable response streaming. Default: true
     ///   - includeToolCallDetails: Include tool details in results. Default: true
     ///   - stopOnToolError: Stop on first tool error. Default: false
     ///   - includeReasoning: Include reasoning in events. Default: true
     ///   - sessionHistoryLimit: Maximum session history messages to load. Default: 50
-    ///   - contextMode: Context envelope mode. Default: `.adaptive`
     ///   - contextProfile: Context budgeting profile. Default: `.platformDefault`
     ///   - inferencePolicy: Inference routing policy hints. Default: nil
     ///   - parallelToolCalls: Enable parallel tool execution. Default: false
     ///   - maxConcurrentToolCalls: Cap on tool calls running at once. Default: ``defaultMaxConcurrentToolCalls``
-    ///   - previousResponseId: Previous response ID for continuation. Default: nil
     ///   - autoPreviousResponseId: Enable auto response ID tracking. Default: false
     ///   - defaultTracingEnabled: Enable default tracing when no tracer configured. Default: true
     ///   - autoAttachMetricsCollector: Auto-attach a ``MetricsCollector``. Default: false
@@ -689,10 +478,7 @@ public struct AgentConfiguration: Sendable, Equatable {
         maxIterations: Int = 10,
         maxConsecutiveToolRepeats: Int = 3,
         timeout: Duration = .seconds(60),
-        temperature: Double = 1.0,
-        maxTokens: Int? = nil,
-        stopSequences: [String] = [],
-        modelSettings: ModelSettings? = nil,
+        modelSettings: ModelSettings = ModelSettings(),
         contextProfile: ContextProfile = .platformDefault,
         inferencePolicy: InferencePolicy? = nil,
         enableStreaming: Bool = true,
@@ -700,10 +486,8 @@ public struct AgentConfiguration: Sendable, Equatable {
         stopOnToolError: Bool = false,
         includeReasoning: Bool = true,
         sessionHistoryLimit: Int? = 50,
-        contextMode: ContextMode = .adaptive,
         parallelToolCalls: Bool = false,
         maxConcurrentToolCalls: Int = AgentConfiguration.defaultMaxConcurrentToolCalls,
-        previousResponseId: String? = nil,
         autoPreviousResponseId: Bool = false,
         defaultTracingEnabled: Bool = true,
         autoAttachMetricsCollector: Bool = false,
@@ -713,9 +497,6 @@ public struct AgentConfiguration: Sendable, Equatable {
         self.maxIterations = Self.coercedMaxIterations(maxIterations)
         self.maxConsecutiveToolRepeats = Self.coercedMaxConsecutiveToolRepeats(maxConsecutiveToolRepeats)
         self.timeout = Self.coercedTimeout(timeout)
-        self.temperature = Self.coercedTemperature(temperature)
-        self.maxTokens = maxTokens
-        self.stopSequences = stopSequences
         self.modelSettings = modelSettings
         self.contextProfile = contextProfile
         self.graphRunOptionsOverride = nil
@@ -725,10 +506,9 @@ public struct AgentConfiguration: Sendable, Equatable {
         self.stopOnToolError = stopOnToolError
         self.includeReasoning = includeReasoning
         self.sessionHistoryLimit = sessionHistoryLimit
-        self.contextMode = contextMode
         self.parallelToolCalls = parallelToolCalls
         self.maxConcurrentToolCalls = Self.coercedMaxConcurrentToolCalls(maxConcurrentToolCalls)
-        self.previousResponseId = previousResponseId
+        self.pinnedPreviousResponseId = nil
         self.autoPreviousResponseId = autoPreviousResponseId
         self.defaultTracingEnabled = defaultTracingEnabled
         self.autoAttachMetricsCollector = autoAttachMetricsCollector
@@ -768,17 +548,6 @@ private extension AgentConfiguration {
         return .seconds(60)
     }
 
-    /// Falls back to 1.0 for non-finite or out-of-range temperatures, matching
-    /// the designated initializer; warns via ``Log/agents`` when replaced.
-    /// Shares ``ModelSettings/temperatureRange`` so both types' temperature
-    /// bounds cannot drift apart.
-    static func coercedTemperature(_ value: Double) -> Double {
-        guard value.isFinite, ModelSettings.temperatureRange.contains(value) else {
-            Log.agents.warning("AgentConfiguration: temperature \(value) out of [0.0, 2.0]; using default 1.0")
-            return 1.0
-        }
-        return value
-    }
 }
 
 // MARK: - CustomStringConvertible
@@ -790,10 +559,7 @@ extension AgentConfiguration: CustomStringConvertible {
             name: "\(name)",
             maxIterations: \(maxIterations),
             timeout: \(timeout),
-            temperature: \(temperature),
-            maxTokens: \(maxTokens.map(String.init) ?? "nil"),
-            stopSequences: \(stopSequences),
-            modelSettings: \(modelSettings.map { String(describing: $0) } ?? "nil"),
+            modelSettings: \(modelSettings),
             contextProfile: \(contextProfile),
             graphRunOptionsOverride: \(graphRunOptionsOverride.map { String(describing: $0) } ?? "nil"),
             inferencePolicy: \(inferencePolicy.map { String(describing: $0) } ?? "nil"),
@@ -802,10 +568,8 @@ extension AgentConfiguration: CustomStringConvertible {
             stopOnToolError: \(stopOnToolError),
             includeReasoning: \(includeReasoning),
             sessionHistoryLimit: \(sessionHistoryLimit.map(String.init) ?? "nil"),
-            contextMode: \(contextMode),
             parallelToolCalls: \(parallelToolCalls),
             maxConcurrentToolCalls: \(maxConcurrentToolCalls),
-            previousResponseId: \(previousResponseId.map { "\"\($0)\"" } ?? "nil"),
             autoPreviousResponseId: \(autoPreviousResponseId),
             defaultTracingEnabled: \(defaultTracingEnabled),
             autoAttachMetricsCollector: \(autoAttachMetricsCollector),

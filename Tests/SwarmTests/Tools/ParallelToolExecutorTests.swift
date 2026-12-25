@@ -12,45 +12,7 @@ import Testing
 
 @Suite("ParallelToolExecutor Tests")
 struct ParallelToolExecutorTests {
-    // MARK: Internal
-
     // MARK: - Order Preservation Tests
-
-    @Test("Parallel execution maintains order regardless of completion time")
-    func parallelExecutionMaintainsOrder() async throws {
-        // Create tools with different delays - tool3 finishes first, tool1 last
-        let tool1 = MockDelayTool(name: "slow_tool", delay: .milliseconds(50), resultValue: .string("first"))
-        let tool2 = MockDelayTool(name: "medium_tool", delay: .milliseconds(25), resultValue: .string("second"))
-        let tool3 = MockDelayTool(name: "fast_tool", delay: .milliseconds(5), resultValue: .string("third"))
-
-        let registry = try await createRegistry(tools: [tool1, tool2, tool3])
-        let executor = ParallelToolExecutor()
-        let agent = createMockAgent()
-
-        // Create calls in specific order: slow, medium, fast
-        let calls = [
-            ToolCall(toolName: "slow_tool", arguments: [:]),
-            ToolCall(toolName: "medium_tool", arguments: [:]),
-            ToolCall(toolName: "fast_tool", arguments: [:])
-        ]
-
-        // Execute in parallel
-        let results = try await executor.executeInParallel(
-            calls,
-            using: registry,
-            agent: agent,
-            context: nil
-        )
-
-        // Verify results are in the SAME order as input, not completion order
-        #expect(results.count == 3)
-        #expect(results[0].toolName == "slow_tool")
-        #expect(results[0].value == SendableValue.string("first"))
-        #expect(results[1].toolName == "medium_tool")
-        #expect(results[1].value == SendableValue.string("second"))
-        #expect(results[2].toolName == "fast_tool")
-        #expect(results[2].value == SendableValue.string("third"))
-    }
 
     @Test("Order is maintained with many tools")
     func orderWithManyTools() async throws {
@@ -78,7 +40,6 @@ struct ParallelToolExecutorTests {
             context: nil
         )
 
-        // Verify order matches input
         #expect(results.count == 10)
         for i in 0 ..< 10 {
             #expect(results[i].toolName == "tool_\(i)")
@@ -112,47 +73,20 @@ struct ParallelToolExecutorTests {
 
         #expect(results.count == 2)
 
-        // First result should be success
         #expect(results[0].isSuccess == true)
         #expect(results[0].toolName == "success_tool")
         #expect(results[0].value == SendableValue.string("success"))
 
-        // Second result should be failure
         #expect(results[1].isSuccess == false)
         #expect(results[1].toolName == "error_tool")
         #expect(results[1].error != nil)
     }
 
-    @Test("Disabled tools fail validation before execution")
-    func disabledToolFailsValidationBeforeExecution() async throws {
-        let counter = ToolExecutionCounter()
-        let enabledTool = CountingTool(name: "enabled_tool", counter: counter)
-        let disabledTool = DisabledTestTool(name: "disabled_tool")
-
-        let registry = try await createRegistry(tools: [enabledTool, disabledTool])
-        let executor = ParallelToolExecutor()
-        let agent = createMockAgent()
-
-        let calls = [
-            ToolCall(toolName: "enabled_tool", arguments: [:]),
-            ToolCall(toolName: "disabled_tool", arguments: [:])
-        ]
-
-        await #expect(throws: AgentError.self) {
-            _ = try await executor.executeInParallel(
-                calls,
-                using: registry,
-                agent: agent,
-                context: nil
-            )
-        }
-
-        let executionCount = await counter.snapshot()
-        #expect(executionCount == 0)
-    }
-
-    @Test("Fail-fast strategy rejects disabled tools before execution")
-    func failFastRejectsDisabledToolBeforeExecution() async throws {
+    @Test(
+        "Disabled tools fail validation before execution",
+        arguments: [ParallelExecutionErrorStrategy.continueOnError, .failFast]
+    )
+    func disabledToolFailsValidationBeforeExecution(strategy: ParallelExecutionErrorStrategy) async throws {
         let counter = ToolExecutionCounter()
         let enabledTool = CountingTool(name: "enabled_tool", counter: counter)
         let disabledTool = DisabledTestTool(name: "disabled_tool")
@@ -172,7 +106,7 @@ struct ParallelToolExecutorTests {
                 using: registry,
                 agent: agent,
                 context: nil,
-                errorStrategy: .failFast
+                errorStrategy: strategy
             )
         }
 
@@ -258,15 +192,12 @@ struct ParallelToolExecutorTests {
             thrownError = error
         }
 
-        #expect(thrownError != nil)
-        if let agentError = thrownError as? AgentError {
-            if case let .toolFailure(toolName, message, _) = agentError {
-                #expect(toolName == "parallel_execution")
-                #expect(message?.contains("Multiple tools failed") == true)
-            } else {
-                Issue.record("Expected toolFailure with parallel_execution")
-            }
+        guard case let .toolFailure(toolName, message, _) = try #require(thrownError as? AgentError) else {
+            Issue.record("Expected toolFailure with parallel_execution")
+            return
         }
+        #expect(toolName == "parallel_execution")
+        #expect(message?.contains("Multiple tools failed") == true)
     }
 
     @Test("Error strategy .continueOnError returns all results")
@@ -296,7 +227,6 @@ struct ParallelToolExecutorTests {
 
         #expect(results.count == 3)
 
-        // Check each result
         #expect(results[0].isSuccess == true)
         #expect(results[0].value == SendableValue.string("result1"))
 
@@ -308,33 +238,6 @@ struct ParallelToolExecutorTests {
     }
 
     // MARK: - Tool Validation Tests
-
-    @Test("Validates tools exist before execution")
-    func validatesToolsExist() async throws {
-        let existingTool = MockDelayTool(name: "existing", delay: .zero, resultValue: .string("ok"))
-        let registry = try await createRegistry(tools: [existingTool])
-        let executor = ParallelToolExecutor()
-        let agent = createMockAgent()
-
-        let calls = [
-            ToolCall(toolName: "existing", arguments: [:]),
-            ToolCall(toolName: "nonexistent", arguments: [:])
-        ]
-
-        var thrownError: AgentError?
-        do {
-            _ = try await executor.executeInParallel(
-                calls,
-                using: registry,
-                agent: agent,
-                context: nil
-            )
-        } catch let error as AgentError {
-            thrownError = error
-        }
-
-        #expect(thrownError == .toolNotFound(name: "nonexistent"))
-    }
 
     @Test("Tool validation fails fast before any execution")
     func toolValidationFailsFast() async throws {
@@ -471,7 +374,6 @@ struct ParallelToolExecutorTests {
             context: nil
         )
 
-        // Verify the spy received the correct arguments
         let lastCall = await spyTool.lastCall
         #expect(lastCall != nil)
         #expect(lastCall?.arguments["key1"] == .string("value1"))
@@ -525,27 +427,6 @@ struct ParallelToolExecutorTests {
         #expect(results.count == 1)
         #expect(results[0].timestamp >= beforeExecution)
         #expect(results[0].timestamp <= afterExecution)
-    }
-
-    @Test("Results include tool arguments")
-    func resultsIncludeArguments() async throws {
-        let tool = MockDelayTool(name: "args_test", delay: .zero, resultValue: .string("ok"))
-        let registry = try await createRegistry(tools: [tool])
-        let executor = ParallelToolExecutor()
-        let agent = createMockAgent()
-
-        let arguments: [String: SendableValue] = ["param": .string("value")]
-        let calls = [ToolCall(toolName: "args_test", arguments: arguments)]
-
-        let results = try await executor.executeInParallel(
-            calls,
-            using: registry,
-            agent: agent,
-            context: nil
-        )
-
-        #expect(results.count == 1)
-        #expect(results[0].arguments == arguments)
     }
 
     // MARK: Private

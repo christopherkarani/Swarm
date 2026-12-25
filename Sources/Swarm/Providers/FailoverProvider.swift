@@ -15,6 +15,10 @@ import Foundation
 /// because repeating the same request elsewhere cannot help. Cancelled
 /// tasks never advance, even under a custom `shouldFailover`.
 ///
+/// A provider that runs tools itself also never fails over after it started
+/// one: the next provider gets the original messages and could repeat the
+/// tool's side effects.
+///
 /// When every provider fails, the **last** error rethrows, preserving its
 /// type and retryability for upstream handling — for example, an
 /// ``Agent``-level ``RetryPolicy`` that retries the whole chain after a
@@ -46,8 +50,8 @@ public struct FailoverProvider: InferenceProvider, Sendable {
     /// Decides whether a failure advances to the next provider.
     ///
     /// Default: ``InferenceRetryability/isRetryable(_:)``. A custom
-    /// predicate may widen failover, but cancelled tasks still rethrow
-    /// immediately and never advance.
+    /// predicate may widen failover, but cancelled tasks and failures after a
+    /// tool ran still rethrow immediately and never advance.
     public let shouldFailover: @Sendable (Error) -> Bool
 
     /// Called before advancing past a failed provider.
@@ -56,12 +60,18 @@ public struct FailoverProvider: InferenceProvider, Sendable {
     /// error that triggered the advance.
     public let onFailover: (@Sendable (Int, Error) async -> Void)?
 
-    /// Advertised features of `primary`.
+    /// Advertised features of `primary`, except for promises that every provider
+    /// in the chain must keep.
     ///
-    /// Failover preserves the primary contract; fallbacks should satisfy
-    /// the same capabilities.
+    /// ``InferenceProviderCapabilities/privateInference`` is reported only when
+    /// `primary` and all `fallbacks` have it. An on-device provider with a cloud
+    /// fallback is not private, so an agent with `privacyRequired` refuses it.
+    /// Fallbacks should satisfy the other capabilities of `primary`.
     public var capabilities: InferenceProviderCapabilities {
-        primary.capabilities
+        let sharedPromises: InferenceProviderCapabilities = [.privateInference, .emptyToolLists]
+        return fallbacks.reduce(primary.capabilities) { capabilities, fallback in
+            capabilities.subtracting(sharedPromises.subtracting(fallback.capabilities))
+        }
     }
 
     /// Token counter of `primary`, when it has one.
@@ -107,18 +117,28 @@ public struct FailoverProvider: InferenceProvider, Sendable {
     }
 
     /// Generates with tool calls and an executor, failing over across the chain on retryable errors.
+    ///
+    /// Once a provider has started a tool through `toolExecutor`, its failure
+    /// rethrows instead.
     public func generateWithToolCalls(
         messages: [InferenceMessage],
         tools: [ToolSchema],
         options: InferenceOptions,
         toolExecutor: ToolCallExecutor?
     ) async throws -> InferenceResponse {
-        try await attempt {
+        let toolUse = ToolUseFlag()
+        let recordingExecutor = toolExecutor.map { executor in
+            ToolCallExecutor { name, arguments in
+                await toolUse.set()
+                return try await executor.executeTool(named: name, arguments: arguments)
+            }
+        }
+        return try await attempt(toolUse: toolUse) {
             try await $0.generateWithToolCalls(
                 messages: messages,
                 tools: tools,
                 options: options,
-                toolExecutor: toolExecutor
+                toolExecutor: recordingExecutor
             )
         }
     }
@@ -139,6 +159,7 @@ public struct FailoverProvider: InferenceProvider, Sendable {
 
     /// Runs one operation against each provider in order until one succeeds.
     private func attempt<T: Sendable>(
+        toolUse: ToolUseFlag? = nil,
         _ operation: @Sendable (any InferenceProvider) async throws -> T
     ) async throws -> T {
         let chain = [primary] + fallbacks
@@ -151,6 +172,9 @@ public struct FailoverProvider: InferenceProvider, Sendable {
                 if error is CancellationError || Task.isCancelled {
                     throw error
                 }
+                if await toolUse?.isSet == true {
+                    throw error
+                }
                 let isLast = index == chain.count - 1
                 guard !isLast, shouldFailover(error) else {
                     throw error
@@ -159,5 +183,14 @@ public struct FailoverProvider: InferenceProvider, Sendable {
             }
         }
         throw lastError ?? AgentError.internalError(reason: "FailoverProvider has no providers")
+    }
+}
+
+/// Whether a provider started a tool during a failover attempt.
+private actor ToolUseFlag {
+    private(set) var isSet = false
+
+    func set() {
+        isSet = true
     }
 }

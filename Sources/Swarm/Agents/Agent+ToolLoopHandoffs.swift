@@ -70,7 +70,9 @@ extension AgentTurnRunner {
 
         let membraneAdapter = request.dependencies.membraneAdapter
         let hostKind: (InferenceResponse.ParsedToolCall) -> AgentTurnKernel.HostToolCallKind = { parsedCall in
-            AgentTurnKernel.hostToolCallKind(
+            // The tool engine answers a call it can't run with an error result.
+            guard parsedCall.invalidReason == nil else { return .regular }
+            return AgentTurnKernel.hostToolCallKind(
                 isHandoffTool: handoffMap[parsedCall.name] != nil,
                 isMembraneInternal: membraneAdapter != nil
                     && MembraneInternalTools.isInternalTool(parsedCall.name)
@@ -167,7 +169,7 @@ extension AgentTurnRunner {
                     response.toolCalls[(callIndex + 1)...],
                     handoffToolName: parsedCall.name
                 )
-                let prepared = HandoffPreparation.prepare(
+                let prepared = await HandoffPreparation.prepare(
                     sourceAgentName: handoffData.sourceAgentName,
                     targetAgentName: handoffData.targetAgentName,
                     lastUserText: lastUserText,
@@ -194,7 +196,7 @@ extension AgentTurnRunner {
                 do {
                     let startTime = startTime
                     let agent = agent
-                    let observer = request.observer
+                    let observer = request.observer?.forNestedRun()
                     result = try await agent.executeWithinRemainingTimeout(startTime: startTime) {
                         let handoffSession = try await Self.makeNestedHandoffSession(
                             from: handoffContext,

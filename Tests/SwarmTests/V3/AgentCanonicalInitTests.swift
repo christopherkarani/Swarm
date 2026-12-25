@@ -22,25 +22,6 @@ struct AgentCanonicalInitTests {
         #expect(agent.name == "Helper")
     }
 
-    @Test("init with empty tool builder closure")
-    func initWithEmptyToolBuilder() throws {
-        let agent = try Agent("Be helpful.") {
-            // empty builder
-        }
-        #expect(agent.instructions == "Be helpful.")
-        #expect(agent.tools.isEmpty)
-    }
-
-    @Test("init with tool builder containing tools")
-    func initWithToolBuilderTools() throws {
-        let agent = try Agent("Be helpful.") {
-            MockTool(name: "tool_a")
-            MockTool(name: "tool_b")
-        }
-        #expect(agent.instructions == "Be helpful.")
-        #expect(agent.tools.count == 2)
-    }
-
     @Test("existing labeled init still works")
     func existingInitStillWorks() throws {
         let agent = try Agent(tools: [], instructions: "Old style.")

@@ -7,6 +7,22 @@ import Testing
 
 @Suite("SummaryMemory Tests")
 struct SummaryMemoryTests {
+    /// A memory that has just crossed its threshold, so older messages are summarized.
+    private static func makeSummarizedMemory(summary: String) async -> SummaryMemory {
+        let summarizer = MockSummarizer()
+        await summarizer.stub(result: summary)
+
+        // With recentMessageCount=5, the minimum threshold is 15 (5+10).
+        let memory = SummaryMemory(
+            configuration: .init(recentMessageCount: 5, summarizationThreshold: 15),
+            summarizer: summarizer
+        )
+        for i in 1...15 {
+            await memory.add(.user("Message \(i)"))
+        }
+        return memory
+    }
+
     // MARK: - Initialization Tests
 
     @Test("Creates with default configuration")
@@ -17,20 +33,6 @@ struct SummaryMemoryTests {
         #expect(config.recentMessageCount == 20)
         #expect(config.summarizationThreshold == 50)
         #expect(config.summaryTokenTarget == 500)
-    }
-
-    @Test("Creates with custom configuration")
-    func customConfiguration() async {
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 10,
-            summarizationThreshold: 30,
-            summaryTokenTarget: 200
-        )
-        let memory = SummaryMemory(configuration: config)
-
-        let memoryConfig = await memory.configuration
-        #expect(memoryConfig.recentMessageCount == 10)
-        #expect(memoryConfig.summarizationThreshold == 30)
     }
 
     @Test("Configuration enforces minimums")
@@ -74,49 +76,9 @@ struct SummaryMemoryTests {
 
     // MARK: - Summarization Tests
 
-    @Test("Triggers summarization at threshold")
-    func summarizationTrigger() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Test summary")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        // Add messages to trigger summarization (>= threshold)
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
-
-        // Should have triggered summarization
-        let callCount = await mockSummarizer.callCount
-        #expect(callCount >= 1)
-    }
-
     @Test("Keeps recent messages after summarization")
     func keepsRecentMessages() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Summary of old messages")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
+        let memory = await Self.makeSummarizedMemory(summary: "Summary of old messages")
 
         // Should have kept only recent messages
         #expect(await memory.count == 5)
@@ -124,22 +86,7 @@ struct SummaryMemoryTests {
 
     @Test("Creates summary from old messages")
     func createsSummary() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "This is the summary")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
+        let memory = await Self.makeSummarizedMemory(summary: "This is the summary")
 
         #expect(await memory.hasSummary == true)
         #expect(await memory.currentSummary == "This is the summary")
@@ -239,22 +186,7 @@ struct SummaryMemoryTests {
 
     @Test("Context includes summary when present")
     func contextIncludesSummary() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Summary content")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
+        let memory = await Self.makeSummarizedMemory(summary: "Summary content")
 
         let context = await memory.context(for: "test", tokenLimit: 2000)
 
@@ -265,22 +197,7 @@ struct SummaryMemoryTests {
 
     @Test("Clear removes messages and summary")
     func testClear() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Test summary")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
+        let memory = await Self.makeSummarizedMemory(summary: "Test summary")
 
         await memory.clear()
 
@@ -331,22 +248,7 @@ struct SummaryMemoryTests {
 
     @Test("Provides accurate diagnostics")
     func testDiagnostics() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Test summary")
-
-        // Note: With recentMessageCount=5, minimum threshold is enforced to 15 (5+10)
-        let config = SummaryMemory.Configuration(
-            recentMessageCount: 5,
-            summarizationThreshold: 15
-        )
-        let memory = SummaryMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...15 {
-            await memory.add(.user("Message \(i)"))
-        }
+        let memory = await Self.makeSummarizedMemory(summary: "Test summary")
 
         let diagnostics = await memory.diagnostics()
 

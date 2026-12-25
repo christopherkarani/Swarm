@@ -9,16 +9,6 @@ struct SwarmConfigurationTests {
 
     // MARK: Internal
 
-    @Test("configure sets global provider")
-    func configureProvider() async throws {
-        await withIsolatedConfiguration {
-            let mock = MockInferenceProvider()
-            await Swarm.configure(provider: mock)
-            let resolved = await Swarm.defaultProvider
-            #expect(resolved != nil)
-        }
-    }
-
     @Test("reset clears all configuration")
     func resetConfiguration() async throws {
         await withIsolatedConfiguration {
@@ -99,15 +89,15 @@ struct SwarmConfigurationTests {
             await Swarm.configure(provider: defaultMock)
 
             let handoffTarget = try Agent(instructions: "handoff target", inferenceProvider: handoffProvider)
-            let agent = try Agent(instructions: "route", handoffAgents: [handoffTarget])
+            let agent = try Agent(instructions: "route", handoffs: [handoffTarget.asHandoff()])
 
             let result = try await agent.run("transfer me")
             #expect(result.output == "from handoff-default")
         }
     }
 
-    @Test("unavailable path message does not mention Conduit or cloud packages")
-    func unavailableMessageDoesNotMentionConduit() async {
+    @Test("unavailable path message points at Foundation Models and Swarm.configure")
+    func unavailableMessageNamesTheOptions() async {
         await withIsolatedConfiguration {
             if DefaultInferenceProviderFactory.makeFoundationModelsProviderIfAvailable() != nil {
                 return
@@ -121,10 +111,6 @@ struct SwarmConfigurationTests {
                 case let .inferenceProviderUnavailable(reason):
                     #expect(reason.contains("Foundation Models"))
                     #expect(reason.contains("Swarm.configure(provider:"))
-                    #expect(!reason.localizedCaseInsensitiveContains("Conduit"))
-                    #expect(!reason.localizedCaseInsensitiveContains("cloudProvider"))
-                    #expect(!reason.localizedCaseInsensitiveContains("OpenAI"))
-                    #expect(!reason.localizedCaseInsensitiveContains("Anthropic"))
                 default:
                     Issue.record("Unexpected AgentError: \(error)")
                 }
@@ -176,25 +162,6 @@ struct SwarmConfigurationTests {
 
             let schemas = await capturedToolSchemas(from: provider)
             #expect(schemas?.contains(where: { $0.name == "websearch" }) == true)
-        }
-    }
-
-    @Test("Ambient web configuration uses defaultProvider for tool-calling agents")
-    func ambientWebConfigurationUsesDefaultProviderWhenNeeded() async throws {
-        try await withIsolatedConfiguration {
-            let defaultProvider = MockInferenceProvider(responses: ["from default web"])
-            await defaultProvider.setToolCallResponses([
-                InferenceResponse(content: "from default web", finishReason: .completed),
-            ])
-
-            await Swarm.configure(provider: defaultProvider)
-            await Swarm.configure(web: testWebConfiguration())
-
-            let agent = try Agent(instructions: "Use web tools.")
-            let result = try await agent.run("Research this")
-
-            #expect(result.output == "from default web")
-            #expect((await capturedToolSchemas(from: defaultProvider))?.contains(where: { $0.name == "websearch" }) == true)
         }
     }
 
@@ -262,9 +229,6 @@ struct SwarmConfigurationTests {
     }
 
     private func capturedToolSchemas(from provider: MockInferenceProvider) async -> [ToolSchema]? {
-        if let lastCall = await provider.toolCallCalls.last {
-            return lastCall.tools
-        }
         if let lastCall = await provider.toolCallMessageCalls.last {
             return lastCall.tools
         }

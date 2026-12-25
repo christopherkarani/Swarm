@@ -177,7 +177,6 @@ public actor SwarmMCPServerService {
             throw MCP.MCPError.invalidRequest("Rate limit exceeded: too many requests")
         }
 
-        // Check concurrent request limit
         guard activeRequests < maxConcurrentRequests else {
             throw MCP.MCPError.invalidRequest("Rate limit exceeded: too many concurrent requests")
         }
@@ -229,6 +228,7 @@ public actor SwarmMCPServerService {
             throw MCP.MCPError.internalError("Failed to list tools: \(error.localizedDescription)")
         }
 
+        let wrappedFailures = WrappedToolFailures()
         do {
             let availableToolNames = availableTools.map(\.name)
             guard availableToolNames.contains(params.name) else {
@@ -236,14 +236,20 @@ public actor SwarmMCPServerService {
             }
 
             let arguments = SwarmMCPValueMapper.sendableObject(from: params.arguments ?? [:])
-            let result = try await toolExecutor.executeTool(named: params.name, arguments: arguments)
+            let result = try await WrappedToolFailures.$current.withValue(wrappedFailures) {
+                try await toolExecutor.executeTool(named: params.name, arguments: arguments)
+            }
             let mapped = SwarmMCPErrorMapper.mapToolResult(result)
 
             metrics.callToolSuccesses += 1
             recordLatency(from: start)
             return mapped
         } catch {
-            let mappedError = SwarmMCPErrorMapper.mapCallToolError(error, toolName: params.name)
+            let mappedError = SwarmMCPErrorMapper.mapCallToolError(
+                error,
+                toolName: params.name,
+                wrappedFailures: wrappedFailures
+            )
             recordLatency(from: start)
 
             switch mappedError {

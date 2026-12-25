@@ -3,8 +3,6 @@
 //
 // AgentRuntime wrapper around VoiceSession.respond(to:).
 
-import Foundation
-
 /// Presents a ``VoiceSession`` as an ``AgentRuntime`` so hosts can write
 /// `Workflow().step(voiceTurn)` or pass it to `JobChild`.
 ///

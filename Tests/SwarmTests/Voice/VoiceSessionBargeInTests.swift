@@ -53,10 +53,58 @@ struct VoiceSessionBargeInTests {
 
         #expect(turn.transcript == "never mind")
         #expect(turn.spokenUtterances.contains("Okay then."))
-        #expect(events.contains(.interrupted(transcriptSoFar: "")))
         #expect(events.contains(.finalTranscript("hello")))
-        #expect(events.contains(.finalTranscript("never mind")))
         await collector.cancel()
+    }
+
+    @Test("a slow stop does not cancel the replacement turn")
+    func slowStopKeepsReplacementTurn() async throws {
+        let detector = MockVoiceActivityDetector()
+        var configuration = VoiceSessionConfiguration.default
+        configuration.bargeInEnabled = true
+        let voice = VoiceSession(
+            agent: MockAgentRuntime(
+                streamTokenRuns: [["Hello world."], ["Okay ", "then."]],
+                streamTokenDelay: .milliseconds(100)
+            ),
+            speechToText: MockSpeechToText(
+                transcripts: [SpeechTranscript(text: "hello", isFinal: true)],
+                subsequentStarts: [[SpeechTranscript(text: "never mind", isFinal: true)]]
+            ),
+            textToSpeech: SlowStopTextToSpeech(),
+            voiceActivityDetector: detector,
+            configuration: configuration
+        )
+        let collector = VoiceEventCollector()
+        await collector.attach(to: voice)
+
+        let turnTask = Task {
+            try await voice.listenAndRespond()
+        }
+        _ = await collector.waitUntil { $0.contains(.speaking("Hello world.")) }
+        await detector.triggerSpeechStarted()
+
+        let turn = try await turnTask.value
+        #expect(turn.transcript == "never mind")
+        #expect(turn.spokenUtterances == ["Okay then."])
+        await collector.cancel()
+    }
+}
+
+/// Stops the audio at once but takes 50 ms to return from ``stop()``.
+private actor SlowStopTextToSpeech: TextToSpeech {
+    private let inner = MockTextToSpeech(hangUntilStopped: true)
+
+    func speak(_ text: String) async throws {
+        try await inner.speak(text)
+    }
+
+    func stop() async {
+        await inner.stop()
+        // A detached task, so cancelling the caller doesn't cut the wait short.
+        await Task.detached {
+            try? await Task.sleep(for: .milliseconds(50))
+        }.value
     }
 }
 

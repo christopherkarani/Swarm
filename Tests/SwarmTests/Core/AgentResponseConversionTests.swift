@@ -36,24 +36,6 @@ struct AgentResponseConversionTests {
         #expect(result.duration == .zero)
     }
 
-    @Test("asResult drops responseId, agentName, and response timestamp")
-    func dropsResponseIdentity() {
-        let response = AgentResponse(
-            responseId: "resp-lost",
-            output: "done",
-            agentName: "NamedAgent",
-            timestamp: Date(timeIntervalSince1970: 99),
-            metadata: ["keep": .bool(true)]
-        )
-
-        let result = response.asResult
-        let encoded = String(describing: result)
-        #expect(!encoded.contains("resp-lost"))
-        #expect(!encoded.contains("NamedAgent"))
-        #expect(result.metadata["keep"] == .bool(true))
-        #expect(result.output == "done")
-    }
-
     @Test("asResult duration is the sum of tool-call durations, not wall-clock time")
     func durationSumsToolCallsOnly() {
         let records = [
@@ -239,21 +221,6 @@ struct AgentResponseConversionTests {
         #expect(restored.iterationCount == 2)
         #expect(restored.tokenUsage == TokenUsage(inputTokens: 3, outputTokens: 1))
         #expect(restored.metadata["source"] == .string("checkpoint"))
-    }
-
-    @Test("empty tool list converts to zero duration and empty arrays")
-    func emptyToolsStayEmpty() {
-        let response = AgentResponse(
-            output: "none",
-            agentName: "Empty",
-            timestamp: Date(timeIntervalSince1970: 1),
-            toolCalls: [],
-            iterationCount: 1
-        )
-        let result = response.asResult
-        #expect(result.toolCalls.isEmpty)
-        #expect(result.toolResults.isEmpty)
-        #expect(result.duration == .zero)
     }
 }
 

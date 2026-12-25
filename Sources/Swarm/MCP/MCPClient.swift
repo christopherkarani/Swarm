@@ -13,13 +13,6 @@ import Foundation
 /// aggregating their tools and resources into a single point of access. It handles
 /// server lifecycle management, tool caching, and resource discovery.
 ///
-/// ## Features
-///
-/// - **Multi-Server Management**: Connect to and manage multiple MCP servers simultaneously
-/// - **Tool Aggregation**: Discover and cache tools from all connected servers
-/// - **Resource Access**: Query resources across all servers with automatic server resolution
-/// - **Lifecycle Management**: Properly initialize and close server connections
-///
 /// ## Example Usage
 ///
 /// ```swift
@@ -47,24 +40,12 @@ import Foundation
 /// // Clean up when done
 /// try await client.closeAll()
 /// ```
-///
-/// ## Thread Safety
-///
-/// MCPClient is implemented as an actor, ensuring thread-safe access to all
-/// mutable state. All methods are safe to call concurrently from multiple
-/// async contexts.
 public actor MCPClient {
     // MARK: Public
 
     /// The names of all currently connected servers.
     ///
     /// Use this property to check which servers are registered with the client.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let serverNames = await client.connectedServers
-    /// print("Connected to: \(serverNames.joined(separator: ", "))")
-    /// ```
     public var connectedServers: [String] {
         Array(servers.keys)
     }
@@ -86,29 +67,18 @@ public actor MCPClient {
     /// - Parameter server: The MCP server to add.
     /// - Throws: `MCPError` if the server fails to initialize.
     ///
-    /// ## Example
-    /// ```swift
-    /// let server = try HTTPMCPServer(url: serverURL, name: "my-server")
-    /// try await client.addServer(server)
-    /// print("Connected to \(server.name)")
-    /// ```
-    ///
     /// ## Note
     /// Adding a server with the same name as an existing server will replace
     /// the existing server after closing it.
     public func addServer(_ server: any MCPServerConnection) async throws {
-        // Close existing server with same name if present
         if let existing = servers[server.name] {
             try? await existing.close()
         }
 
-        // Initialize the new server
         _ = try await server.initialize()
 
-        // Register the server
         servers[server.name] = server
 
-        // Invalidate both caches since we have a new server
         invalidateToolCacheState()
         invalidateResourceCacheState()
     }
@@ -122,12 +92,6 @@ public actor MCPClient {
     /// - Parameter name: The name of the server to remove.
     /// - Throws: `MCPError` if the server fails to close cleanly.
     ///
-    /// ## Example
-    /// ```swift
-    /// try await client.removeServer(named: "my-server")
-    /// print("Disconnected from my-server")
-    /// ```
-    ///
     /// ## Note
     /// If no server with the given name exists, this method completes
     /// silently without throwing an error.
@@ -136,13 +100,10 @@ public actor MCPClient {
             return
         }
 
-        // Close the server connection
         try await server.close()
 
-        // Remove from registry
         servers.removeValue(forKey: name)
 
-        // Invalidate both caches
         invalidateToolCacheState()
         invalidateResourceCacheState()
     }
@@ -160,19 +121,15 @@ public actor MCPClient {
     ///   ``Tool`` or `@Tool` for type-safe application-authored tools.
     /// - Throws: `MCPError` if tool discovery fails for any server.
     ///
-    /// ## Example
-    /// ```swift
-    /// let tools = try await client.getAllTools()
-    /// for tool in tools {
-    ///     print("\(tool.name): \(tool.description)")
-    /// }
-    /// ```
+    /// ## Names
+    /// A tool keeps the name its server gave it. When two servers offer the same
+    /// name, both tools get the server's name in front, such as `github_search`.
+    /// Characters that model providers reject, such as `.` or `/`, become `_`.
     ///
     /// ## Caching Behavior
     /// Tools are cached after the first call. Use `refreshTools()` or
     /// `invalidateCache()` to force a refresh.
     public func getAllTools() async throws -> [any AnyJSONTool] {
-        // Return cached tools if valid
         if cacheValid {
             return Array(toolCache.values)
         }
@@ -193,7 +150,6 @@ public actor MCPClient {
 
         let refreshGeneration = toolCacheGeneration
 
-        // Start a new refresh task
         let task = Task<[any AnyJSONTool], Error> {
             // Collect tools from all servers first so we can resolve name collisions.
             var discoveredTools: [DiscoveredTool] = []
@@ -232,12 +188,10 @@ public actor MCPClient {
                 let baseName = discovered.schema.name
                 let hasCollision = (baseNameCounts[baseName] ?? 0) > 1
                 let preferredName = hasCollision
-                    ? "\(discovered.serverName).\(baseName)"
+                    ? "\(discovered.serverName)_\(baseName)"
                     : baseName
                 let visibleName = reserveUniqueToolName(
                     preferred: preferredName,
-                    serverName: discovered.serverName,
-                    baseName: baseName,
                     usedNames: &usedNames
                 )
 
@@ -259,7 +213,6 @@ public actor MCPClient {
             return Array(discoveredCache.values)
         }
 
-        // Store the task for deduplication
         refreshTask = task
 
         do {
@@ -285,13 +238,6 @@ public actor MCPClient {
     ///   `AnyJSONTool` is Swarm's public type-erased interoperability seam; use
     ///   ``Tool`` or `@Tool` for type-safe application-authored tools.
     /// - Throws: `MCPError` if tool discovery fails for any server.
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Force refresh of tools after server-side changes
-    /// let tools = try await client.refreshTools()
-    /// print("Found \(tools.count) tools after refresh")
-    /// ```
     public func refreshTools() async throws -> [any AnyJSONTool] {
         invalidateToolCacheState()
         return try await getAllTools()
@@ -301,13 +247,6 @@ public actor MCPClient {
     ///
     /// After calling this method, the next call to `getAllTools()` will
     /// perform a fresh discovery of tools from all servers.
-    ///
-    /// ## Example
-    /// ```swift
-    /// await client.invalidateCache()
-    /// // Next call will refresh from servers
-    /// let tools = try await client.getAllTools()
-    /// ```
     public func invalidateCache() {
         invalidateToolCacheState()
     }
@@ -334,44 +273,21 @@ public actor MCPClient {
     /// To disable caching entirely, set the TTL to 0 via `setResourceCacheTTL(0)`.
     /// For indefinite caching, set TTL to `.infinity`.
     ///
-    /// ## Example
-    /// ```swift
-    /// // Default caching with 60-second TTL
-    /// let resources = try await client.getAllResources()
-    /// print("Found \(resources.count) resources")
-    ///
-    /// // Custom TTL (cache for 5 minutes)
-    /// await client.setResourceCacheTTL(300)
-    /// let cachedResources = try await client.getAllResources()
-    ///
-    /// // Disable caching
-    /// await client.setResourceCacheTTL(0)
-    /// let freshResources = try await client.getAllResources()
-    /// ```
-    ///
     /// ## Thread Safety
     /// This method is safe to call concurrently. Concurrent calls during a cache
     /// refresh will wait for the same refresh task rather than triggering
     /// duplicate server queries.
     public func getAllResources() async throws -> [MCPResource] {
-        // Check if caching is disabled (TTL = 0)
         if resourceCacheTTL == 0 {
             return try await refreshResourcesInternal()
         }
 
-        // Check if cache is valid and not expired
         if resourceCacheValid, let timestamp = resourceCacheTimestamp {
             let elapsed = Date().timeIntervalSince(timestamp)
             if elapsed < resourceCacheTTL {
                 return Array(resourceCache.values)
             }
-            // Cache expired
             resourceCacheValid = false
-        }
-
-        // Return cached resources if still valid (non-TTL invalidation)
-        if resourceCacheValid {
-            return Array(resourceCache.values)
         }
 
         // If a refresh is already in progress, wait for it instead of starting a new one.
@@ -387,12 +303,10 @@ public actor MCPClient {
 
         let refreshGeneration = resourceCacheGeneration
 
-        // Start a new refresh task
         let task = Task<[MCPResource], Error> {
             try await refreshResourcesInternal(refreshGeneration: refreshGeneration)
         }
 
-        // Store the task for deduplication
         resourceRefreshTask = task
 
         do {
@@ -417,13 +331,6 @@ public actor MCPClient {
     /// - Returns: An array of all available resources from all connected servers.
     /// - Throws: `MCPError` if resource discovery fails for any server.
     ///
-    /// ## Example
-    /// ```swift
-    /// // Force refresh after server-side changes
-    /// let resources = try await client.refreshResources()
-    /// print("Found \(resources.count) resources after refresh")
-    /// ```
-    ///
     /// ## Note
     /// This method resets the cache timestamp, starting a new TTL period.
     public func refreshResources() async throws -> [MCPResource] {
@@ -435,14 +342,6 @@ public actor MCPClient {
     ///
     /// After calling this method, the next call to `getAllResources()` will
     /// perform a fresh discovery of resources from all servers.
-    ///
-    /// ## Example
-    /// ```swift
-    /// await client.invalidateResourceCache()
-    /// // Next call will refresh from servers
-    /// let resources = try await client.getAllResources()
-    /// ```
-    ///
     public func invalidateResourceCache() {
         invalidateResourceCacheState()
     }
@@ -451,18 +350,6 @@ public actor MCPClient {
     ///
     /// - Parameter ttl: The cache TTL in seconds. Set to 0 to disable caching,
     ///   or `.infinity` for indefinite caching.
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Cache for 5 minutes
-    /// await client.setResourceCacheTTL(300)
-    ///
-    /// // Disable caching
-    /// await client.setResourceCacheTTL(0)
-    ///
-    /// // Cache indefinitely
-    /// await client.setResourceCacheTTL(.infinity)
-    /// ```
     public func setResourceCacheTTL(_ ttl: TimeInterval) {
         resourceCacheTTL = ttl
     }
@@ -477,14 +364,6 @@ public actor MCPClient {
     /// - Returns: The content of the resource.
     /// - Throws: `MCPError.invalidParams` only when all attempted servers report not-found.
     ///           Preserves non-not-found server errors and aggregates multiple failures.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let content = try await client.readResource(uri: "file:///config.json")
-    /// if let text = content.text {
-    ///     print("Config: \(text)")
-    /// }
-    /// ```
     public func readResource(uri: String) async throws -> MCPResourceContent {
         var notFoundServers: [String] = []
         var nonNotFoundFailures: [(serverName: String, error: Error)] = []
@@ -552,21 +431,12 @@ public actor MCPClient {
     ///           not just the last one. All servers are attempted to close
     ///           even if some fail.
     ///
-    /// ## Example
-    /// ```swift
-    /// defer {
-    ///     try? await client.closeAll()
-    /// }
-    /// // Use client...
-    /// ```
-    ///
     /// ## Error Handling
     /// If multiple servers fail to close, the thrown error contains aggregated
     /// failure information in its `data` field for debugging purposes.
     public func closeAll() async throws {
         var errors: [(serverName: String, error: Error)] = []
 
-        // Attempt to close all servers concurrently
         try await withThrowingTaskGroup(of: (String, Error?).self) { group in
             for (name, server) in servers {
                 group.addTask {
@@ -579,7 +449,6 @@ public actor MCPClient {
                 }
             }
 
-            // Collect all results (successes and failures)
             for try await (name, error) in group {
                 if let error {
                     errors.append((serverName: name, error: error))
@@ -595,7 +464,6 @@ public actor MCPClient {
         resourceCacheValid = false
         resourceCacheTimestamp = nil
 
-        // Report all errors with detailed context
         if !errors.isEmpty {
             let errorDetails = errors.map { "\($0.serverName): \($0.error.localizedDescription)" }
                 .joined(separator: "; ")
@@ -628,8 +496,6 @@ public actor MCPClient {
     private var toolCacheGeneration = 0
 
     /// Ongoing tool refresh task to prevent concurrent cache rebuilds.
-    /// Used for request deduplication - if a refresh is in progress,
-    /// subsequent calls wait for the same task instead of starting new ones.
     private var refreshTask: Task<[any AnyJSONTool], Error>?
 
     /// Cache of resources from all connected servers, keyed by resource URI.
@@ -637,27 +503,19 @@ public actor MCPClient {
     private var resourceCache: [String: MCPResource] = [:]
 
     /// Whether the resource cache is currently valid.
-    /// Set to `false` when servers are added/removed or when the cache expires.
     private var resourceCacheValid: Bool = false
 
     /// Timestamp when the resource cache was last refreshed.
-    /// Used in conjunction with `resourceCacheTTL` to determine cache expiry.
     private var resourceCacheTimestamp: Date?
 
     /// Monotonic version used to discard resource refreshes that raced with invalidation.
     private var resourceCacheGeneration = 0
 
     /// Time-to-live (TTL) for the resource cache in seconds.
-    /// Resources are cached for this duration before automatic invalidation.
     /// Default: 60 seconds (resources change more frequently than tools).
-    ///
-    /// Set to `0` to disable caching entirely.
-    /// Set to `.infinity` for indefinite caching (until manual invalidation).
     private var resourceCacheTTL: TimeInterval = 60
 
     /// Ongoing resource refresh task to prevent concurrent cache rebuilds.
-    /// Used for request deduplication - if a refresh is in progress,
-    /// subsequent calls wait for the same task instead of starting new ones.
     private var resourceRefreshTask: Task<[MCPResource], Error>?
 
     private func invalidateToolCacheState() {
@@ -676,7 +534,6 @@ public actor MCPClient {
     /// Internal method that performs the actual resource discovery and cache update.
     /// This is called by both `getAllResources()` and `refreshResources()`.
     private func refreshResourcesInternal(refreshGeneration: Int? = nil) async throws -> [MCPResource] {
-        // Collect resources from all servers
         var discoveredResources: [String: MCPResource] = [:]
         for (_, server) in servers {
             let capabilities = await server.capabilities
@@ -686,7 +543,6 @@ public actor MCPClient {
 
             let resources = try await server.listResources()
             for resource in resources {
-                // Use URI as the key since it uniquely identifies the resource
                 discoveredResources[resource.uri] = resource
             }
         }
@@ -706,29 +562,23 @@ public actor MCPClient {
         let server: any MCPServerConnection
     }
 
+    /// Reserves a tool name that model providers accept: ASCII letters, digits,
+    /// `_` and `-`, at most 64 characters.
     private func reserveUniqueToolName(
         preferred: String,
-        serverName: String,
-        baseName: String,
         usedNames: inout Set<String>
     ) -> String {
-        if usedNames.insert(preferred).inserted {
-            return preferred
-        }
-
+        let allowed = String(preferred.map { character in
+            character.isASCII && (character.isLetter || character.isNumber || character == "-") ? character : "_"
+        })
+        var candidate = String(allowed.prefix(64))
         var suffix = 2
-        let maxSuffix = 10_000
-        while suffix <= maxSuffix {
-            let candidate = "\(serverName).\(baseName)#\(suffix)"
-            if usedNames.insert(candidate).inserted {
-                return candidate
-            }
+        while !usedNames.insert(candidate).inserted {
+            let ending = "_\(suffix)"
+            candidate = allowed.prefix(64 - ending.count) + ending
             suffix += 1
         }
-        // Fallback: use UUID to guarantee uniqueness
-        let fallback = "\(serverName).\(baseName)#\(UUID().uuidString)"
-        usedNames.insert(fallback)
-        return fallback
+        return candidate
     }
 
     private func isResourceNotFound(_ error: Error) -> Bool {

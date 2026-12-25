@@ -6,7 +6,6 @@ actor CertifiedTextOnlyProvider: TextOnlyBackend {
     enum Mode: Sendable {
         case alwaysToolEnvelope
         case toolThenAnswer
-        case toolThenStructuredAnswer(String)
         case finalAnswer(String)
     }
 
@@ -30,11 +29,6 @@ actor CertifiedTextOnlyProvider: TextOnlyBackend {
                 return toolEnvelopeResponse(for: prompt)
             }
             return "Final answer: HELLO"
-        case .toolThenStructuredAnswer(let answer):
-            if invocationCount == 1 {
-                return toolEnvelopeResponse(for: prompt)
-            }
-            return answer
         case .finalAnswer(let answer):
             return answer
         }
@@ -276,21 +270,6 @@ enum ProviderCertificationHarness {
         let messageCalls = await backingProvider.toolCallMessageCalls
         let replayMessages = try #require(messageCalls.last?.messages)
         return TranscriptReplayOutcome(transcript: transcript, replayMessages: replayMessages)
-    }
-
-    static func certifyTimeout(using provider: any InferenceProvider) async throws -> AgentError {
-        let agent = try Agent(
-            configuration: .default.timeout(.milliseconds(50)),
-            inferenceProvider: provider
-        )
-
-        do {
-            _ = try await agent.run("This should time out.")
-            Issue.record("Expected timeout but run completed successfully")
-            return .internalError(reason: "Timeout unexpectedly succeeded")
-        } catch let error as AgentError {
-            return error
-        }
     }
 
     static func certifyCancellation(using provider: any InferenceProvider) async throws -> AgentError {

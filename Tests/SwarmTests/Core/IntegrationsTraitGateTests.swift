@@ -55,8 +55,8 @@ struct IntegrationsTraitGateTests {
     @Test("durable checkpoint factories warn immediately and execute throws the remedy on lean")
     func durableCheckpointingFailsEarly() async throws {
         IntegrationsTraitTesting.reset()
-        #expect(WorkflowCheckpointing.isAvailable == IntegrationsTrait.isEnabled)
-        #expect(Workflow.Durable.isAvailable == IntegrationsTrait.isEnabled)
+        #expect(WorkflowCheckpointing.isAvailable == DurableTrait.isEnabled)
+        #expect(Workflow.Durable.isAvailable == DurableTrait.isEnabled)
 
         _ = WorkflowCheckpointing.inMemory()
         let workflow = Workflow()
@@ -67,14 +67,14 @@ struct IntegrationsTraitGateTests {
                 store: .fileSystem(directory: FileManager.default.temporaryDirectory)
             )
 
-        #if SWARM_INTEGRATIONS
+        #if SWARM_DURABLE
         #expect(IntegrationsTraitTesting.warnings.isEmpty)
         #else
         #expect(
             IntegrationsTraitTesting.warnings.contains { warning in
                 warning.contains("Durable workflow checkpointing")
-                    && warning.contains("--traits Integrations")
-                    && warning.contains("traits: [\"Integrations\"]")
+                    && warning.contains("--traits Durable")
+                    && warning.contains("traits: [\"Durable\"]")
             }
         )
 
@@ -84,9 +84,9 @@ struct IntegrationsTraitGateTests {
         } catch let error as WorkflowError {
             let description = error.localizedDescription
             #expect(description.contains("Durable workflow execution"))
-            #expect(description.contains("Integrations trait"))
-            #expect(description.contains("--traits Integrations"))
-            #expect(description.contains("traits: [\"Integrations\"]"))
+            #expect(description.contains("Durable trait"))
+            #expect(description.contains("--traits Durable"))
+            #expect(description.contains("traits: [\"Durable\"]"))
         }
         #endif
     }
@@ -107,14 +107,5 @@ struct IntegrationsTraitGateTests {
             )
             #endif
         }
-    }
-
-    @Test("Memory.vector is not trait-gated")
-    func vectorMemoryIsAvailableWithoutIntegrations() async {
-        let memory: VectorMemory = .vector(
-            embeddingProvider: MockEmbeddingProvider(),
-            similarityThreshold: 0.75
-        )
-        #expect(await memory.isEmpty)
     }
 }

@@ -5,8 +5,6 @@
 
 import Foundation
 
-// MARK: - AgentEvent
-
 /// Events emitted during agent execution, used for streaming responses.
 ///
 /// `AgentEvent` is organized into five nested namespaces so consumers can
@@ -29,8 +27,6 @@ import Foundation
 /// }
 /// ```
 public enum AgentEvent: Sendable {
-
-    // MARK: - New V3 Nested Cases
 
     /// Agent lifecycle events (start, complete, fail, cancel, guardrail, iteration).
     case lifecycle(Lifecycle)
@@ -87,10 +83,11 @@ public enum AgentEvent: Sendable {
         /// A tool call failed.
         case failed(call: ToolCall, error: AgentError)
 
-        /// A durable run paused for human approval of a tool call.
+        /// A tool call waits for approval. It has not run.
         ///
-        /// Emitted instead of executing the tool. The call has not run; approve
-        /// it with `DurableWorkflow.resume(decision:from:)`.
+        /// The handler of ``Agent/withToolApproval(_:)`` answers it. A durable
+        /// workflow pauses instead: approve the call with
+        /// `DurableWorkflow.resume(decision:from:)`.
         case approvalRequested(call: ToolCall)
 
         /// Builds ``completed(call:result:)`` from a paired invocation.
@@ -169,8 +166,6 @@ public enum AgentEvent: Sendable {
 
 }
 
-// MARK: - GuardrailType
-
 /// Type of guardrail check.
 public enum GuardrailType: String, Sendable, Codable {
     case input
@@ -188,8 +183,6 @@ public enum MemoryOperation: String, Sendable, Codable {
     case search
     case clear
 }
-
-// MARK: - ToolCall
 
 /// Represents a tool call made by the agent.
 ///
@@ -261,8 +254,6 @@ public struct ToolCall: Sendable, Equatable, Identifiable, Codable {
     }
 }
 
-// MARK: - ToolResult
-
 /// Represents the result of a tool execution.
 ///
 /// `ToolResult` is a closed outcome: execution either succeeded with a value or
@@ -270,9 +261,7 @@ public struct ToolCall: Sendable, Equatable, Identifiable, Codable {
 /// timing and correlation stay available on both paths.
 ///
 /// Construct values with ``success(callId:output:duration:)`` or
-/// ``failure(callId:error:duration:)``. Compatibility accessors
-/// (``isSuccess``, ``output``, ``errorMessage``) preserve the previous
-/// stored-property surface for observers, event streams, and tests.
+/// ``failure(callId:error:duration:)``.
 ///
 /// | Outcome | ``isSuccess`` | ``output`` | ``errorMessage`` |
 /// |---------|---------------|------------|------------------|
@@ -390,15 +379,11 @@ public struct ToolResult: Sendable, Equatable, Codable {
     }
 }
 
-// MARK: - ToolCall + CustomStringConvertible
-
 extension ToolCall: CustomStringConvertible {
     public var description: String {
         "ToolCall(\(toolName), args: \(arguments))"
     }
 }
-
-// MARK: - ToolResult + CustomStringConvertible
 
 extension ToolResult: CustomStringConvertible {
     public var description: String {

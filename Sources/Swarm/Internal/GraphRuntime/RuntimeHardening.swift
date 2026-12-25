@@ -1,17 +1,13 @@
 // P2-1 grandfather: split pending; new files are gated at 1000 lines.
 // swiftlint:disable file_length
-#if SWARM_INTEGRATIONS
+#if SWARM_DURABLE
 import Foundation
 import HiveCore
-
-// MARK: - EventSchemaVersion
 
 enum EventSchemaVersion: Sendable {
     static let metadataKey = "hive.eventSchemaVersion"
     static let current = "hsw.v1"
 }
-
-// MARK: - HiveCheckpointQueryCapability
 
 enum HiveCheckpointQueryCapability: Sendable, Equatable {
     case unavailable
@@ -19,16 +15,12 @@ enum HiveCheckpointQueryCapability: Sendable, Equatable {
     case queryable
 }
 
-// MARK: - HiveStateSnapshotSource
-
 enum HiveStateSnapshotSource: Sendable, Equatable {
     case memory
     case checkpoint
     case memoryAndCheckpoint
     case trackerOnly
 }
-
-// MARK: - GraphRuntimeFrontierSummary
 
 struct GraphRuntimeFrontierSummary: Sendable, Equatable {
     struct Entry: Sendable, Equatable {
@@ -58,8 +50,6 @@ struct GraphRuntimeFrontierSummary: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveRuntimeChannelStateSummary
-
 struct HiveRuntimeChannelStateSummary: Sendable, Equatable {
     struct Entry: Sendable, Equatable {
         let channelID: HiveChannelID
@@ -80,8 +70,6 @@ struct HiveRuntimeChannelStateSummary: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveRuntimeInterruptionSummary
-
 struct HiveRuntimeInterruptionSummary<Schema: HiveSchema>: Sendable, Equatable {
     let interruptID: HiveInterruptID
     let payloadHash: String?
@@ -91,8 +79,6 @@ struct HiveRuntimeInterruptionSummary<Schema: HiveSchema>: Sendable, Equatable {
         self.payloadHash = payloadHash
     }
 }
-
-// MARK: - GraphRuntimeStateSnapshot
 
 struct GraphRuntimeStateSnapshot<Schema: HiveSchema>: Sendable, Equatable {
     let threadID: HiveThreadID
@@ -128,8 +114,6 @@ struct GraphRuntimeStateSnapshot<Schema: HiveSchema>: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveCanonicalEventRecord
-
 struct HiveCanonicalEventRecord: Sendable, Codable, Equatable {
     let eventIndex: UInt64
     let stepIndex: Int?
@@ -155,8 +139,6 @@ struct HiveCanonicalEventRecord: Sendable, Codable, Equatable {
     }
 }
 
-// MARK: - HiveCanonicalTranscript
-
 struct HiveCanonicalTranscript: Sendable, Codable, Equatable {
     let schemaVersion: String
     let events: [HiveCanonicalEventRecord]
@@ -166,8 +148,6 @@ struct HiveCanonicalTranscript: Sendable, Codable, Equatable {
         self.events = events
     }
 }
-
-// MARK: - HiveDeterminismDiff
 
 struct HiveDeterminismDiff: Sendable, Equatable {
     let path: String
@@ -181,22 +161,16 @@ struct HiveDeterminismDiff: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveTranscriptCompatibilityError
-
 enum HiveTranscriptCompatibilityError: Error, Sendable, Equatable {
     case missingSchemaVersion(eventIndex: Int)
     case incompatibleSchemaVersion(expected: String, found: String, eventIndex: Int)
 }
-
-// MARK: - HiveCancelCheckpointResolution
 
 enum HiveCancelCheckpointResolution: Sendable, Equatable {
     case notCancelled
     case cancelledWithoutCheckpoint(latestCheckpointID: HiveCheckpointID?)
     case cancelledAfterCheckpointSaved(checkpointID: HiveCheckpointID)
 }
-
-// MARK: - HiveDeterminism
 
 enum HiveDeterminism {
     // MARK: Internal
@@ -662,14 +636,10 @@ enum HiveDeterminism {
     }
 }
 
-// MARK: - HiveTranscriptHashProjection
-
 private struct HiveTranscriptHashProjection: Codable, Sendable, Equatable {
     let schemaVersion: String
     let events: [HiveTranscriptHashEventRecord]
 }
-
-// MARK: - HiveTranscriptHashEventRecord
 
 private struct HiveTranscriptHashEventRecord: Codable, Sendable, Equatable {
     let stepIndex: Int?
@@ -825,7 +795,7 @@ extension GraphRunController {
         let outcome = Task<HiveRunOutcome<ChatGraph.Schema>, Error> {
             try await withTaskCancellationHandler(operation: {
                 let resolved = try await handle.outcome.value
-                await stateTracker.record(outcome: resolved, threadID: threadID, runID: handle.runID)
+                await stateTracker.record(outcome: resolved, threadID: threadID, attemptID: handle.attemptID)
                 return resolved
             }, onCancel: {
                 handle.outcome.cancel()
@@ -856,7 +826,11 @@ extension GraphRunController {
             writes: request.writes,
             options: request.options
         )
-        await stateTracker.markAttemptStarted(threadID: request.threadID, runID: handle.runID)
+        await stateTracker.markAttemptStarted(
+            threadID: request.threadID,
+            runID: handle.runID,
+            attemptID: handle.attemptID
+        )
         return decorate(handle: handle, threadID: request.threadID, eventBufferCapacity: request.options.eventBufferCapacity)
     }
 
@@ -985,7 +959,7 @@ extension GraphRunController {
                 .joined(separator: ";")
             return GraphRuntimeFrontierSummary(
                 count: checkpoint.frontier.count,
-                hash: sha256Hex(Data(digestInput.utf8)),
+                hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
                 entries: entries
             )
         }
@@ -993,7 +967,7 @@ extension GraphRunController {
         let count = fallbackCount ?? 0
         return GraphRuntimeFrontierSummary(
             count: count,
-            hash: sha256Hex(Data("count:\(count)".utf8)),
+            hash: stateSnapshotSHA256Hex(Data("count:\(count)".utf8)),
             entries: []
         )
     }
@@ -1010,7 +984,7 @@ extension GraphRunController {
                 .map { rawID, payload in
                     HiveRuntimeChannelStateSummary.Entry(
                         channelID: HiveChannelID(rawID),
-                        payloadHash: sha256Hex(payload)
+                        payloadHash: stateSnapshotSHA256Hex(payload)
                     )
                 }
                 .sorted { lhs, rhs in
@@ -1018,7 +992,7 @@ extension GraphRunController {
                 }
             let digestInput = entries.map { "\($0.channelID.rawValue)|\($0.payloadHash)" }.joined(separator: ";")
             return HiveRuntimeChannelStateSummary(
-                hash: sha256Hex(Data(digestInput.utf8)),
+                hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
                 entries: entries
             )
         }
@@ -1044,23 +1018,23 @@ extension GraphRunController {
         let entries: [HiveRuntimeChannelStateSummary.Entry] = try [
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.messagesKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.messages.encode(canonicalMessages))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.messages.encode(canonicalMessages))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.pendingToolCallsKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.pendingToolCalls.encode(store.get(ChatGraph.Schema.pendingToolCallsKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.pendingToolCalls.encode(store.get(ChatGraph.Schema.pendingToolCallsKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.finalAnswerKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.finalAnswer.encode(store.get(ChatGraph.Schema.finalAnswerKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.finalAnswer.encode(store.get(ChatGraph.Schema.finalAnswerKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.llmInputMessagesKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.llmInputMessages.encode(store.get(ChatGraph.Schema.llmInputMessagesKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.llmInputMessages.encode(store.get(ChatGraph.Schema.llmInputMessagesKey)))
             ),
             HiveRuntimeChannelStateSummary.Entry(
                 channelID: ChatGraph.Schema.membraneCheckpointDataKey.id,
-                payloadHash: sha256Hex(HiveStateSnapshotCodec.membraneCheckpointData.encode(store.get(ChatGraph.Schema.membraneCheckpointDataKey)))
+                payloadHash: stateSnapshotSHA256Hex(HiveStateSnapshotCodec.membraneCheckpointData.encode(store.get(ChatGraph.Schema.membraneCheckpointDataKey)))
             )
         ]
         let sortedEntries = entries.sorted { lhs, rhs in
@@ -1068,7 +1042,7 @@ extension GraphRunController {
         }
         let digestInput = sortedEntries.map { "\($0.channelID.rawValue)|\($0.payloadHash)" }.joined(separator: ";")
         return HiveRuntimeChannelStateSummary(
-            hash: sha256Hex(Data(digestInput.utf8)),
+            hash: stateSnapshotSHA256Hex(Data(digestInput.utf8)),
             entries: sortedEntries
         )
     }
@@ -1078,7 +1052,7 @@ extension GraphRunController {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         encoder.dataEncodingStrategy = .base64
-        return try sha256Hex(encoder.encode(payload))
+        return try stateSnapshotSHA256Hex(encoder.encode(payload))
     }
 
     // MARK: Private
@@ -1193,8 +1167,6 @@ extension HiveRuntime where Schema == ChatGraph.Schema {
     }
 }
 
-// MARK: - HiveAgentsMessageForStateHash
-
 private struct HiveAgentsMessageForStateHash: Codable, Sendable {
     let role: HiveChatRole
     let content: String
@@ -1203,8 +1175,6 @@ private struct HiveAgentsMessageForStateHash: Codable, Sendable {
     let toolCalls: [HiveToolCall]
     let op: HiveChatMessageOp?
 }
-
-// MARK: - HiveStateSnapshotCodec
 
 private enum HiveStateSnapshotCodec {
     static let messages = HiveCodableJSONCodec<[HiveAgentsMessageForStateHash]>()
@@ -1222,20 +1192,24 @@ private func hexLower(_ data: Data) -> String {
     data.map { String(format: "%02x", $0) }.joined()
 }
 
-// MARK: - HiveAgentsStateTracker
-
+/// Remembers the latest run, step, interruption and checkpoint of each thread.
+///
+/// Events and outcomes of an attempt arrive on separate tasks, so an event can come
+/// after the attempt's outcome, or after the next attempt has started. Late events
+/// must not bring back an interruption that was answered.
 actor HiveAgentsStateTracker {
     // MARK: Internal
 
-    func markAttemptStarted(threadID: HiveThreadID, runID: HiveRunID) {
+    func markAttemptStarted(threadID: HiveThreadID, runID: HiveRunID, attemptID: HiveRunAttemptID) {
         var state = states[threadID] ?? HiveTrackedThreadState()
         state.runID = runID
+        state.attemptID = attemptID
+        state.hasOutcome = false
         states[threadID] = state
     }
 
     func record(event: HiveEvent, threadID: HiveThreadID) {
-        var state = states[threadID] ?? HiveTrackedThreadState()
-        state.runID = event.id.runID
+        guard var state = states[threadID], state.attemptID == event.id.attemptID else { return }
         if let schemaVersion = event.metadata[EventSchemaVersion.metadataKey] {
             state.eventSchemaVersion = schemaVersion
         }
@@ -1247,13 +1221,13 @@ actor HiveAgentsStateTracker {
         case let .stepFinished(stepIndex, nextFrontierCount):
             state.stepIndex = stepIndex + 1
             state.frontierCount = nextFrontierCount
-        case let .runInterrupted(interruptID):
+        case let .runInterrupted(interruptID) where !state.hasOutcome:
             state.interruptID = interruptID
-        case .runResumed:
+        case .runResumed where !state.hasOutcome:
             state.interruptID = nil
-        case let .checkpointSaved(checkpointID):
+        case let .checkpointSaved(checkpointID) where !state.hasOutcome:
             state.checkpointID = checkpointID
-        case let .checkpointLoaded(checkpointID):
+        case let .checkpointLoaded(checkpointID) where !state.hasOutcome:
             state.checkpointID = checkpointID
         default:
             break
@@ -1265,10 +1239,10 @@ actor HiveAgentsStateTracker {
     func record(
         outcome: HiveRunOutcome<ChatGraph.Schema>,
         threadID: HiveThreadID,
-        runID: HiveRunID
+        attemptID: HiveRunAttemptID
     ) {
-        var state = states[threadID] ?? HiveTrackedThreadState()
-        state.runID = runID
+        guard var state = states[threadID], state.attemptID == attemptID else { return }
+        state.hasOutcome = true
 
         switch outcome {
         case let .interrupted(interruption):
@@ -1295,10 +1269,10 @@ actor HiveAgentsStateTracker {
     private var states: [HiveThreadID: HiveTrackedThreadState] = [:]
 }
 
-// MARK: - HiveTrackedThreadState
-
 struct HiveTrackedThreadState: Sendable {
     var runID: HiveRunID?
+    var attemptID: HiveRunAttemptID?
+    var hasOutcome = false
     var stepIndex: Int?
     var interruptID: HiveInterruptID?
     var checkpointID: HiveCheckpointID?

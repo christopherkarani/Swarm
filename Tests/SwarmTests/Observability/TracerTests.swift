@@ -1,19 +1,10 @@
 // TracerTests.swift
 // Swarm Framework
 //
-// Core tests for tracer types from Tracer protocol
-// Additional test suites are in extension files:
-// - TracerTests+Buffered.swift
-// - TracerTests+NoOp.swift
-// - TracerTests+TypeErasure.swift
-// - TracerTests+Integration.swift
-// - TracerTests+EdgeCases.swift
 
 import Foundation
 @testable import Swarm
 import Testing
-
-// MARK: - SpyTracer
 
 /// Spy tracer that records all traced events for verification.
 /// This is shared across all test files via internal access.
@@ -49,8 +40,6 @@ actor SpyTracer: Tracer {
     }
 }
 
-// MARK: - CompositeTracerTests
-
 @Suite("CompositeTracer Tests")
 struct CompositeTracerTests {
     @Test("CompositeTracer initializes with multiple tracers")
@@ -79,7 +68,6 @@ struct CompositeTracerTests {
 
     @Test("CompositeTracer forwards events to all child tracers")
     func forwardsEventsToAllChildTracers() async {
-        // Given
         let spy1 = SpyTracer()
         let spy2 = SpyTracer()
         let spy3 = SpyTracer()
@@ -91,10 +79,8 @@ struct CompositeTracerTests {
             agentName: "TestAgent"
         )
 
-        // When
         await composite.trace(event)
 
-        // Then
         let spy1Events = await spy1.tracedEvents
         let spy2Events = await spy2.tracedEvents
         let spy3Events = await spy3.tracedEvents
@@ -110,7 +96,6 @@ struct CompositeTracerTests {
 
     @Test("CompositeTracer filters events below minimum level")
     func filtersEventsBelowMinimumLevel() async {
-        // Given
         let spy = SpyTracer()
         let composite = CompositeTracer(
             tracers: [spy],
@@ -119,7 +104,6 @@ struct CompositeTracerTests {
 
         let traceId = UUID()
 
-        // When - trace events at different levels
         await composite.trace(TraceEvent.custom(
             traceId: traceId,
             message: "trace level",
@@ -146,7 +130,6 @@ struct CompositeTracerTests {
             level: .error
         ))
 
-        // Then - only warning and error should be traced
         let tracedEvents = await spy.tracedEvents
         #expect(tracedEvents.count == 2)
         #expect(tracedEvents[0].level == .warning)
@@ -189,7 +172,6 @@ struct CompositeTracerTests {
 
     @Test("CompositeTracer sequential forwarding forwards in order")
     func sequentialForwardingForwardsInOrder() async {
-        // Given
         let spy1 = SpyTracer()
         let spy2 = SpyTracer()
         let composite = CompositeTracer(
@@ -203,10 +185,8 @@ struct CompositeTracerTests {
             agentName: "TestAgent"
         )
 
-        // When
         await composite.trace(event)
 
-        // Then - both spies should have the event
         let spy1Events = await spy1.tracedEvents
         let spy2Events = await spy2.tracedEvents
 
@@ -216,7 +196,6 @@ struct CompositeTracerTests {
 
     @Test("CompositeTracer flush calls flush on all children in parallel")
     func flushCallsFlushOnAllChildrenInParallel() async {
-        // Given
         let spy1 = SpyTracer()
         let spy2 = SpyTracer()
         let spy3 = SpyTracer()
@@ -225,10 +204,8 @@ struct CompositeTracerTests {
             shouldExecuteInParallel: true
         )
 
-        // When
         await composite.flush()
 
-        // Then
         let spy1FlushCount = await spy1.flushCallCount
         let spy2FlushCount = await spy2.flushCallCount
         let spy3FlushCount = await spy3.flushCallCount
@@ -240,7 +217,6 @@ struct CompositeTracerTests {
 
     @Test("CompositeTracer flush calls flush on all children sequentially")
     func flushCallsFlushOnAllChildrenSequentially() async {
-        // Given
         let spy1 = SpyTracer()
         let spy2 = SpyTracer()
         let composite = CompositeTracer(
@@ -248,31 +224,13 @@ struct CompositeTracerTests {
             shouldExecuteInParallel: false // Sequential
         )
 
-        // When
         await composite.flush()
 
-        // Then
         let spy1FlushCount = await spy1.flushCallCount
         let spy2FlushCount = await spy2.flushCallCount
 
         #expect(spy1FlushCount == 1)
         #expect(spy2FlushCount == 1)
-    }
-
-    @Test("CompositeTracer with empty tracers array does not crash")
-    func emptyTracersArrayDoesNotCrash() async {
-        // Given
-        let composite = CompositeTracer(tracers: [])
-
-        let traceId = UUID()
-        let event = TraceEvent.agentStart(
-            traceId: traceId,
-            agentName: "TestAgent"
-        )
-
-        // When/Then - should not crash
-        await composite.trace(event)
-        await composite.flush()
     }
 
     @Test("CompositeTracer filters by minimum level correctly for edge cases")

@@ -37,7 +37,6 @@ enum PromptToolPromptBuilder {
         tools: [ToolSchema],
         context: PromptToolCallingContext,
         structuredOutput: StructuredOutputRequest? = nil,
-        maxToolDefTokens _: Int = 200
     ) -> String {
         guard !tools.isEmpty else {
             if let structuredOutput {
@@ -226,38 +225,6 @@ enum PromptToolParser {
             return parsedCandidates.first
         }
         return nil
-    }
-
-    /// Debug: traces why a candidate failed to parse as a valid tool call.
-    private static func debugParseFailure(
-        _ candidate: String,
-        availableTools: [ToolSchema],
-        context: PromptToolCallingContext
-    ) -> String {
-        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.first != "{" || trimmed.last != "}" {
-            return "candidate doesn't start/end with braces: first=\(String(trimmed.prefix(1))), last=\(String(trimmed.suffix(1)))"
-        }
-        guard let data = trimmed.data(using: .utf8) else {
-            return "failed to encode as UTF-8 data"
-        }
-        guard let jsonObject = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return "failed to deserialize JSON"
-        }
-        guard let envelope = jsonObject[PromptToolCallingContext.envelopeKey] as? [String: Any] else {
-            return "missing envelope key '\(PromptToolCallingContext.envelopeKey)'; keys=\(jsonObject.keys.joined(separator: ", "))"
-        }
-        guard let nonce = envelope["nonce"] as? String else {
-            return "missing nonce in envelope"
-        }
-        if nonce != context.nonce {
-            return "nonce mismatch: got='\(nonce.prefix(8))...', expected='\(context.nonce.prefix(8))...'"
-        }
-        let toolName = envelope["tool"] as? String ?? "(nil)"
-        guard availableTools.contains(where: { $0.name == toolName }) else {
-            return "tool '\(toolName)' not in available tools: \(availableTools.map(\.name).joined(separator: ", "))"
-        }
-        return "unknown failure"
     }
 
     /// Parses an exact JSON object string into Swarm tool calls when it matches the expected envelope.

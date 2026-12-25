@@ -162,11 +162,8 @@ public actor PersistentMemory: Memory {
         await trimToMaxMessages()
     }
 
-    /// Stores messages in one batch and propagates backend errors.
+    /// Stores messages in one batch, trimming like ``store(_:)``.
     ///
-    /// Trims to ``maxMessages`` after a successful store when set. A trim
-    /// failure does not throw (the message is already stored); it is logged
-    /// and recorded in ``lastFailure``.
     /// - Throws: The backend's store error.
     public func storeAll(_ messages: [MemoryMessage]) async throws {
         try await tracking(.store) {

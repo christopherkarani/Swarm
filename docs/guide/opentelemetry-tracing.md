@@ -192,9 +192,8 @@ Swarm injects W3C headers from the **current** span. The format is exactly
 `{version}-{trace-id}-{parent-id}-{flags}` (lowercase hex), for example
 `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`.
 
-Built-in Web fetches and Tavily search apply `TraceContextHeaders.current`
-automatically. Custom providers — including a future remote OpenAI-compatible
-provider — should do the same:
+Built-in Web fetches, Tavily search and `OpenAICompatibleProvider` apply
+`TraceContextHeaders.current` automatically. Custom providers should do the same:
 
 ```swift
 import Swarm
@@ -222,12 +221,15 @@ not required for Swarm's own export or `traceparent` propagation.
 ## Capture content
 
 LLM spans record request shape, provider metadata, token usage when the provider
-reports it (Foundation Models does not), output length,
+reports it (Foundation Models does so from OS 27), output length,
 and errors. They do not record prompts or model output by default.
 
 If your deployment policy allows content capture, opt in on the agent wrapper:
 
 ```swift
+import Swarm
+import SwarmOpenTelemetry
+
 let agent = try Agent(
     "Answer briefly.",
     inferenceProvider: .foundationModels()

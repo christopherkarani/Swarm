@@ -3,8 +3,10 @@
 Durable workflows persist progress to a checkpoint store and resume from a
 checkpoint ID after a crash, process restart, or an explicit
 ``DurableWorkflow/resume(_:from:)``.
-Checkpoint/resume requires the **`Integrations`** SwiftPM trait
-(`--traits Integrations` or `.package(..., traits: ["Integrations"])`).
+Checkpoint/resume requires the **`Durable`** SwiftPM trait
+(`--traits Durable` or `.package(..., traits: ["Durable"])`), new in 0.7.0. The
+`Integrations` trait includes it, along with the memory stack and web helpers. In
+0.6, use `Integrations`.
 
 ```swift
 let durable = Workflow()
@@ -42,7 +44,7 @@ middle of that step.
 
 Side effects inside a step (HTTP calls, file writes, tool invocations) must be
 **idempotent** or **externalized** behind an idempotency key. Swarm does not
-checkpoint agent session state or memory this quarter — only workflow cursor,
+checkpoint agent session state or memory — only workflow cursor,
 last step result, and the workflow signature.
 
 `.everyStep` records progress after each step. `.onCompletion` records a single
@@ -61,6 +63,7 @@ is derived from:
 `#fileID` and `#line` are **not** part of identity. Editing source so a builder
 moves to a different line does not break resume.
 
+<!-- not compiled: one step of a workflow -->
 ```swift
 // Same signature at any line number:
 .route { input in input.contains("risk") ? riskAgent : summaryAgent }
@@ -195,7 +198,8 @@ holds the paused step cursor. There is no timeout on the wait.
 
 ```swift
 do {
-    return try await durable.execute("Tear down staging")
+    let result = try await durable.execute("Tear down staging")
+    print(result.output)
 } catch let required as WorkflowApprovalRequired {
     print("Approve \(required.toolName) at step \(required.stepCursor)")
 }
@@ -217,7 +221,8 @@ only if the replay regenerates the same tool name and arguments (compared after
 the checkpoint's JSON round-trip, so `2.0` and `2` match). If a
 non-deterministic model regenerates different arguments or picks another tool,
 nothing runs and the run pauses again with a new `WorkflowApprovalRequired`
-carrying the new call. Direct (non-durable) runs never pause.
+carrying the new call. Direct (non-durable) runs never pause: they ask the
+handler of `Agent.withToolApproval(_:)`, and fail when there is none.
 
 Within one resumed execution an approval is one-shot: it is consumed by the
 first matching call, so if the step calls the same tool with the same arguments
@@ -253,15 +258,14 @@ execute twice:
   call whose arguments changed because the model answered differently on
   replay. Calls recorded during the current replay are not reused within it,
   so a repeated identical call runs, or pauses, on its own.
-- Cancelled calls are not journaled, and neither are handoffs or Membrane
-  internal tools.
+- Handoffs and Membrane internal tools are not journaled. Neither are cancelled
+  calls, except for the approved ones described below.
 - Calls made inside an agent used as a tool belong to that outer call: they
   replay only inside a re-run of the same outer call (same name and
   arguments). Once the outer call finishes, its own journal entry replaces
   them, so a later call with the same name and arguments still runs.
-- An approval counts as used only once its call is journaled. A call
-  cancelled after taking its approval (for example a parallel sibling of a
-  call that paused) keeps its approval for the next replay.
+- When a step pauses, a parallel sibling that was cancelled after taking its
+  approval keeps that approval for the next replay.
 - If replays keep pausing on other calls and never reach the call that was
   just approved (the model keeps asking for something different), the third
   such approve in a row throws `WorkflowApprovalReplayDiverged` before the
@@ -269,9 +273,13 @@ execute twice:
   approve on that run throws again, even after the step is changed, so end it
   with `.reject`; making the step deterministic only helps future runs. A
   resume that runs the call it approved resets the count.
-- A resumed step that fails without pausing (for example the inference after
-  the approved call throws) releases the pause with its journal, so retrying
-  the resume replays the calls that already ran, the approved one included.
+- A resume that ends without pausing or finishing releases the pause with the
+  resumed step's journal, so approving again replays the calls that already
+  ran, the approved one included. This covers a failure in the resumed step or
+  in a later one, cancellation, and a timeout, under both checkpoint policies.
+- If such a resume ends while an approved call is running, that call may or may
+  not have taken effect. It is journaled as a failure with an unknown outcome,
+  and running it again takes a new approval.
 - The journal is saved only when the step pauses, fails, or commits. If the
   process crashes mid-resume (or the release cannot be written), calls made
   since the pause are at-least-once: after the 10-minute claim lease expires,

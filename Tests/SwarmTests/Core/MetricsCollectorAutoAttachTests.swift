@@ -38,14 +38,4 @@ struct MetricsCollectorAutoAttachTests {
         #expect(snapshot.successfulExecutions == 1)
         #expect(snapshot.failedExecutions == 0)
     }
-
-    @Test("Builder method is additive and does not mutate the original")
-    func builderIsAdditive() {
-        let original = AgentConfiguration.default
-        let enabled = original.autoAttachMetricsCollector(true)
-
-        #expect(original.autoAttachMetricsCollector == false)
-        #expect(enabled.autoAttachMetricsCollector == true)
-        #expect(enabled.maxIterations == original.maxIterations)
-    }
 }

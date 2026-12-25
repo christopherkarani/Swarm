@@ -40,7 +40,7 @@ import Foundation
 ///     traceId: traceId,
 ///     agentName: "MyAgent"
 /// ))
-/// // Output: [2024-12-12T10:30:45Z] [INFO] agentStart agent=MyAgent LegacyAgent started
+/// // Output: [2024-12-12T10:30:45Z] [INFO] agentStart agent=MyAgent Agent started
 /// ```
 public actor ConsoleTracer: Tracer {
     // MARK: Public
@@ -63,65 +63,51 @@ public actor ConsoleTracer: Tracer {
         self.includeTimestamp = includeTimestamp
         self.includeSource = includeSource
 
-        // Configure ISO8601 date formatter
         dateFormatter = ISO8601DateFormatter()
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
     public func trace(_ event: TraceEvent) async {
-        // Filter events below minimum level
         guard event.level >= minimumLevel else { return }
 
-        // Build the formatted output
         var parts: [String] = []
 
-        // Add timestamp if enabled
         if includeTimestamp {
             let timestamp = dateFormatter.string(from: event.timestamp)
             parts.append("[\(timestamp)]")
         }
 
-        // Add level with color
         let levelIndicator = formatLevel(event.level)
         parts.append(levelIndicator)
 
-        // Add event kind indicator
         let kindIndicator = formatKind(event.kind)
         parts.append(kindIndicator)
 
-        // Add agent name if present
         if let agentName = event.agentName {
             parts.append("agent=\(agentName)")
         }
 
-        // Add tool name if present
         if let toolName = event.toolName {
             parts.append("tool=\(toolName)")
         }
 
-        // Add message
         parts.append(TraceEventPublicLogSanitizer.message(for: event))
 
-        // Add duration if present
         if let duration = event.duration {
             parts.append("(\(String(format: "%.2f", duration * 1000))ms)")
         }
 
-        // Add source location if enabled and present
         if includeSource, let source = event.source {
             parts.append("[\(source.filename):\(source.line)]")
         }
 
-        // Join parts and log
         let output = parts.joined(separator: " ")
         Log.tracing.info("\(output)")
 
-        // Print error details if present
         if let error = event.error {
             printError(error)
         }
 
-        // Print metadata if not empty
         if !event.metadata.isEmpty {
             printMetadata(TraceEventPublicLogSanitizer.metadata(for: event))
         }
@@ -129,19 +115,14 @@ public actor ConsoleTracer: Tracer {
 
     // MARK: Private
 
-    /// The minimum event level to display. Events below this level are filtered out.
     private let minimumLevel: EventLevel
 
-    /// Whether to colorize output using ANSI escape codes.
     private let colorized: Bool
 
-    /// Whether to include timestamps in output.
     private let includeTimestamp: Bool
 
-    /// Whether to include source location (file:line) in output.
     private let includeSource: Bool
 
-    /// The date formatter used for timestamps.
     private let dateFormatter: ISO8601DateFormatter
 
     // MARK: - Formatting Helpers
@@ -247,8 +228,8 @@ public actor ConsoleTracer: Tracer {
 /// ## Example Output
 ///
 /// ```
-/// [2024-12-12T10:30:45Z] ✨ [INFO] ▶️ LegacyAgent Started
-///   📛 LegacyAgent: MyAgent
+/// [2024-12-12T10:30:45Z] ✨ [INFO] ▶️ Agent Started
+///   📛 Agent: MyAgent
 ///   🆔 Trace: 123e4567-e89b-12d3-a456-426614174000
 ///
 /// [2024-12-12T10:30:46Z] 🔍 [DEBUG] 🔧 Tool Call
@@ -361,7 +342,7 @@ package actor PrettyConsoleTracer: Tracer {
     private func printDetails(_ event: TraceEvent) {
         // Print agent name if present
         if let agentName = event.agentName {
-            Log.tracing.debug("  📛 LegacyAgent: \(agentName)")
+            Log.tracing.debug("  📛 Agent: \(agentName)")
         }
 
         // Print tool name if present
@@ -439,16 +420,16 @@ package actor PrettyConsoleTracer: Tracer {
         switch kind {
         case .agentStart:
             emoji = "▶️"
-            text = "LegacyAgent Started"
+            text = "Agent Started"
         case .agentComplete:
             emoji = "✅"
-            text = "LegacyAgent Completed"
+            text = "Agent Completed"
         case .agentError:
             emoji = "❌"
-            text = "LegacyAgent Error"
+            text = "Agent Error"
         case .agentCancelled:
             emoji = "⏹️"
-            text = "LegacyAgent Cancelled"
+            text = "Agent Cancelled"
         case .toolCall:
             emoji = "🔧"
             text = "Tool Call"

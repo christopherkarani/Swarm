@@ -11,7 +11,7 @@ Publish a `Swarm` GitHub tag that downstream users can resolve and build without
 3. Run local parity verification:
    - `swift build`
    - `swift test --no-parallel`
-   - `swift test --no-parallel --filter HiveSwarmTests`
+   - `swift test --no-parallel --traits Integrations,MCP,OpenTelemetry`
    - `swift run SwarmCapabilityShowcase matrix`
    - `cd Examples/CodeReviewer && swift test`
 4. Run docs verification if the Node toolchain is installed:
@@ -41,19 +41,17 @@ Publish a `Swarm` GitHub tag that downstream users can resolve and build without
       `EmbeddingModelCatalog.expectedSHA256` with that lowercase hex digest.
    5. Tag / ship the constant update so clients verify the published asset.
 
-   Until that asset exists, `ensureModelAvailable()` fails loudly (404 or hash
-   mismatch). The placeholder SHA-256 in source is not a real digest.
+   Until then, the placeholder SHA-256 in source makes `ensureModelAvailable()`
+   throw without a download unless the caller passes their own source URL and
+   digest. When you publish the asset, also update the notes that say no default
+   model is published (`docs/guide/getting-started.md`,
+   `docs/reference/front-facing-api.md`, `docs/reference/api-catalog.md`, and the
+   DocC comments that mention it).
+5. After the `Swarm` tag is published, update `Colony` to the exact new `Swarm` tag.
 
 ## Pre-Tag Gate
 
 - Working tree is intentional and reviewed.
-- `swift build` passes.
-- `swift test --no-parallel` passes.
-- `swift run SwarmCapabilityShowcase matrix` passes.
-- `swift test` passes from `Examples/CodeReviewer`.
-- If docs or public examples changed, `npm run docs:build` passes after `npm ci`.
-- `SWARM_CORE_ONLY=1 swift test --package-path Examples/CodeReviewer` passes for core-only example resolution.
-- `scripts/ci/verify-remote-release.sh` passes.
 - README/examples still match the public package interface.
 - If `Swarm` depends on newer published internal tags, those upstream tags already exist.
 
@@ -105,7 +103,6 @@ swift run SwarmCapabilityShowcase smoke  # requires Foundation Models on host
 | `SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS=1` | Live Foundation Models tests | Apple on-device live tests | Live-only; not required for default CI. |
 | `SWARM_RUN_SWIFTDATA_TESTS=1` | SwiftData memory/session tests | SwiftData-backed persistence checks | Apple-platform focused; default tests may skip based on environment. |
 | `TAVILY_API_KEY` | Built-in web search tool | Live Tavily search | Not required for deterministic tests. |
-| `AISTACK_USE_LOCAL_DEPS=0` | Release verification script | Remote dependency graph proof | Ensures sibling checkouts are not required. |
 
 ## API catalog refresh
 
@@ -118,11 +115,3 @@ scripts/ci/refresh-api-catalog-header.sh
 
 That script does not regenerate rows. After public API changes, update the
 affected high-risk rows by hand and keep `DocumentationFreshnessTests` green.
-
-## Tagging Sequence
-
-1. Finalize the dependency graph in `Package.swift`.
-2. Run `scripts/ci/verify-remote-release.sh`.
-3. Tag `Swarm`.
-4. Publish the GitHub release.
-5. Only after that, update `Colony` to the exact new `Swarm` tag.

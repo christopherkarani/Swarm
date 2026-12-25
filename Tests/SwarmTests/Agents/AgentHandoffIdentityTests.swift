@@ -12,7 +12,7 @@ struct AgentHandoffIdentityTests {
         #expect(throws: AgentError.duplicateHandoffToolName(name: "handoff_to_agent")) {
             _ = try Agent(
                 instructions: "triage",
-                handoffAgents: [billing, support]
+                handoffs: [billing.asHandoff(), support.asHandoff()]
             )
         }
     }
@@ -31,25 +31,6 @@ struct AgentHandoffIdentityTests {
                 ]
             )
         }
-    }
-
-    @Test("Unique handoff name overrides succeed")
-    func uniqueHandoffNameOverridesSucceed() throws {
-        let billing = try Agent("billing")
-        let support = try Agent("support")
-
-        let triage = try Agent(
-            "triage",
-            handoffs: [
-                AnyHandoffConfiguration(targetAgent: billing, toolNameOverride: "handoff_to_billing"),
-                AnyHandoffConfiguration(targetAgent: support, toolNameOverride: "handoff_to_support"),
-            ]
-        )
-
-        #expect(triage.handoffs.map(\.effectiveToolName) == [
-            "handoff_to_billing",
-            "handoff_to_support",
-        ])
     }
 
     @Test("Disabled tool names still collide with handoffs")
@@ -88,6 +69,20 @@ struct AgentHandoffIdentityTests {
                 ]
             )
         }
+    }
+
+    @Test("A target's configured name becomes the tool name and description")
+    func configuredNameNamesTheHandoff() throws {
+        func handoff(named name: String) throws -> AnyHandoffConfiguration {
+            let target = try Agent("Help.", configuration: AgentConfiguration.default.name(name))
+            return AnyHandoffConfiguration(targetAgent: target)
+        }
+
+        #expect(try handoff(named: "Billing Support").effectiveToolName == "handoff_to_billing_support")
+        #expect(try handoff(named: "Billing Support").effectiveToolDescription == "Hand off execution to Billing Support")
+        #expect(try handoff(named: "refundDesk (EU)").effectiveToolName == "handoff_to_refund_desk_eu")
+        #expect(try handoff(named: "支付").effectiveToolName == "handoff_to_agent")
+        #expect(try handoff(named: String(repeating: "a", count: 90)).effectiveToolName.count == 64)
     }
 
     @Test("Typed and erased effectiveToolName project HandoffToolName")

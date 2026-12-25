@@ -15,7 +15,7 @@ import Foundation
 /// HTTPMCPServer speaks the streamable HTTP transport: JSON-RPC over POST
 /// with `Accept: application/json, text/event-stream`, `MCP-Protocol-Version`,
 /// and `MCP-Session-Id` when the server assigns one. Responses may be a
-/// JSON body or an SSE `data:` event. The client negotiates protocol version
+/// JSON body or an SSE stream that also holds other messages. The client negotiates protocol version
 /// on initialize and fails loudly on unsupported servers.
 ///
 /// ## Example Usage
@@ -50,8 +50,6 @@ import Foundation
 /// HTTPMCPServer is implemented as an actor, ensuring thread-safe access
 /// to mutable state such as cached capabilities.
 public actor HTTPMCPServer: MCPServerConnection {
-    // MARK: Public
-
     // MARK: - Public Properties
 
     /// The name of this MCP server.
@@ -200,18 +198,11 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Returns: An array of tool schemas describing available tools.
     /// - Throws: `MCPError` if the request fails.
     public func listTools() async throws -> [ToolSchema] {
-        let request = try MCPRequest(method: "tools/list")
-        let response = try await sendRequest(request)
-
-        if let error = response.error {
-            throw MCPError(code: error.code, message: error.message, data: error.data)
-        }
-
-        guard let result = response.result else {
-            throw MCPError.internalError("No result in tools/list response")
-        }
-
-        return try MCPWireCodec.parseTools(from: result)
+        try await MCPWireCodec.listAll(
+            method: "tools/list",
+            send: { try await result(of: $0) },
+            parse: MCPWireCodec.parseTools
+        )
     }
 
     /// Calls a tool and returns unwrapped content blocks.
@@ -246,18 +237,11 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// - Returns: An array of resource metadata objects.
     /// - Throws: `MCPError` if the request fails.
     public func listResources() async throws -> [MCPResource] {
-        let request = try MCPRequest(method: "resources/list")
-        let response = try await sendRequest(request)
-
-        if let error = response.error {
-            throw MCPError(code: error.code, message: error.message, data: error.data)
-        }
-
-        guard let result = response.result else {
-            throw MCPError.internalError("No result in resources/list response")
-        }
-
-        return try MCPWireCodec.parseResources(from: result)
+        try await MCPWireCodec.listAll(
+            method: "resources/list",
+            send: { try await result(of: $0) },
+            parse: MCPWireCodec.parseResources
+        )
     }
 
     /// Reads the content of a resource from the MCP server.
@@ -312,6 +296,17 @@ public actor HTTPMCPServer: MCPServerConnection {
         return try MCPWireCodec.parseResourceContent(from: result)
     }
 
+    private func result(of request: MCPRequest) async throws -> SendableValue {
+        let response = try await sendRequest(request)
+        if let error = response.error {
+            throw MCPError(code: error.code, message: error.message, data: error.data)
+        }
+        guard let result = response.result else {
+            throw MCPError.internalError("No result in \(request.method) response")
+        }
+        return result
+    }
+
     /// Closes the connection to the MCP server.
     ///
     /// Clears cached capabilities, the negotiated version, the session id,
@@ -325,17 +320,12 @@ public actor HTTPMCPServer: MCPServerConnection {
         didResolveAPIKey = false
     }
 
-    // MARK: Private
-
     // MARK: - Private Properties
 
-    /// The base URL of the MCP server.
     private let baseURL: URL
 
-    /// The URL session used for HTTP requests.
     private let session: URLSession
 
-    /// The optional API key for authentication.
     private let apiKey: String?
 
     /// Keychain (or other ``SecretStore``) pointer for the API key.
@@ -350,13 +340,10 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// Whether `apiKeyReference` has been resolved (even to `nil`).
     private var didResolveAPIKey = false
 
-    /// The request timeout interval.
     private let timeout: TimeInterval
 
-    /// The maximum number of retry attempts.
     private let maxRetries: Int
 
-    /// Cached capabilities from the server.
     private var cachedCapabilities: MCPCapabilities?
 
     /// Protocol version accepted during initialize.
@@ -365,10 +352,8 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// Streamable HTTP session identifier, when the server assigned one.
     private var cachedSessionID: String?
 
-    /// JSON encoder for requests.
     private let encoder: JSONEncoder
 
-    /// JSON decoder for responses.
     private let decoder: JSONDecoder
 
     // MARK: - Private Methods
@@ -468,7 +453,6 @@ public actor HTTPMCPServer: MCPServerConnection {
                     throw error
                 }
 
-                // Check for cancellation before sleeping
                 try Task.checkCancellation()
 
                 // Exponential backoff: 1s, 2s, 4s, etc.
@@ -495,7 +479,6 @@ public actor HTTPMCPServer: MCPServerConnection {
                     )
                 }
 
-                // Check for cancellation before sleeping
                 try Task.checkCancellation()
 
                 let delay = pow(2.0, Double(attempt))
@@ -532,8 +515,11 @@ public actor HTTPMCPServer: MCPServerConnection {
             throw MCPError(code: statusCode, message: errorMessage)
         }
 
-        let payload = try decodeHTTPBody(data, response: httpResponse)
-        return try decoder.decode(MCPResponse.self, from: payload)
+        let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type") ?? ""
+        if contentType.lowercased().contains("text/event-stream") {
+            return try MCPWireCodec.response(to: mcpRequest.id, fromSSE: data, decoder: decoder)
+        }
+        return try decoder.decode(MCPResponse.self, from: data)
     }
 
     /// Performs a single HTTP notification request to the MCP server.
@@ -630,14 +616,6 @@ public actor HTTPMCPServer: MCPServerConnection {
         if let session = response.value(forHTTPHeaderField: "MCP-Session-Id"), !session.isEmpty {
             cachedSessionID = session
         }
-    }
-
-    private func decodeHTTPBody(_ data: Data, response: HTTPURLResponse) throws -> Data {
-        let contentType = response.value(forHTTPHeaderField: "Content-Type") ?? ""
-        if contentType.lowercased().contains("text/event-stream") {
-            return try MCPWireCodec.jsonRPCPayload(fromSSE: data)
-        }
-        return data
     }
 }
 

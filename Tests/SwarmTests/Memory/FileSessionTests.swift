@@ -111,7 +111,6 @@ struct FileSessionTests {
             includingPropertiesForKeys: nil
         )
         #expect(contents.count == 1)
-        #expect(contents[0].lastPathComponent.contains("/") == false)
         let resumed = FileSession(sessionId: "../../escape", directory: directory)
         #expect(try await resumed.getAllItems().count == 1)
     }
@@ -123,7 +122,6 @@ struct FileSessionTests {
 
         let session = FileSession(sessionId: "file-corrupt", directory: directory)
         let original = Data("{{not a snapshot".utf8)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try original.write(to: session.fileURL)
 
         // The first add fails to load; the second must not treat the session
@@ -202,6 +200,39 @@ struct FileSessionTests {
         #expect(try Data(contentsOf: legacyURL) == legacyBytes)
         let slash = FileSession(sessionId: "user/1", directory: directory)
         #expect(try await slash.getAllItems().map(\.content) == ["slash history"])
+    }
+
+    @Test("Only the owner can read the file, also after an older release wrote it")
+    func fileIsPrivate() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { removeTemporaryDirectory(directory) }
+        let session = FileSession(sessionId: "private", directory: directory)
+        try await session.addItem(.user("secret"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: session.fileURL.path)
+
+        try await session.addItem(.assistant("also secret"))
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: session.fileURL.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+
+    @Test("A failed write keeps the session as it was")
+    func failedWriteKeepsItems() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { removeTemporaryDirectory(directory) }
+        let session = FileSession(sessionId: "full", directory: directory)
+        try await session.addItem(.user("first"))
+        // A folder in place of the file makes the write fail.
+        try FileManager.default.removeItem(at: session.fileURL)
+        try FileManager.default.createDirectory(
+            at: session.fileURL.appendingPathComponent("blocked"),
+            withIntermediateDirectories: true
+        )
+
+        await #expect(throws: SessionError.self) {
+            try await session.addItem(.assistant("second"))
+        }
+        #expect(try await session.getAllItems().map(\.content) == ["first"])
     }
 
     private func makeTemporaryDirectory() throws -> URL {

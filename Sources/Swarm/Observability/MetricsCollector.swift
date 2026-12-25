@@ -365,13 +365,6 @@ public actor MetricsCollector: Tracer {
         }
     }
 
-    /// Flushes any buffered events.
-    ///
-    /// Default implementation does nothing. Override if needed.
-    public func flush() async {
-        // No-op: MetricsCollector doesn't buffer events
-    }
-
     // MARK: - Snapshot
 
     /// Returns a point-in-time snapshot of all metrics.
@@ -380,7 +373,6 @@ public actor MetricsCollector: Tracer {
     ///
     /// - Returns: A metrics snapshot containing all current metrics.
     public func snapshot() -> MetricsSnapshot {
-        // Convert CircularBuffer to arrays for the snapshot
         let toolDurationArrays = toolDurations.mapValues { $0.elements }
 
         return MetricsSnapshot(
@@ -461,22 +453,16 @@ public actor MetricsCollector: Tracer {
 
     // MARK: - Execution Counters
 
-    /// Total number of agent executions started.
     private var totalExecutions: Int = 0
 
-    /// Number of successful agent executions.
     private var successfulExecutions: Int = 0
 
-    /// Number of failed agent executions.
     private var failedExecutions: Int = 0
 
-    /// Number of cancelled agent executions.
     private var cancelledExecutions: Int = 0
 
-    /// Accumulated provider-reported input tokens.
     private var inputTokens: Int = 0
 
-    /// Accumulated provider-reported output tokens.
     private var outputTokens: Int = 0
 
     // MARK: - Duration Tracking
@@ -487,13 +473,10 @@ public actor MetricsCollector: Tracer {
 
     // MARK: - Tool Metrics
 
-    /// Tool call counts by tool name.
     private var toolCalls: [String: Int] = [:]
 
-    /// Tool error counts by tool name.
     private var toolErrors: [String: Int] = [:]
 
-    /// Tool execution durations by tool name (in seconds).
     /// Uses CircularBuffer per tool to prevent unbounded memory growth.
     private var toolDurations: [String: CircularBuffer<TimeInterval>] = [:]
 

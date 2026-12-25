@@ -5,17 +5,13 @@ let package = Package(
     name: "MultiAgentPipeline",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(name: "Swarm", path: "../../", traits: ["Integrations"]),
+        .package(name: "Swarm", path: "../../", traits: ["Durable"]),
     ],
     targets: [
         .executableTarget(
             name: "MultiAgentPipeline",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/MultiAgentPipeline",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

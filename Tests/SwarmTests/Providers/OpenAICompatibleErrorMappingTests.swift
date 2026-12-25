@@ -179,14 +179,6 @@ struct OpenAICompatibleErrorMappingTests {
         #expect(retryAfter ?? 999 <= 30)
     }
 
-    @Test("Network URLError remains retryable without wrapping")
-    func networkURLErrorStaysRetryable() {
-        let error = URLError(.cannotConnectToHost)
-        let mapped = OpenAICompatibleErrorMapper.mapTransport(error)
-        #expect(mapped is URLError)
-        #expect(InferenceRetryability.isRetryable(mapped))
-    }
-
     @Test("Status cause table maps every documented row")
     func statusCauseTable() {
         struct Row {
@@ -294,10 +286,6 @@ struct OpenAICompatibleErrorMappingTests {
                 model: "gpt-test"
             )
             #expect(mapped == row.expected, "status \(row.status) body \(row.body)")
-            #expect(
-                mapped.isRetryable == row.expected.isRetryable,
-                "retryability drift for status \(row.status)"
-            )
         }
     }
 

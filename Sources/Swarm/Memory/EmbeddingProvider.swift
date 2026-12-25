@@ -58,20 +58,6 @@ import Foundation
 /// )
 /// ```
 ///
-/// ## Query vs Document Embeddings
-///
-/// Some models (like Snowflake Arctic) benefit from different processing
-/// for queries versus documents. Override ``embedQuery(_:)`` if your
-/// provider supports this optimization:
-///
-/// ```swift
-/// func embedQuery(_ query: String) async throws -> [Float] {
-///     // Add query-specific prefix if required by model
-///     let prefixed = "Represent this sentence for searching: \(query)"
-///     return try await embed(prefixed)
-/// }
-/// ```
-///
 /// - SeeAlso: ``VectorMemory``, ``EmbeddingError``, ``EmbeddingUtils``
 public protocol EmbeddingProvider: Sendable {
     /// The dimensionality of embeddings produced by this provider.
@@ -81,24 +67,12 @@ public protocol EmbeddingProvider: Sendable {
     ///
     /// This property is used by ``VectorMemory`` to validate embeddings
     /// and allocate appropriate storage.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// var dimensions: Int { 1536 }  // OpenAI text-embedding-3-small
-    /// ```
     var dimensions: Int { get }
 
     /// The model identifier used for embeddings.
     ///
     /// A human-readable string identifying the embedding model.
     /// Used for logging, diagnostics, and cache key generation.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// var modelIdentifier: String { "text-embedding-3-small" }
-    /// ```
     ///
     /// Default implementation returns `"unknown"`.
     var modelIdentifier: String { get }
@@ -108,13 +82,6 @@ public protocol EmbeddingProvider: Sendable {
     /// This is the core method that converts text into a dense vector
     /// representation. The returned vector should have length equal to
     /// ``dimensions``.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let embedding = try await provider.embed("The quick brown fox")
-    /// // embedding.count == provider.dimensions
-    /// ```
     ///
     /// - Parameter text: The text to embed.
     /// - Returns: A vector of floats representing the text's semantic meaning.
@@ -160,15 +127,6 @@ public protocol EmbeddingProvider: Sendable {
     /// Default implementation calls ``embed(_:)`` sequentially. Override
     /// this method for providers that support native batch operations.
     ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let texts = ["First document", "Second document", "Third document"]
-    /// let embeddings = try await provider.embed(texts)
-    /// // embeddings.count == 3
-    /// // embeddings[0].count == provider.dimensions
-    /// ```
-    ///
     /// - Parameter texts: Array of texts to embed.
     /// - Returns: Array of embedding vectors in the same order as input.
     /// - Throws: ``EmbeddingError`` if any embedding fails, including
@@ -180,14 +138,8 @@ public protocol EmbeddingProvider: Sendable {
 // MARK: - Default Implementations
 
 public extension EmbeddingProvider {
-    /// Default model identifier.
-    ///
-    /// Returns `"unknown"`. Override to provide a specific model name.
     var modelIdentifier: String { "unknown" }
 
-    /// Default query embedding implementation.
-    ///
-    /// Simply calls ``embed(_:)`` with the query text.
     func embedQuery(_ query: String) async throws -> [Float] {
         try await embed(query)
     }

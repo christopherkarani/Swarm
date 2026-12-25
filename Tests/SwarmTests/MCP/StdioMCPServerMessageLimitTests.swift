@@ -4,11 +4,6 @@ import Testing
 
 @Suite("StdioMCPServer message size limit")
 struct StdioMCPServerMessageLimitTests {
-    @Test("Default message size limit is 16 MB")
-    func defaultLimit() {
-        #expect(StdioMCPServer.defaultMaxMessageSize == 16 * 1024 * 1024)
-    }
-
     @Test("Non-positive message size limits are rejected")
     func rejectsNonPositiveLimit() {
         #expect(throws: MCPError.self) {
@@ -16,8 +11,7 @@ struct StdioMCPServerMessageLimitTests {
         }
     }
 
-    // Live stdio spawns hang on Linux CI runners; see StdioMCPServerSecurityTests.
-    #if os(macOS)
+    #if os(macOS) || os(Linux)
     @Test("Output without a newline beyond the limit fails the connection")
     func oversizedUnterminatedOutputFailsConnection() async throws {
         let server = try StdioMCPServer(

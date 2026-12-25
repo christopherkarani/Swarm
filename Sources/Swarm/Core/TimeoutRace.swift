@@ -2,12 +2,8 @@
 // Swarm Framework
 //
 // Shared completion machinery for async operations raced against a timeout,
-// consolidating the per-site coordinator/race classes that previously lived
-// in GuardrailRunner and Workflow+Timeout and in Agent's
-// TimedOperationCoordinator (whose owned-loop-gate deactivation now rides on
-// the `onSettle` hook). One timeout site deliberately keeps its own
-// machinery: StreamOperations.timeout(after:) is a stream-lifetime operator
-// rather than a one-shot race.
+// except StreamOperations.timeout(after:), which is a stream-lifetime operator
+// rather than a one-shot race and has its own.
 
 import Foundation
 
@@ -146,6 +142,9 @@ final class TimeoutRace<T: Sendable>: @unchecked Sendable {
 /// priority so actor-context work cannot deadlock the race; `nil` keeps the
 /// inherited-context `Task {}` flavor.
 ///
+/// `extraTime` is time that doesn't count, read again whenever the timeout is
+/// due. The race goes on until the operation has had its full `timeout`.
+///
 /// Sleep failures other than cancellation surface through the continuation;
 /// `LiveSwarmClock` suspension only ever throws `CancellationError`.
 ///
@@ -157,6 +156,7 @@ func withTimeoutRace<T: Sendable>(
     clock: any SwarmClock = LiveSwarmClock.live,
     cancelsOnParentCancellation: Bool = true,
     priority: TaskPriority? = nil,
+    extraTime: (@Sendable () -> Duration)? = nil,
     timeoutError: @autoclosure @escaping @Sendable () -> Error,
     onSettle: (@Sendable (_ error: Error?) -> Void)? = nil,
     operation: @escaping @Sendable () async throws -> T
@@ -186,6 +186,14 @@ func withTimeoutRace<T: Sendable>(
             let timeoutTask = spawn {
                 do {
                     try await clock.sleep(nanoseconds: timeout.swarmNanoseconds)
+                    var granted = Duration.zero
+                    while let extra = extraTime?(), extra > granted {
+                        // An open wait grows while this sleeps, so don't sleep
+                        // for the tiny remainders.
+                        let rest = max(extra - granted, .milliseconds(20))
+                        granted = extra
+                        try await clock.sleep(nanoseconds: rest.swarmNanoseconds)
+                    }
                 } catch is CancellationError {
                     return
                 } catch {

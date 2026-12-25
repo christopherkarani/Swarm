@@ -263,12 +263,10 @@ public struct RetryPolicy: Sendable {
 
     // MARK: Private
 
-    /// Clock used to suspend between retries. Defaults to `LiveSwarmClock`
-    /// (plain `Task.sleep`) so existing behavior is unchanged when nil.
+    /// Clock used to suspend between retries. Defaults to `LiveSwarmClock`.
     private let clock: any SwarmClock
 
-    /// Randomness source consulted by jittered backoff strategies. Defaults
-    /// to `Double.random(in:)` so existing behavior is unchanged when nil.
+    /// Randomness source for jittered backoff. Defaults to `Double.random(in:)`.
     private let randomSource: @Sendable (ClosedRange<Double>) -> Double
 
     // MARK: - Initialization
@@ -330,10 +328,7 @@ public struct RetryPolicy: Sendable {
     /// exhaustion wraps `ResilienceError.retriesExhausted`, and backoff sleeps
     /// on the injected `SwarmClock`. A server `Retry-After` hint carried by
     /// ``AgentError/rateLimitExceeded(retryAfter:)`` extends the computed
-    /// delay but never shortens it. `ChatGraph.withRetry` shares the same
-    /// total-attempt counting and keeps a local loop only for its documented
-    /// differences (verbatim rethrow, unconditional gating, different backoff
-    /// math).
+    /// delay but never shortens it.
     /// - Parameter operation: The async operation to execute.
     /// - Returns: The result of the operation.
     /// - Throws: `ResilienceError.invalidMaxAttempts` when `maxAttempts` is

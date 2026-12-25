@@ -1,8 +1,8 @@
 # Swarm CI Workflow
 # PRs run lean build/test, trait builds, and the full Integrations/MCP/
 # OpenTelemetry test lane so regressions are caught before merge. The
-# remaining deep checks (showcase matrix, CodeReviewer example, provider
-# proofs) run only on main pushes, tags, releases, or manual dispatch.
+# remaining deep checks (showcase matrix, examples) run only on main
+# pushes, tags, releases, or manual dispatch.
 
 name: Swift CI
 
@@ -59,6 +59,7 @@ jobs:
       # Cold lean proof + product-scoped build + omit-target lean tests.
       # Wipes .build/Package.resolved so cache cannot hide a cold resolve.
       - name: Lean resolve, build, and test
+        timeout-minutes: 45
         run: bash scripts/ci/lean-build-test.sh
 
       - name: Build with Integrations trait
@@ -116,6 +117,7 @@ jobs:
             linux-swift-
 
       - name: Lean resolve, build, and test
+        timeout-minutes: 45
         run: bash scripts/ci/lean-build-test.sh
 
       # Wax (Integrations) compiles a C shim against <lz4.h> and <zlib.h> on
@@ -144,6 +146,12 @@ jobs:
       - name: Linux OpenAI-compatible provider proof
         if: github.event_name != 'pull_request'
         run: SWARM_OMIT_INTEGRATION_TARGETS=1 swift test --no-parallel --filter OpenAICompatible
+
+      - name: Build the examples and run their demos
+        if: github.event_name != 'pull_request'
+        run: |
+          bash scripts/ci/check-examples.sh lean
+          bash scripts/ci/check-examples.sh integrations
 
   # Opt-in live microphone proof. Not a merge gate. Does not record samples.
   voice-live:

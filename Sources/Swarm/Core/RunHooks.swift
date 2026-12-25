@@ -28,7 +28,7 @@ import Foundation
 /// ```swift
 /// struct MyObserver: AgentObserver {
 ///     func onAgentStart(context: AgentContext?, agent: any AgentRuntime, input: String) async {
-///         print("LegacyAgent started with: \(input)")
+///         print("Agent started with: \(input)")
 ///     }
 ///
 ///     func onToolStart(context: AgentContext?, agent: any AgentRuntime, tool: any Tool, arguments: [String: SendableValue])
@@ -47,7 +47,7 @@ public protocol AgentObserver: Sendable {
     /// Called when an agent begins execution.
     ///
     /// - Parameters:
-    ///   - context: LegacyAgent context for orchestration scenarios. `nil` when the agent is run standalone
+    ///   - context: Agent context for orchestration scenarios. `nil` when the agent is run standalone
     ///     (directly via `agent.run()` rather than through an orchestrator like `SupervisorAgent`).
     ///   - agent: The agent that is starting.
     ///   - input: The input string passed to the agent.
@@ -114,10 +114,11 @@ public protocol AgentObserver: Sendable {
     ///     ``ToolResult/callId``.
     func onToolEnd(context: AgentContext?, agent: any AgentRuntime, invocation: ToolInvocation) async
 
-    /// Called when a durable run pauses for human approval of a tool call.
+    /// Called when a tool call needs approval.
     ///
-    /// The tool has not executed. Fires instead of ``onToolStart(context:agent:call:)``
-    /// for the paused call.
+    /// The tool has not executed. Fires before the handler of
+    /// ``Agent/withToolApproval(_:)`` is asked, and ``onToolStart(context:agent:call:)``
+    /// follows with the answer. A durable run pauses instead, so nothing follows.
     ///
     /// - Parameters:
     ///   - context: Optional agent context for orchestration scenarios.
@@ -212,25 +213,18 @@ public protocol AgentObserver: Sendable {
 // MARK: - AgentObserver Default Implementations
 
 public extension AgentObserver {
-    /// Default no-op implementation for agent start.
     func onAgentStart(context _: AgentContext?, agent _: any AgentRuntime, input _: String) async {}
 
-    /// Default no-op implementation for agent end.
     func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result _: AgentResult) async {}
 
-    /// Default no-op implementation for errors.
     func onError(context _: AgentContext?, agent _: any AgentRuntime, error _: Error) async {}
 
-    /// Default no-op implementation for handoffs.
     func onHandoff(context _: AgentContext?, fromAgent _: any AgentRuntime, toAgent _: any AgentRuntime) async {}
 
-    /// Default no-op implementation for tool start.
     func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async {}
 
-    /// Default no-op implementation for tool call partial updates.
     func onToolCallPartial(context: AgentContext?, agent: any AgentRuntime, update: PartialToolCallUpdate) async {}
 
-    /// Default no-op implementation for tool end.
     func onToolEnd(context: AgentContext?, agent: any AgentRuntime, result: ToolResult) async {}
 
     /// Default implementation forwards ``invocation.result`` to the result-only hook.
@@ -238,34 +232,24 @@ public extension AgentObserver {
         await onToolEnd(context: context, agent: agent, result: invocation.result)
     }
 
-    /// Default no-op implementation for tool approval requests.
     func onToolApprovalRequested(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall) async {}
 
-    /// Default no-op implementation for LLM start.
     func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [InferenceMessage]) async {}
 
-    /// Default no-op implementation for LLM end.
     func onLLMEnd(context _: AgentContext?, agent _: any AgentRuntime, response _: String, usage _: TokenUsage?) async {}
 
-    /// Default no-op implementation for guardrail triggered.
     func onGuardrailTriggered(context _: AgentContext?, guardrailName _: String, guardrailType _: GuardrailType, result _: GuardrailResult) async {}
 
-    /// Default no-op implementation for thinking.
     func onThinking(context _: AgentContext?, agent _: any AgentRuntime, thought _: String) async {}
 
-    /// Default no-op implementation for partial thinking.
     func onThinkingPartial(context _: AgentContext?, agent _: any AgentRuntime, partialThought _: String) async {}
 
-    /// Default no-op implementation for output tokens.
     func onOutputToken(context _: AgentContext?, agent _: any AgentRuntime, token _: String) async {}
 
-    /// Default no-op implementation for iteration start.
     func onIterationStart(context _: AgentContext?, agent _: any AgentRuntime, number _: Int) async {}
 
-    /// Default no-op implementation for iteration end.
     func onIterationEnd(context _: AgentContext?, agent _: any AgentRuntime, number _: Int) async {}
 
-    /// Default no-op implementation for inference retries.
     func onInferenceRetry(context _: AgentContext?, agent _: any AgentRuntime, attempt _: Int, error _: Error) async {}
 }
 
@@ -316,8 +300,6 @@ extension AgentObserver {
 /// )
 /// ```
 package struct CompositeObserver: AgentObserver {
-    // MARK: Public
-
     // MARK: - Initialization
 
     /// Creates a composite hook that delegates to multiple observer.
@@ -509,10 +491,10 @@ package struct CompositeObserver: AgentObserver {
         }
     }
 
-    // MARK: Private
+    // MARK: Internal
 
     /// The observer to delegate to.
-    private let observers: [any AgentObserver]
+    let observers: [any AgentObserver]
 }
 
 // MARK: - LoggingObserver
@@ -524,7 +506,7 @@ package struct CompositeObserver: AgentObserver {
 /// observability, and understanding agent execution flow.
 ///
 /// Log levels:
-/// - `.info`: LegacyAgent start/end, tool start/end, LLM start/end, handoff
+/// - `.info`: Agent start/end, tool start/end, LLM start/end, handoff
 /// - `.warning`: Guardrail triggered
 /// - `.error`: Error events
 ///
@@ -544,8 +526,6 @@ package struct CompositeObserver: AgentObserver {
 /// )
 /// ```
 public struct LoggingObserver: AgentObserver {
-    // MARK: Public
-
     /// Whether user and model content is written to the log.
     public let logsContent: Bool
 
@@ -567,7 +547,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent started\(contextId) - input: \(contentDescription(input))")
+        Log.agents.info("Agent started\(contextId) - input: \(contentDescription(input))")
     }
 
     public func onAgentEnd(context: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
@@ -576,7 +556,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
+        Log.agents.info("Agent completed\(contextId) - iterations: \(result.iterationCount), duration: \(result.duration), tools: \(result.toolCalls.count)")
     }
 
     public func onError(context: AgentContext?, agent _: any AgentRuntime, error: Error) async {
@@ -585,7 +565,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.error("LegacyAgent error\(contextId) - \(error.localizedDescription)")
+        Log.agents.error("Agent error\(contextId) - \(error.localizedDescription)")
     }
 
     public func onHandoff(context: AgentContext?, fromAgent: any AgentRuntime, toAgent: any AgentRuntime) async {
@@ -596,7 +576,7 @@ public struct LoggingObserver: AgentObserver {
         }
         let fromName = agentDisplayName(fromAgent)
         let toName = agentDisplayName(toAgent)
-        Log.agents.info("LegacyAgent handoff\(contextId) - from: \(fromName) to: \(toName)")
+        Log.agents.info("Agent handoff\(contextId) - from: \(fromName) to: \(toName)")
     }
 
     public func onToolStart(context: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async {
@@ -685,7 +665,7 @@ public struct LoggingObserver: AgentObserver {
         } else {
             ""
         }
-        Log.agents.info("LegacyAgent thinking\(contextId): \(contentDescription(thought))")
+        Log.agents.info("Agent thinking\(contextId): \(contentDescription(thought))")
     }
 
     public func onOutputToken(context: AgentContext?, agent _: any AgentRuntime, token: String) async {
@@ -695,9 +675,9 @@ public struct LoggingObserver: AgentObserver {
             ""
         }
         if logsContent {
-            Log.agents.debug("LegacyAgent output token\(contextId): \"\(token)\"")
+            Log.agents.debug("Agent output token\(contextId): \"\(token)\"")
         } else {
-            Log.agents.trace("LegacyAgent output token\(contextId): \(token.count) chars")
+            Log.agents.trace("Agent output token\(contextId): \(token.count) chars")
         }
     }
 
@@ -720,8 +700,6 @@ public struct LoggingObserver: AgentObserver {
             "Inference retry\(contextId) - attempt: \(attempt), error: \(error.localizedDescription)"
         )
     }
-
-    // MARK: Private
 
     // MARK: - Private Helpers
 

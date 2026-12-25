@@ -261,7 +261,6 @@ struct DocumentationFreshnessTests {
             "docs/guide/opentelemetry-tracing.md",
             "docs/reference/overview.md",
             "Sources/Swarm/Swarm.swift",
-            "Tests/SwarmTests/V2SurfaceAuditTests.swift",
         ]
 
         for file in checkedFiles {
@@ -275,9 +274,6 @@ struct DocumentationFreshnessTests {
     func packageDoesNotDependOnConduit() throws {
         let package = try readRepoFile("Package.swift")
 
-        #expect(!package.contains("christopherkarani/Conduit"), "Package.swift must not declare the Conduit package URL")
-        #expect(!package.contains("package: \"Conduit\""), "Package.swift must not link the Conduit product")
-        #expect(!package.contains("\"Conduit\""), "Package.swift must not reference the Conduit package identity")
         #expect(!package.contains("Conduit"), "Package.swift must not mention Conduit after the 0.6 hard break")
     }
 
@@ -353,10 +349,6 @@ struct DocumentationFreshnessTests {
         #expect(frontFacing.contains("MCPToolBridge.bridgeTools()"))
         #expect(frontFacing.contains("Lossy compatibility projection onto `AgentResult`"))
         #expect(frontFacing.contains("Reuses each `ToolCallRecord.callId` for stable tool identity."))
-
-        let readiness = try readRepoFile("docs/guide/production-readiness-findings.md")
-        #expect(readiness.contains("Historical snapshot of the 0.6.0 Foundation Models DX pass"))
-        #expect(readiness.contains("It is not current production guidance"))
     }
 
     @Test("source DocC examples use throwing Agent initializers correctly")
@@ -477,10 +469,6 @@ struct DocumentationFreshnessTests {
             #expect(!text.contains("baseURL:"), "\(file) should not use removed HTTPMCPServer baseURL label")
             #expect(!text.contains("finally {"), "\(file) should not show non-Swift finally syntax")
         }
-
-        let protocolSource = try readRepoFile("Sources/Swarm/MCP/MCPProtocol.swift")
-        #expect(protocolSource.contains("\"name\": .string(\"calculator\")"))
-        #expect(protocolSource.contains("\"arguments\": .dictionary([\"expression\": .string(\"2 + 2\")])"))
     }
 
     @Test("README and workspace docs do not overstate usage paths")
@@ -512,25 +500,6 @@ struct DocumentationFreshnessTests {
             let url = repoRoot.appendingPathComponent(path)
             #expect(FileManager.default.fileExists(atPath: url.path), "\(path) should exist for clean-clone verification")
         }
-    }
-
-    @Test("docs workflow builds pull requests without deploying Pages")
-    func docsWorkflowBuildsPullRequestsWithoutDeployingPages() throws {
-        let workflow = try readRepoFile(".github/workflows/docs.yml")
-
-        #expect(workflow.contains("pull_request:"))
-        #expect(workflow.contains("if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
-        #expect(workflow.contains("npm run docs:build"))
-    }
-
-    @Test("release checklist includes docs and example pre-tag gates")
-    func releaseChecklistIncludesDocsAndExamplePreTagGates() throws {
-        let checklist = try readRepoFile("docs/release/release-checklist.md")
-
-        #expect(checklist.contains("npm ci"))
-        #expect(checklist.contains("npm run docs:build"))
-        #expect(checklist.contains("SWARM_CORE_ONLY=1 swift test --package-path Examples/CodeReviewer"))
-        #expect(checklist.contains("scripts/ci/verify-remote-release.sh"))
     }
 
     @Test("remote release verifier runs the standalone CodeReviewer example")

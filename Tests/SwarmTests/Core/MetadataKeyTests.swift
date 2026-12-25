@@ -50,17 +50,6 @@ struct MetadataKeyTests {
         #expect(metadata["workflow.fallback.used"] == .bool(true))
     }
 
-    @Test("tool success writes a bool payload, not strings")
-    func toolSuccessWritesBoolPayload() {
-        var metadata: [String: SendableValue] = [:]
-        metadata[.toolSuccess] = true
-        #expect(metadata["success"] == .bool(true))
-
-        metadata[.toolSuccess] = false
-        #expect(metadata["success"] == .bool(false))
-        #expect(metadata[.toolSuccess] == false)
-    }
-
     @Test("stream event keys round-trip through string dictionaries")
     func streamEventKeysRoundTrip() {
         var payload: [String: String] = [:]
@@ -121,14 +110,6 @@ struct MetadataKeyTests {
 
     // MARK: - Legacy Raw-String Interop Tests
 
-    @Test("legacy tokenCount raw-string read observes typed legacy write")
-    func legacyRawStringReadObservesTypedWrite() {
-        var metadata: [String: SendableValue] = [:]
-        metadata[.legacyTokenCount] = 120
-
-        #expect(metadata["tokenCount"]?.intValue == 120)
-    }
-
     @Test("raw-string write observes typed read")
     func rawStringWriteObservesTypedRead() {
         var metadata: [String: SendableValue] = [
@@ -154,26 +135,6 @@ struct MetadataKeyTests {
         #expect(metadata[.durationMs] == 5.0)
     }
 
-    // MARK: - Hashable Tests
-
-    @Test("keys with equal name and value type are equal")
-    func keysWithEqualNameAndTypeAreEqual() {
-        let constructed = MetadataKey<Int>("input_tokens")
-
-        #expect(constructed == .inputTokens)
-        #expect(constructed.hashValue == MetadataKey<Int>.inputTokens.hashValue)
-        #expect(constructed != .outputTokens)
-    }
-
-    @Test("keys deduplicate inside sets")
-    func keysDeduplicateInsideSets() {
-        var seen = Set<MetadataKey<Int>>()
-        seen.insert(.inputTokens)
-        seen.insert(MetadataKey<Int>("input_tokens"))
-
-        #expect(seen.count == 1)
-    }
-
     // MARK: - Cross-Type Collision Tests
 
     @Test("same-name keys with different value types share storage and mismatched reads are nil")
@@ -195,31 +156,5 @@ struct MetadataKeyTests {
         #expect(metadata["input_tokens"] == .int(9))
         #expect(metadata[.inputTokens] == 9)
         #expect(metadata[boolView] == nil)
-    }
-}
-
-// MARK: - AgentResult Runtime Engine Access Tests
-
-@Suite("AgentResult.runtimeEngine Typed Key Tests")
-struct AgentResultRuntimeEngineTypedKeyTests {
-
-    @Test("accessor reads a value written through the typed key")
-    func accessorReadsTypedKeyWrite() {
-        var metadata: [String: SendableValue] = [:]
-        metadata[.runtimeEngine] = "graph"
-
-        let result = AgentResult(output: "hi", metadata: metadata)
-
-        #expect(result.runtimeEngine == "graph")
-    }
-
-    @Test("accessor keeps reading legacy raw-string writes")
-    func accessorReadsLegacyRawWrite() {
-        let result = AgentResult(
-            output: "hi",
-            metadata: ["runtime.engine": .string("native")]
-        )
-
-        #expect(result.runtimeEngine == "native")
     }
 }

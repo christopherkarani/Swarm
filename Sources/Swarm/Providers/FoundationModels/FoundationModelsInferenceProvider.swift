@@ -1,12 +1,7 @@
-// Grandfathered over 1000 lines: split pending; new files are gated at 1000 lines.
-// swiftlint:disable file_length
 // FoundationModelsInferenceProvider.swift
 // Swarm Framework
 //
 // First-class Apple Foundation Models inference provider.
-//
-// This is Swarm's only built-in inference backend. Tool calling uses Apple's
-// native `FoundationModels.Tool` protocol and guided generation.
 
 import Foundation
 
@@ -22,9 +17,6 @@ public struct FoundationModelsProviderConfiguration: Sendable, Equatable {
     public var prewarmOnInit: Bool
 
     /// OS 27 owned-loop reasoning overlay. Capture ignores this today.
-    ///
-    /// Mapped onto Apple `ContextOptions.ReasoningLevel` — this property is
-    /// not named `ContextOptions`.
     public var reasoningLevel: FoundationModelsReasoningLevel?
 
     /// Creates a configuration.
@@ -80,12 +72,11 @@ public struct FoundationModelsProviderConfiguration: Sendable, Equatable {
 /// Swarm tools are bridged to `FoundationModels.Tool` at request time. The model
 /// produces structured arguments via guided generation.
 ///
-/// **Capture mode (default):** capture tools record their arguments into a
-/// per-turn store and return a sentinel so Apple can invoke every tool in a
-/// parallel group. Swarm recovers **all** calls from the first `ToolCalls`
-/// group and executes them in the agent loop with guardrails, observers, and
-/// retries intact. Assistant text that accompanied those calls is preserved;
-/// sentinel-mediated final text is discarded.
+/// **Capture mode (default):** a capture tool records the model's `ToolCalls`
+/// group and then throws, which ends Apple's turn at once. Swarm recovers
+/// **all** calls of that group and executes them in the agent loop with
+/// guardrails, observers, and retries intact. Assistant text that came before
+/// the calls is preserved when Apple's transcript holds it.
 ///
 /// **Structured outputs:** ``generateStructured`` uses native guided
 /// generation (`respond(to:schema:)`) when the JSON Schema maps onto
@@ -101,10 +92,10 @@ public struct FoundationModelsProviderConfiguration: Sendable, Equatable {
 ///
 /// ## Dynamic profiles
 ///
-/// Pass a Swarm ``DynamicProfile`` to re-resolve instructions, tool filters,
-/// generation overrides, and history policy on every capture turn. That type
-/// is **not** Apple's `LanguageModelSession.DynamicProfile` (OS 27). The
-/// names overlap; the modules do not. Capture still uses the Swarm model.
+/// Pass a Swarm ``DynamicAgentProfile`` to re-resolve instructions, tool filters,
+/// generation overrides, and history policy on every capture turn. It is a
+/// Swarm type, separate from Apple's `LanguageModelSession.DynamicProfile`
+/// (OS 27). Capture still uses the Swarm model.
 /// Owned-loop renders the resolved Swarm profile onto a native Apple
 /// `LanguageModelSession(profile:)` on OS 27 without changing
 /// `.foundationModels(profile:)` call sites.
@@ -114,11 +105,11 @@ public struct FoundationModelsProviderConfiguration: Sendable, Equatable {
 /// let profile = ModeSwitchingDynamicProfile(mode: mode) { phase in
 ///     switch phase {
 ///     case .brainstorm:
-///         Profile(id: "brainstorm", instructions: "Ideate freely.",
-///                 generation: .init(temperature: 1.0))
+///         AgentProfile(id: "brainstorm", instructions: "Ideate freely.",
+///                      generation: .init(temperature: 1.0))
 ///     case .review:
-///         Profile(id: "review", instructions: "Be precise.",
-///                 history: .dropToolTranscriptAndKeepLast(count: 12))
+///         AgentProfile(id: "review", instructions: "Be precise.",
+///                      history: .dropToolTranscriptAndKeepLast(count: 12))
 ///     }
 /// }
 /// let provider: any InferenceProvider = .foundationModels(profile: profile)
@@ -137,7 +128,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     InferenceProviderMetadata
 {
     private let configuration: FoundationModelsProviderConfiguration
-    private let dynamicProfile: (any DynamicProfile)?
+    private let dynamicProfile: (any DynamicAgentProfile)?
     let sessionModel: FoundationModelsSessionModel
     private let ownsToolLoop: Bool
     let nativeSessionStore = FoundationModelsNativeSessionStore()
@@ -156,10 +147,42 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         model.availability == .available
     }
 
+    /// Why ``SystemLanguageModel/default`` can't be used right now, or `nil`
+    /// when it is available.
+    ///
+    /// ```swift
+    /// if let problem = FoundationModelsInferenceProvider.unavailability {
+    ///     showNotice(problem.message)
+    /// }
+    /// ```
+    public static var unavailability: FoundationModelsUnavailability? {
+        unavailability(of: .default)
+    }
+
+    /// Why the supplied `SystemLanguageModel` can't be used right now, or `nil`
+    /// when it is available.
+    public static func unavailability(of model: SystemLanguageModel) -> FoundationModelsUnavailability? {
+        FoundationModelsUnavailability(model.availability)
+    }
+
+    /// Why Private Cloud Compute can't be used right now, or `nil` when it is
+    /// available.
+    ///
+    /// An exhausted daily quota is not an unavailable model. Check it with
+    /// ``isPrivateCloudComputeAvailable(_:)``.
+    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
+    public static func unavailability(
+        of model: PrivateCloudComputeLanguageModel
+    ) -> FoundationModelsUnavailability? {
+        FoundationModelsUnavailability(model.availability)
+    }
+
     /// Creates a provider when Foundation Models are available; otherwise `nil`.
+    ///
+    /// Read ``unavailability(of:)-(SystemLanguageModel)`` for the reason.
     public static func ifAvailable(
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false,
         model: SystemLanguageModel = .default
     ) -> FoundationModelsInferenceProvider? {
@@ -180,7 +203,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     public static func ifAvailable(
         model: some LanguageModel,
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false
     ) -> FoundationModelsInferenceProvider? {
         guard FoundationModelsSessionModel.isAvailable(model) else { return nil }
@@ -210,7 +233,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     public static func privateCloudComputeIfAvailable(
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false,
         model: PrivateCloudComputeLanguageModel = .init()
     ) -> FoundationModelsInferenceProvider? {
@@ -234,7 +257,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     ///     ``SystemLanguageModel/default``.
     public init(
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false,
         model: SystemLanguageModel = .default
     ) {
@@ -248,7 +271,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     ///
     /// Use ``PrivateCloudComputeLanguageModel`` or any other
     /// `FoundationModels.LanguageModel`. This does not accept a Swarm
-    /// ``DynamicProfile`` in the `model` position — pass that as `profile:`.
+    /// ``DynamicAgentProfile`` in the `model` position — pass that as `profile:`.
     ///
     /// `ifAvailable(model:)` returns `nil` when the concrete model's
     /// `availability` is not `.available`. It does not silently fall back
@@ -257,7 +280,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
     public init(
         model: some LanguageModel,
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false
     ) {
         self.configuration = configuration
@@ -282,6 +305,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
             .conversationMessages,
             .nativeToolCalling,
             .structuredOutputs,
+            .emptyToolLists,
         ]
         if sessionModel.runsOnDevice {
             capabilities.insert(.privateInference)
@@ -306,40 +330,45 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         options: InferenceOptions
     ) -> AsyncThrowingStream<String, Error> {
         let resolved = resolveTurn(messages: messages, tools: [], options: options)
-        let generationOptions = makeGenerationOptions(from: resolved.options)
+        let generationOptions = makeGenerationOptions(from: resolved.options, hasTools: false)
         return StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { continuation in
-            let fitted = await PromptEnvelope.enforce(
-                messages: resolved.messages,
-                profile: envelopeProfile
-            )
-            let (session, promptText, promptImages) = makeCaptureTurn(
-                tools: [],
-                messages: fitted,
-                flattenTools: [],
-                instructions: resolved.instructions,
-                options: resolved.options
-            )
+            try requireAvailableModel()
+            var previous = ""
             do {
-                var previous = ""
-                let promptStream = captureStream(
-                    session: session,
-                    text: promptText,
-                    images: promptImages,
-                    options: generationOptions
+                try await FoundationModelsContextBudget.withOverflowRetry(
+                    messages: resolved.messages,
+                    profile: envelopeProfile(options: resolved.options),
+                    // The caller already has the first tokens, so a second
+                    // attempt would repeat them.
+                    canRetry: { previous.isEmpty },
+                    attempt: { fitted in
+                        let (session, promptText, promptImages) = makeCaptureTurn(
+                            tools: [],
+                            messages: fitted,
+                            flattenTools: [],
+                            options: resolved.options
+                        )
+                        let promptStream = captureStream(
+                            session: session,
+                            text: promptText,
+                            images: promptImages,
+                            options: generationOptions
+                        )
+                        for try await snapshot in promptStream {
+                            let current = snapshot.content
+                            let delta: String
+                            if current.hasPrefix(previous) {
+                                delta = String(current.dropFirst(previous.count))
+                            } else {
+                                delta = current
+                            }
+                            previous = current
+                            if !delta.isEmpty {
+                                continuation.yield(delta)
+                            }
+                        }
+                    }
                 )
-                for try await snapshot in promptStream {
-                    let current = snapshot.content
-                    let delta: String
-                    if current.hasPrefix(previous) {
-                        delta = String(current.dropFirst(previous.count))
-                    } else {
-                        delta = current
-                    }
-                    previous = current
-                    if !delta.isEmpty {
-                        continuation.yield(delta)
-                    }
-                }
                 continuation.finish()
             } catch is CancellationError {
                 throw AgentError.cancelled
@@ -366,16 +395,11 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
 
     public func generate(messages: [InferenceMessage], options: InferenceOptions) async throws -> String {
         let resolved = resolveTurn(messages: messages, tools: [], options: options)
-        let generationOptions = makeGenerationOptions(from: resolved.options)
-        let turn = try await respondWithContextRecovery(
+        return try await captureResponse(
             messages: resolved.messages,
             tools: [],
-            flattenTools: [],
-            instructions: resolved.instructions,
-            options: resolved.options,
-            generationOptions: generationOptions
-        )
-        return turn.content
+            options: resolved.options
+        ).content ?? ""
     }
 
     public func generateWithToolCalls(
@@ -384,10 +408,8 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         options: InferenceOptions,
         toolExecutor: ToolCallExecutor?
     ) async throws -> InferenceResponse {
-        if ownsToolLoop {
-            guard let toolExecutor else {
-                throw AgentError.providerOwnedToolLoopRequiresExecutor
-            }
+        // Without tools there is no loop to own, so no executor is needed.
+        if ownsToolLoop, let toolExecutor {
             return try await completeProviderOwnedToolLoop(
                 messages: messages,
                 tools: tools,
@@ -408,129 +430,85 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         tools: [ToolSchema],
         options: InferenceOptions
     ) async throws -> InferenceResponse {
-        if ownsToolLoop {
+        if ownsToolLoop, !tools.isEmpty {
             throw AgentError.providerOwnedToolLoopRequiresExecutor
         }
 
         let resolved = resolveTurn(messages: messages, tools: tools, options: options)
+        return try await captureResponse(
+            messages: resolved.messages,
+            tools: resolved.options.toolChoice == ToolChoice.none ? [] : resolved.tools,
+            options: resolved.options
+        )
+    }
 
-        let effectiveTools: [ToolSchema]
-        if resolved.options.toolChoice == ToolChoice.none {
-            effectiveTools = []
-        } else {
-            effectiveTools = resolved.tools
-        }
-
-        if effectiveTools.isEmpty {
-            let generationOptions = makeGenerationOptions(from: resolved.options)
-            let turn = try await respondWithContextRecovery(
-                messages: resolved.messages,
-                tools: [],
-                flattenTools: [],
-                instructions: resolved.instructions,
-                options: resolved.options,
-                generationOptions: generationOptions
-            )
-            return InferenceResponse(
-                content: turn.content,
-                toolCalls: [],
-                finishReason: .completed,
-                usage: turn.usage
-            )
-        }
-
-        let store = FoundationModelsToolCaptureStore()
-        let fmTools: [any FoundationModels.Tool]
+    /// One capture turn, retried once with a smaller prompt when Apple reports
+    /// a context overflow.
+    private func captureResponse(
+        messages: [InferenceMessage],
+        tools: [ToolSchema],
+        options: InferenceOptions
+    ) async throws -> InferenceResponse {
+        try requireAvailableModel()
         do {
-            fmTools = try FoundationModelsToolBridge.makeCaptureTools(from: effectiveTools, store: store)
+            return try await FoundationModelsContextBudget.withOverflowRetry(
+                messages: messages,
+                profile: envelopeProfile(options: options, tools: tools)
+            ) { fitted in
+                try await captureOnce(messages: fitted, tools: tools, options: options)
+            }
+        } catch {
+            throw mapError(error)
+        }
+    }
+
+    private func captureOnce(
+        messages: [InferenceMessage],
+        tools: [ToolSchema],
+        options: InferenceOptions
+    ) async throws -> InferenceResponse {
+        let store = FoundationModelsToolCaptureStore()
+        let captureTools: [any FoundationModels.Tool]
+        do {
+            captureTools = try FoundationModelsToolBridge.makeCaptureTools(from: tools, store: store)
         } catch {
             throw AgentError.generationFailed(
                 reason: "Failed to bridge Swarm tools to FoundationModels.Tool: \(error)"
             )
         }
-
-        let fitted = await PromptEnvelope.enforce(
-            messages: resolved.messages,
-            profile: envelopeProfile
+        let (session, prompt, images) = makeCaptureTurn(
+            tools: captureTools,
+            messages: messages,
+            flattenTools: tools,
+            options: options
         )
-        let (session, prompt, promptImages) = makeCaptureTurn(
-            tools: fmTools,
-            messages: fitted,
-            flattenTools: effectiveTools,
-            instructions: resolved.instructions,
-            options: resolved.options
-        )
-        let generationOptions = makeGenerationOptions(from: resolved.options)
         let startCount = session.transcript.count
+        await store.attach(session)
 
         do {
             let response = try await respondToTurn(
                 session: session,
                 text: prompt,
-                images: promptImages,
-                options: generationOptions
+                images: images,
+                options: makeGenerationOptions(from: options, hasTools: !tools.isEmpty)
             )
-            let turnEntries = Array(session.transcript.dropFirst(startCount))
-            if let captured = await FoundationModelsToolBridge.inferenceResponse(
-                store: store,
-                turnEntries: turnEntries
-            ) {
-                return captured.withUsage(FoundationModelsUsageMapping.tokenUsage(from: response))
-            }
-            let content = applyStopSequences(response.content, options: resolved.options)
             return InferenceResponse(
-                content: content,
+                content: applyStopSequences(response.content, options: options),
                 toolCalls: [],
                 finishReason: .completed,
                 usage: FoundationModelsUsageMapping.tokenUsage(from: response)
             )
         } catch {
-            let turnEntries = Array(session.transcript.dropFirst(startCount))
-            if let captured = await FoundationModelsToolBridge.inferenceResponse(
+            // A cancelled run must not go on to execute the captured tools.
+            try Task.checkCancellation()
+            guard let captured = await FoundationModelsToolBridge.inferenceResponse(
                 store: store,
-                turnEntries: turnEntries,
+                turnEntries: Array(session.transcript.dropFirst(startCount)),
                 error: error
-            ) {
-                return captured
+            ) else {
+                throw error
             }
-            if FoundationModelsContextOverflow.matches(error) {
-                let retryMessages = await PromptEnvelope.enforce(
-                    messages: PromptEnvelope.compactForRetry(fitted),
-                    profile: envelopeProfile
-                )
-                let (retrySession, retryPrompt, retryImages) = makeCaptureTurn(
-                    tools: fmTools,
-                    messages: retryMessages,
-                    flattenTools: effectiveTools,
-                    instructions: resolved.instructions,
-                    options: resolved.options
-                )
-                do {
-                    let response = try await respondToTurn(
-                        session: retrySession,
-                        text: retryPrompt,
-                        images: retryImages,
-                        options: generationOptions
-                    )
-                    let retryEntries = Array(retrySession.transcript.dropFirst(0))
-                    if let captured = await FoundationModelsToolBridge.inferenceResponse(
-                        store: store,
-                        turnEntries: retryEntries
-                    ) {
-                        return captured.withUsage(FoundationModelsUsageMapping.tokenUsage(from: response))
-                    }
-                    let content = applyStopSequences(response.content, options: resolved.options)
-                    return InferenceResponse(
-                        content: content,
-                        toolCalls: [],
-                        finishReason: .completed,
-                        usage: FoundationModelsUsageMapping.tokenUsage(from: response)
-                    )
-                } catch {
-                    throw mapError(error)
-                }
-            }
-            throw mapError(error)
+            return captured.withUsage(FoundationModelsUsageMapping.tokenUsage(of: session))
         }
     }
 
@@ -549,6 +527,7 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         request: StructuredOutputRequest,
         options: InferenceOptions
     ) async throws -> StructuredOutputResult {
+        try requireAvailableModel()
         let resolved = resolveTurn(messages: messages, tools: [], options: options)
         switch FoundationModelsStructuredSchemaMapping.evaluate(request) {
         case let .mapped(mapped):
@@ -556,19 +535,23 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
                 let schema = try FoundationModelsSchemaConversion.generationSchema(from: mapped)
                 var promptOptions = resolved.options
                 promptOptions.structuredOutput = nil
-                let prompt = flattenPrompt(
+                let response = try await FoundationModelsContextBudget.withOverflowRetry(
                     messages: resolved.messages,
-                    tools: [],
-                    options: promptOptions
-                )
-                let session = makeSession(tools: [], instructions: resolved.instructions)
-                let generationOptions = makeGenerationOptions(from: resolved.options)
-                let response = try await session.respond(
-                    to: prompt,
-                    schema: schema,
-                    includeSchemaInPrompt: true,
-                    options: generationOptions
-                )
+                    profile: envelopeProfile(options: resolved.options, structuredOutput: request)
+                ) { fitted in
+                    let (session, text, images) = makeCaptureTurn(
+                        tools: [],
+                        messages: fitted,
+                        flattenTools: [],
+                        options: promptOptions
+                    )
+                    return try await session.respond(
+                        to: multimodalPrompt(text: text, images: images) ?? Prompt(text),
+                        schema: schema,
+                        includeSchemaInPrompt: true,
+                        options: makeGenerationOptions(from: resolved.options, hasTools: false)
+                    )
+                }
                 return StructuredOutputResult(
                     format: request.format,
                     rawJSON: response.content.jsonString,
@@ -616,96 +599,43 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         options: InferenceOptions,
         instructions: String?
     ) {
-        let active = dynamicProfile?.resolve()
-        let applied = DynamicProfileResolution.apply(
-            active,
+        DynamicProfileResolution.apply(
+            dynamicProfile?.resolve(),
             messages: messages,
             tools: tools,
             options: options,
             baseInstructions: configuration.instructions
         )
-        let withSystem = DynamicProfileResolution.messagesByInjectingInstructions(
-            applied.instructions,
-            into: applied.messages
-        )
-        return (withSystem, applied.tools, applied.options, applied.instructions)
     }
 
-    var envelopeProfile: ContextProfile {
-        FoundationModelsContextBudget.profile(contextSize: sessionModel.contextSize)
-    }
-
-    func respondWithContextRecovery(
-        messages: [InferenceMessage],
-        tools: [any FoundationModels.Tool],
-        flattenTools: [ToolSchema],
-        instructions: String?,
-        options: InferenceOptions,
-        generationOptions: GenerationOptions
-    ) async throws -> (content: String, usage: TokenUsage?) {
-        let fitted = await PromptEnvelope.enforce(messages: messages, profile: envelopeProfile)
-        do {
-            return try await respondOnce(
-                messages: fitted,
+    /// Prompt budget for one turn: the window minus room for the answer and
+    /// the schemas sent along.
+    func envelopeProfile(
+        options: InferenceOptions = .default,
+        tools: [ToolSchema] = [],
+        structuredOutput: StructuredOutputRequest? = nil
+    ) async -> ContextProfile {
+        await FoundationModelsContextBudget.profile(
+            contextSize: sessionModel.contextSize,
+            maxResponseTokens: options.maxTokens,
+            schemaTokens: FoundationModelsContextBudget.schemaTokens(
                 tools: tools,
-                flattenTools: flattenTools,
-                instructions: instructions,
-                options: options,
-                generationOptions: generationOptions
+                structuredOutput: structuredOutput
             )
-        } catch {
-            guard FoundationModelsContextOverflow.matches(error) else {
-                throw mapError(error)
-            }
-            let retry = await PromptEnvelope.enforce(
-                messages: PromptEnvelope.compactForRetry(fitted),
-                profile: envelopeProfile
-            )
-            do {
-                return try await respondOnce(
-                    messages: retry,
-                    tools: tools,
-                    flattenTools: flattenTools,
-                    instructions: instructions,
-                    options: options,
-                    generationOptions: generationOptions
-                )
-            } catch {
-                throw mapError(error)
-            }
-        }
+        )
     }
 
-    func respondOnce(
-        messages: [InferenceMessage],
-        tools: [any FoundationModels.Tool],
-        flattenTools: [ToolSchema],
-        instructions: String?,
-        options: InferenceOptions,
-        generationOptions: GenerationOptions
-    ) async throws -> (content: String, usage: TokenUsage?) {
-        let (session, prompt, images) = makeCaptureTurn(
-            tools: tools,
-            messages: messages,
-            flattenTools: flattenTools,
-            instructions: instructions,
-            options: options
-        )
-        let response = try await respondToTurn(
-            session: session,
-            text: prompt,
-            images: images,
-            options: generationOptions
-        )
-        return (
-            applyStopSequences(response.content, options: options),
-            FoundationModelsUsageMapping.tokenUsage(from: response)
-        )
+    /// Throws with Apple's reason when the model can't be used right now.
+    func requireAvailableModel() throws {
+        if let problem = sessionModel.unavailability() {
+            throw AgentError.inferenceProviderUnavailable(reason: problem.message)
+        }
     }
 
     /// Capture turn: rehydrate `Transcript` when history is representable,
     /// otherwise flatten into a `Prompt`. ``FoundationModelsTranscriptSeed``
-    /// owns that choice; this only builds the session.
+    /// owns that choice; this only builds the session. A leading system message
+    /// becomes the session's `Instructions`.
     ///
     /// `images` carries the pending turn's image sidecars; callers send them
     /// via ``multimodalPrompt(text:images:)`` on OS 27.
@@ -713,11 +643,11 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         tools: [any FoundationModels.Tool],
         messages: [InferenceMessage],
         flattenTools: [ToolSchema],
-        instructions: String?,
         options: InferenceOptions
     ) -> (session: LanguageModelSession, prompt: String, images: [PendingImage]) {
+        let (instructions, conversation) = DynamicProfileResolution.splitInstructions(from: messages)
         switch FoundationModelsTranscriptSeed.resolve(
-            messages: messages,
+            messages: conversation,
             instructions: instructions,
             tools: flattenTools,
             options: options
@@ -818,29 +748,19 @@ public struct FoundationModelsInferenceProvider: InferenceProvider,
         return session
     }
 
-    func makeGenerationOptions(from options: InferenceOptions) -> GenerationOptions {
-        FoundationModelsGenerationOptions.make(from: options)
+    /// - Parameter hasTools: Pass false for a turn without tools. A required
+    ///   tool call could never be made there, so the mode is left out.
+    func makeGenerationOptions(from options: InferenceOptions, hasTools: Bool) -> GenerationOptions {
+        var generationOptions = FoundationModelsGenerationOptions.make(from: options)
+        if #available(macOS 27.0, iOS 27.0, visionOS 27.0, *), !hasTools {
+            generationOptions.toolCallingMode = nil
+        }
+        return generationOptions
     }
 
     /// Owned-loop OS 27 reasoning overlay. Capture ignores this.
     var ownedLoopReasoningLevel: FoundationModelsReasoningLevel? {
         configuration.reasoningLevel
-    }
-
-    /// Serializes structured history into a single `Prompt` string.
-    ///
-    /// Fallback when ``FoundationModelsTranscriptSeed`` cannot represent a
-    /// message (assistant tool-call metadata or extra system text).
-    func flattenPrompt(
-        messages: [InferenceMessage],
-        tools: [ToolSchema],
-        options: InferenceOptions
-    ) -> String {
-        FoundationModelsPromptFlattening.flatten(
-            messages: messages,
-            tools: tools,
-            options: options
-        )
     }
 
     func applyStopSequences(_ content: String, options: InferenceOptions) -> String {
@@ -936,12 +856,12 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
         )
     }
 
-    /// Creates an on-device provider driven by a Swarm ``DynamicProfile``.
+    /// Creates an on-device provider driven by a Swarm ``DynamicAgentProfile``.
     ///
     /// The profile is re-resolved every generation turn (instructions, tools,
     /// generation overrides, history policy).
     static func foundationModels(
-        profile: some DynamicProfile,
+        profile: some DynamicAgentProfile,
         configuration: FoundationModelsProviderConfiguration = .default,
         model: SystemLanguageModel = .default
     ) -> FoundationModelsInferenceProvider {
@@ -952,9 +872,9 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
         )
     }
 
-    /// Creates an on-device owned-loop adapter driven by a Swarm ``DynamicProfile``.
+    /// Creates an on-device owned-loop adapter driven by a Swarm ``DynamicAgentProfile``.
     static func foundationModelsOwningToolLoop(
-        profile: some DynamicProfile,
+        profile: some DynamicAgentProfile,
         configuration: FoundationModelsProviderConfiguration = .default,
         model: SystemLanguageModel = .default
     ) -> FoundationModelsInferenceProvider {
@@ -969,12 +889,12 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
     /// Creates a provider backed by an Apple `LanguageModel` (OS 27+).
     ///
     /// Pass ``PrivateCloudComputeLanguageModel`` or another `LanguageModel`.
-    /// Swarm ``DynamicProfile`` is the `profile:` argument, not `model:`.
+    /// Swarm ``DynamicAgentProfile`` is the `profile:` argument, not `model:`.
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     static func foundationModels(
         model: some LanguageModel,
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil
+        profile: (any DynamicAgentProfile)? = nil
     ) -> FoundationModelsInferenceProvider {
         FoundationModelsInferenceProvider(
             model: model,
@@ -988,7 +908,7 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
     static func foundationModelsOwningToolLoop(
         model: some LanguageModel,
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil
+        profile: (any DynamicAgentProfile)? = nil
     ) -> FoundationModelsInferenceProvider {
         FoundationModelsInferenceProvider(
             model: model,
@@ -1006,7 +926,7 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     static func privateCloudCompute(
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false
     ) -> FoundationModelsInferenceProvider {
         FoundationModelsInferenceProvider(
@@ -1023,7 +943,7 @@ public extension InferenceProvider where Self == FoundationModelsInferenceProvid
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     static func privateCloudComputeIfAvailable(
         configuration: FoundationModelsProviderConfiguration = .default,
-        profile: (any DynamicProfile)? = nil,
+        profile: (any DynamicAgentProfile)? = nil,
         ownsToolLoop: Bool = false
     ) -> FoundationModelsInferenceProvider? {
         FoundationModelsInferenceProvider.privateCloudComputeIfAvailable(

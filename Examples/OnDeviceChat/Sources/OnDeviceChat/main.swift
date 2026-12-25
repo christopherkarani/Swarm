@@ -1,16 +1,4 @@
 // OnDeviceChat — end-to-end Swarm demo for Apple Foundation Models.
-//
-// Zero external API keys. Demonstrates:
-// - Agent + @Tool / FunctionTool
-// - Streaming tokens
-// - Multi-turn Conversation
-// - On-device `.foundationModels()` when available
-// - Deterministic `--demo` mode for CI / environments without Apple Intelligence
-//
-// Usage:
-//   swift run OnDeviceChat              # live Foundation Models when available
-//   swift run OnDeviceChat --demo       # scripted provider (always deterministic)
-//   swift run OnDeviceChat --help
 
 import Foundation
 import Swarm
@@ -21,7 +9,7 @@ struct OnDeviceChatMain {
         do {
             try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
-            fputs("OnDeviceChat error: \(error)\n", stderr)
+            printError("OnDeviceChat error: \(error)\n")
             exit(1)
         }
     }
@@ -70,29 +58,23 @@ private func run(arguments: [String]) async throws {
         modeLabel = "demo (scripted)"
     } else {
         #if canImport(FoundationModels)
-            if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-                if let fm = FoundationModelsInferenceProvider.ifAvailable(
-                    configuration: .init(instructions: "You are a concise on-device assistant.")
-                ) {
-                    provider = fm
-                    modeLabel = "foundation-models (live)"
-                } else {
-                    fputs(
-                        """
-                        Foundation Models system model is not available on this device.
-                        Re-run with --demo for a deterministic walkthrough, or enable Apple Intelligence.
-
-                        """,
-                        stderr
-                    )
-                    exit(2)
-                }
+            if let fm = FoundationModelsInferenceProvider.ifAvailable(
+                configuration: .init(instructions: "You are a concise on-device assistant.")
+            ) {
+                provider = fm
+                modeLabel = "foundation-models (live)"
             } else {
-                fputs("This OS is below Foundation Models availability. Use --demo.\n", stderr)
+                printError(
+                    """
+                    \(FoundationModelsInferenceProvider.unavailability?.message ?? "The Apple model is unavailable.")
+                    Re-run with --demo for a deterministic walkthrough.
+
+                    """
+                )
                 exit(2)
             }
         #else
-            fputs("FoundationModels is not importable on this platform. Use --demo.\n", stderr)
+            printError("FoundationModels is not importable on this platform. Use --demo.\n")
             exit(2)
         #endif
     }
@@ -125,12 +107,12 @@ private func run(arguments: [String]) async throws {
         switch event {
         case let .output(.token(token)):
             print(token, terminator: "")
-            fflush(stdout)
+            fflush(nil)
             streamed += token
         case let .tool(.completed(call, _)):
             toolNames.append(call.toolName)
             print("\n[tool: \(call.toolName)]", terminator: "")
-            fflush(stdout)
+            fflush(nil)
         case let .lifecycle(.completed(result)):
             if streamed.isEmpty {
                 streamed = result.output
@@ -246,4 +228,9 @@ private enum DemoError: Error, CustomStringConvertible {
         case let .unexpectedOutput(message): message
         }
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

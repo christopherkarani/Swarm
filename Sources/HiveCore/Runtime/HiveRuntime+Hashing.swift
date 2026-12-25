@@ -5,8 +5,7 @@ extension HiveRuntime {
         let spec = try storeSupport.requireSpec(for: channelID)
         let value = try global.valueAny(for: channelID)
         let bytes = try canonicalBytes(for: value, spec: spec)
-        let hash = HiveSHA256.hash(data: bytes)
-        return hash.compactMap { String(format: "%02x", $0) }.joined()
+        return HiveSHA256.hex(data: bytes)
     }
 
     func makeGlobalChannelPayloadHashes(

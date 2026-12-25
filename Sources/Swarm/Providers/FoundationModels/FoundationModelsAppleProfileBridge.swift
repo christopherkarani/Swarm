@@ -1,9 +1,9 @@
 import Foundation
 
-/// Maps a resolved Swarm ``Profile`` onto owned-loop session inputs.
+/// Maps a resolved Swarm ``AgentProfile`` onto owned-loop session inputs.
 ///
 /// This is **not** Apple's `LanguageModelSession.DynamicProfile`. Swarm
-/// ``DynamicProfile`` / ``Profile`` / ``ProfileHistoryPolicy`` stay Swarm
+/// ``DynamicAgentProfile`` / ``AgentProfile`` / ``ProfileHistoryPolicy`` stay Swarm
 /// types. Owned-loop uses the resolved instructions, tool filter, and
 /// history policy. Capture still goes through ``DynamicProfileResolution``.
 ///
@@ -21,7 +21,7 @@ enum FoundationModelsAppleProfileBridge: Sendable {
     }
 
     static func plan(
-        profile: Profile?,
+        profile: AgentProfile?,
         messages: [InferenceMessage],
         tools: [ToolSchema],
         options: InferenceOptions,
@@ -34,19 +34,15 @@ enum FoundationModelsAppleProfileBridge: Sendable {
             options: options,
             baseInstructions: baseInstructions
         )
-        let withSystem = DynamicProfileResolution.messagesByInjectingInstructions(
-            applied.instructions,
-            into: applied.messages
-        )
         let mapped = FoundationModelsTranscriptSeed.mapEntries(
-            messages: withSystem,
+            messages: applied.messages,
             instructions: applied.instructions
         )
         return Plan(
             instructions: applied.instructions,
             tools: applied.tools,
             options: applied.options,
-            messages: withSystem,
+            messages: applied.messages,
             entries: mapped.entries,
             canRehydrateTranscript: mapped.canRehydrate
         )

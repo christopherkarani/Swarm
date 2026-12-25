@@ -20,9 +20,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
             ],
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
-            ]
         ),
         .testTarget(
             name: "MacrosDisabledConsumerTests",
@@ -30,9 +27,6 @@ let package = Package(
                 "MacrosDisabledConsumer",
                 .product(name: "Swarm", package: "Swarm"),
             ],
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
-            ]
         ),
     ]
 )

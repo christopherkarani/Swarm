@@ -1,15 +1,4 @@
 // JobAsProduct — Swarm job-as-product demo.
-//
-// Demonstrates:
-// - JobTask with an expected-output contract
-// - Job.run(_:tasks:merge:) returning results keyed by task name
-// - Manager delegation: a manager drafts briefs from notes, then one fan-out
-// - Observer forwarding into helper runs
-//
-// Usage:
-//   swift run JobAsProduct
-//
-// Deterministic: scripted stub agents, no API keys.
 
 import Foundation
 import Swarm
@@ -67,7 +56,7 @@ struct JobAsProductMain {
             }
             print("delegated summary:\n\(delegated.summary)")
         } catch {
-            fputs("JobAsProduct error: \(error)\n", stderr)
+            printError("JobAsProduct error: \(error)\n")
             exit(1)
         }
     }
@@ -116,4 +105,9 @@ struct PrintObserver: AgentObserver {
     func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
         print("[end] \(result.output.prefix(60))")
     }
+}
+
+/// Writes to standard error. The C `stderr` global isn't usable from Swift 6 code on Linux.
+private func printError(_ message: String) {
+    FileHandle.standardError.write(Data(message.utf8))
 }

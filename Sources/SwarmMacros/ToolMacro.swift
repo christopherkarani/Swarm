@@ -9,8 +9,6 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
-// MARK: - ToolMacro
-
 /// The `@Tool` macro generates Tool protocol conformance for a struct.
 ///
 /// Usage:
@@ -47,12 +45,10 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        // Extract the description from macro argument
         guard let description = extractDescription(from: node) else {
             throw MacroError.missingDescription
         }
 
-        // Get the type name
         guard let structDecl = declaration.as(StructDeclSyntax.self) else {
             throw MacroError.onlyApplicableToStruct
         }
@@ -67,31 +63,25 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
             throw DiagnosticsError(diagnostics: diagnostics)
         }
 
-        // Generate members
         var members: [DeclSyntax] = []
 
-        // 1. Generate name property
         members.append("""
             public let name: String = "\(raw: toolName)"
             """)
 
-        // 2. Generate description property
         members.append("""
             public let description: String = \(literal: description)
             """)
 
-        // 3. Generate parameters array
         let parametersArray = generateParametersArray(parameters)
         members.append("""
             public let parameters: [ToolParameter] = \(raw: parametersArray)
             """)
 
-        // 4. Generate init if not present
         if !hasInit(in: declaration) {
             members.append(generateInit(for: structDecl, parameters: parameters))
         }
 
-        // 5. Generate Tool protocol members: Input struct, Output typealias, typed execute
         let userReturnType = extractUserExecuteReturnType(from: declaration)
         let inputStruct = generateInputStruct(parameters: parameters)
         members.append(inputStruct)
@@ -148,7 +138,6 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
     /// Derives the tool name from the type name.
     private static func deriveToolName(from typeName: String) -> String {
         var name = typeName
-        // Remove "Tool" suffix if present
         if name.hasSuffix("Tool") {
             name = String(name.dropLast(4))
         }
@@ -179,7 +168,6 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         for member in declaration.memberBlock.members {
             guard let varDecl = member.decl.as(VariableDeclSyntax.self) else { continue }
 
-            // Check for @Parameter attribute
             let parameterAttr = varDecl.attributes.first { attr in
                 guard let attr = attr.as(AttributeSyntax.self),
                       let identifier = attr.attributeName.as(IdentifierTypeSyntax.self) else {
@@ -190,7 +178,6 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
 
             guard let attr = parameterAttr?.as(AttributeSyntax.self) else { continue }
 
-            // Extract parameter info
             for binding in varDecl.bindings {
                 guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else { continue }
                 let propertyName = pattern.identifier.text
@@ -601,8 +588,6 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
         // For optional params (those with defaults), the Input property is Optional<T>.
         // When assigning back to a non-optional property, use nil-coalescing with the default value.
         let assignments = parameters.map { param -> String in
-            // Input property is optional when the schema parameter is optional
-            // but the stored Swift type is not already Optional.
             let inputIsOptional = param.isOptional && !param.typeIsOptional
             if inputIsOptional, let defaultValue = param.defaultValue {
                 return "toolCopy.\(param.name) = input.\(param.name) ?? \(defaultValue)"
@@ -633,8 +618,6 @@ public struct ToolMacro: MemberMacro, ExtensionMacro {
     }
 }
 
-// MARK: - ParameterInfo
-
 /// Information about a tool parameter.
 struct ParameterInfo {
     let name: String
@@ -651,8 +634,6 @@ struct ParameterInfo {
     /// Allowed values from `@Parameter(oneOf:)`, if any.
     var oneOfOptions: [String]?
 }
-
-// MARK: - MacroError
 
 /// Errors that can occur during macro expansion.
 enum MacroError: Error, CustomStringConvertible {

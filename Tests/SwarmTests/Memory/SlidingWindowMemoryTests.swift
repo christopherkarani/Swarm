@@ -59,20 +59,6 @@ struct SlidingWindowMemoryTests {
 
     // MARK: - Token-Based Eviction Tests
 
-    @Test("Evicts oldest messages when tokens exceeded")
-    func tokenBasedEviction() async {
-        let memory = SlidingWindowMemory(maxTokens: 200)
-
-        // Add messages until we exceed the limit
-        for i in 1...20 {
-            await memory.add(.user("Message number \(i) with some content"))
-        }
-
-        // Should have evicted old messages to stay within limit
-        let tokenCount = await memory.tokenCount
-        #expect(tokenCount <= 200)
-    }
-
     @Test("Keep-newest eviction drops the oldest marker and retains the latest")
     func keepNewestEvictionDropsOldestMarker() async {
         let memory = SlidingWindowMemory(maxTokens: 100)

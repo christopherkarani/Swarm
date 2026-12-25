@@ -16,17 +16,6 @@ import Foundation
 /// - ``OpenAICompatibleErrorMapper`` — its HTTP status cause table.
 /// - ``InferenceRetryability`` — its retryable `URLError` code table.
 ///
-/// Shared mechanics owned here:
-///
-/// - ``cancelledIfApplicable(_:)`` — every adapter maps `CancellationError` to
-///   `.cancelled` before consulting its table.
-/// - ``retryAfter(fromResetDate:)`` / ``rateLimitExceeded(resetDate:)`` — one
-///   reset-date→delay derivation for every rate-limit arm.
-/// - ``retryAfter(fromHeaders:)`` — one `Retry-After` header parser (delay
-///   seconds or HTTP-date).
-/// - ``descriptionMatches(_:needles:)`` — one case-insensitive description
-///   matcher for string-fallback cause rows.
-///
 /// Direct `AgentError` construction stays at the adapter call sites; only the
 /// shared derivations live here.
 enum AgentErrorCauseFactory: Sendable {
@@ -39,9 +28,10 @@ enum AgentErrorCauseFactory: Sendable {
 
     /// Derives a non-negative retry delay from a provider reset date.
     ///
-    /// Returns `nil` when the provider named no date; clamps past dates to zero.
+    /// Returns `nil` when the provider named no date or an implausibly distant
+    /// one; clamps past dates to zero.
     static func retryAfter(fromResetDate resetDate: Date?) -> TimeInterval? {
-        resetDate.map { max(0, $0.timeIntervalSinceNow) }
+        resetDate.flatMap { plausibleDelay($0.timeIntervalSinceNow) }
     }
 
     /// Builds `.rateLimitExceeded` from a provider reset date.
@@ -51,8 +41,8 @@ enum AgentErrorCauseFactory: Sendable {
 
     /// Parses a `Retry-After` header value (delay seconds or HTTP-date).
     ///
-    /// Returns `nil` when the header is missing or unparsable; clamps past
-    /// dates and negative delays to zero.
+    /// Returns `nil` when the header is missing, unparsable, not finite or
+    /// implausibly long; clamps past dates and negative delays to zero.
     static func retryAfter(fromHeaders headers: [AnyHashable: Any]) -> TimeInterval? {
         let value = headers.first { key, _ in
             String(describing: key).caseInsensitiveCompare("Retry-After") == .orderedSame
@@ -64,11 +54,11 @@ enum AgentErrorCauseFactory: Sendable {
             return nil
         }
         if let seconds = TimeInterval(raw) {
-            return max(0, seconds)
+            return plausibleDelay(seconds)
         }
         // HTTP-date form (RFC 9110 §13.1.1): delay until the named instant.
         if let date = Self.retryAfterDateFormatter.date(from: raw) {
-            return max(0, date.timeIntervalSinceNow)
+            return plausibleDelay(date.timeIntervalSinceNow)
         }
         return nil
     }
@@ -80,6 +70,15 @@ enum AgentErrorCauseFactory: Sendable {
     static func descriptionMatches(_ cause: any Error, needles: [String]) -> Bool {
         let text = "\(cause.localizedDescription) \(String(describing: cause))".lowercased()
         return needles.contains { text.contains($0) }
+    }
+
+    /// Longest delay taken from a server: one year. Anything above is a broken
+    /// value that could overflow the integer conversions callers do with it.
+    private static let maxRetryAfter: TimeInterval = 31_536_000
+
+    private static func plausibleDelay(_ seconds: TimeInterval) -> TimeInterval? {
+        guard seconds.isFinite, seconds <= maxRetryAfter else { return nil }
+        return max(0, seconds)
     }
 
     private static let retryAfterDateFormatter: DateFormatter = {

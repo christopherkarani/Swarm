@@ -16,7 +16,10 @@ public enum ToolRetryPolicy: String, Codable, Sendable, Equatable {
     case callerManaged = "caller_managed"
 }
 
-/// Declares whether a tool call should require approval independently of runtime defaults.
+/// Declares whether a model's call to this tool needs approval before it runs.
+///
+/// `always` asks the handler of ``Agent/withToolApproval(_:)``. `automatic` and
+/// `never` run without asking.
 public enum ToolApprovalRequirement: String, Codable, Sendable, Equatable {
     case automatic
     case never
@@ -56,9 +59,11 @@ public struct ToolExecutionSemantics: Codable, Sendable, Equatable {
     ///
     /// ``ParallelToolExecutor`` uses ``mayRunInParallel`` so explicit
     /// ``ToolSideEffectLevel/externalMutation`` does not overlap other calls.
-    /// The Engine host path pauses durable runs on ``requiresApproval`` (see
-    /// ``WorkflowApprovalRequired``) and adds no retry gate from these values.
-    /// Direct runs execute approval-required tools without pausing.
+    /// An agent asks the handler of ``Agent/withToolApproval(_:)`` before it
+    /// runs a tool with ``requiresApproval``, and a durable run pauses (see
+    /// ``WorkflowApprovalRequired``). Calls your app makes itself, for example
+    /// through ``ToolRegistry`` or ``ParallelToolExecutor``, run without asking.
+    /// Nothing retries tools from these values.
     public struct RuntimePolicy: Equatable, Sendable {
         /// Whether an orchestrator may retry this tool without caller intervention.
         public let mayRetryAutomatically: Bool

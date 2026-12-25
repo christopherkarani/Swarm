@@ -3,8 +3,6 @@
 //
 // Partial and final speech-to-text payloads.
 
-import Foundation
-
 /// A transcript fragment from ``SpeechToText``.
 ///
 /// Partials never start an agent turn. `VoiceSession` uses the last non-empty
@@ -18,9 +16,6 @@ public struct SpeechTranscript: Sendable, Equatable {
     public let isFinal: Bool
 
     /// Creates a transcript fragment.
-    /// - Parameters:
-    ///   - text: Recognized text.
-    ///   - isFinal: Whether recognition has committed this utterance.
     public init(text: String, isFinal: Bool) {
         self.text = text
         self.isFinal = isFinal

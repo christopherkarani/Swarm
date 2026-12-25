@@ -20,10 +20,6 @@
     /// - Multi-session applications with shared backend
     /// - Production applications requiring data durability
     ///
-    /// ## Thread Safety
-    /// As an actor, `PersistentSession` provides automatic thread-safe access
-    /// to all session data through Swift's actor isolation.
-    ///
     /// ## Example Usage
     /// ```swift
     /// // Create a persistent session
@@ -88,9 +84,6 @@
             }
         }
 
-        /// Whether the session contains no items.
-        ///
-        /// Returns `true` if `itemCount` is zero, `false` otherwise.
         public var isEmpty: Bool {
             get async {
                 await itemCount == 0
@@ -160,71 +153,32 @@
 
         // MARK: - Session Protocol Methods
 
-        /// Retrieves conversation history from the session.
-        ///
-        /// Items are returned in chronological order (oldest first).
-        /// When a limit is specified, returns the most recent N items
-        /// while still maintaining chronological order.
-        ///
-        /// - Parameter limit: Maximum number of items to retrieve.
-        ///   - `nil`: Returns all items
-        ///   - Positive value: Returns the last N items in chronological order
-        ///   - Zero or negative: Returns an empty array
-        /// - Returns: Array of messages in chronological order.
-        /// - Throws: If retrieval fails due to underlying storage issues.
         public func getItems(limit: Int?) async throws -> [MemoryMessage] {
             guard let limit else {
-                // nil limit: return all messages
                 return try await backend.fetchMessages(conversationId: sessionId)
             }
 
             guard limit > 0 else {
-                // Zero or negative limit: return empty array
                 return []
             }
 
-            // Positive limit: return last N messages in chronological order
             return try await backend.fetchRecentMessages(conversationId: sessionId, limit: limit)
         }
 
-        /// Adds items to the conversation history.
-        ///
-        /// Items are appended in the order they appear in the array,
-        /// maintaining the conversation's chronological sequence.
-        ///
-        /// - Parameter items: Messages to add to the session.
-        /// - Throws: If storage operation fails.
         public func addItems(_ items: [MemoryMessage]) async throws {
             try await backend.storeAll(items, conversationId: sessionId)
         }
 
-        /// Removes and returns the most recent item from the session.
-        ///
-        /// Follows LIFO (Last-In-First-Out) semantics, removing the last added item.
-        /// This is useful for undoing the last message or implementing retry logic.
-        ///
-        /// Uses an optimized O(1) operation that fetches and deletes only the last message,
-        /// rather than an O(n) approach of fetching all, deleting all, and re-inserting.
-        ///
-        /// - Returns: The removed message, or `nil` if the session is empty.
-        /// - Throws: If removal operation fails.
         public func popItem() async throws -> MemoryMessage? {
             try await backend.deleteLastMessage(conversationId: sessionId)
         }
 
-        /// Clears all items from this session.
-        ///
-        /// The session ID remains unchanged after clearing, allowing the session
-        /// to be reused for new conversations.
-        ///
-        /// - Throws: If clear operation fails.
         public func clearSession() async throws {
             try await backend.deleteMessages(conversationId: sessionId)
         }
 
         // MARK: Private
 
-        /// The SwiftData backend used for persistence.
         private let backend: SwiftDataBackend
     }
 

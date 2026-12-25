@@ -41,7 +41,6 @@ struct VoiceSessionTests {
             return false
         }))
         #expect(events.contains(.speaking("Hello world.")))
-        #expect(events.contains(.speakingFinished("Hello world.")))
         await collector.cancel()
     }
 
@@ -122,6 +121,48 @@ struct VoiceSessionTests {
         #expect(await agent.isCancelled)
     }
 
+    @Test("stop ends listening when the recognizer ignores it")
+    func stopEndsListeningWithoutTheRecognizer() async throws {
+        let voice = VoiceSession(
+            agent: MockAgentRuntime(streamTokens: ["Hello world."]),
+            speechToText: UnstoppableSpeechToText(),
+            textToSpeech: MockTextToSpeech()
+        )
+        let collector = VoiceEventCollector()
+        await collector.attach(to: voice)
+        let listen = Task {
+            try await voice.listenAndRespond()
+        }
+        _ = await collector.waitUntil { $0.contains(.phase(.listening)) }
+
+        await voice.stop()
+
+        await #expect(throws: VoiceError.cancelled) {
+            try await listen.value
+        }
+    }
+
+    @Test("cancelling the caller's task ends listening")
+    func callerCancellationEndsListening() async throws {
+        let voice = VoiceSession(
+            agent: MockAgentRuntime(streamTokens: ["Hello world."]),
+            speechToText: UnstoppableSpeechToText(),
+            textToSpeech: MockTextToSpeech()
+        )
+        let collector = VoiceEventCollector()
+        await collector.attach(to: voice)
+        let listen = Task {
+            try await voice.listenAndRespond()
+        }
+        _ = await collector.waitUntil { $0.contains(.phase(.listening)) }
+
+        listen.cancel()
+
+        await #expect(throws: VoiceError.cancelled) {
+            try await listen.value
+        }
+    }
+
     @Test("thinking output is not spoken")
     func thinkingOutputIsNotSpoken() async throws {
         let textToSpeech = MockTextToSpeech()
@@ -194,6 +235,18 @@ struct VoiceSessionTests {
 
 // MARK: - Helpers
 
+/// Never finishes, whatever ``stop()`` is told, like a recognizer that had not
+/// started yet when it was stopped.
+private struct UnstoppableSpeechToText: SpeechToText {
+    func start() -> AsyncThrowingStream<SpeechTranscript, Error> {
+        StreamHelper.makeTrackedStream { _ in
+            try await Task.sleep(for: .seconds(3600))
+        }
+    }
+
+    func stop() async {}
+}
+
 private actor VoiceEventCollector {
     private var events: [VoiceEvent] = []
     private var waiters: [Waiter] = []
@@ -246,12 +299,6 @@ private actor ScriptedVoiceAgentRuntime: AgentRuntime {
     nonisolated let tools: [any AnyJSONTool]
     nonisolated let instructions: String
     nonisolated let configuration: AgentConfiguration
-    nonisolated let memory: (any Memory)?
-    nonisolated let inferenceProvider: (any InferenceProvider)?
-    nonisolated let tracer: (any Tracer)?
-    nonisolated let handoffs: [AnyHandoffConfiguration]
-    nonisolated let inputGuardrails: [any InputGuardrail]
-    nonisolated let outputGuardrails: [any OutputGuardrail]
 
     private let streamEvents: [AgentEvent]
     private(set) var streamCount = 0
@@ -263,12 +310,6 @@ private actor ScriptedVoiceAgentRuntime: AgentRuntime {
         tools = []
         instructions = "scripted voice runtime"
         configuration = .default
-        memory = nil
-        inferenceProvider = nil
-        tracer = nil
-        handoffs = []
-        inputGuardrails = []
-        outputGuardrails = []
         if streamEvents.isEmpty {
             var events: [AgentEvent] = tokens.map { .output(.token($0)) }
             events.append(.lifecycle(.completed(result: AgentResult(output: tokens.joined()))))

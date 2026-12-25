@@ -7,8 +7,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - ReActAgentTests
-
 @Suite("Agent Tests", .ephemeralDefaultStores)
 struct ReActAgentTests {
 
@@ -226,27 +224,7 @@ struct ReActAgentTests {
 
     @Test("Parallel tool timeout cancels in-flight tool work")
     func parallelToolTimeoutCancelsInflightWork() async throws {
-        let hanging = MockTool(name: "slow") { _ in
-            try await Task.sleep(for: .seconds(2))
-            return .string("late")
-        }
-        let alsoHanging = MockTool(name: "slower") { _ in
-            try await Task.sleep(for: .seconds(2))
-            return .string("later")
-        }
-
-        let provider = MockInferenceProvider()
-        await provider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(id: "call_slow", name: "slow", arguments: [:]),
-                    InferenceResponse.ParsedToolCall(id: "call_slower", name: "slower", arguments: [:]),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
+        let (hanging, alsoHanging, provider) = await makeHangingParallelTools()
 
         let agent = try Agent(
             tools: [hanging, alsoHanging],
@@ -258,7 +236,7 @@ struct ReActAgentTests {
         let runTask = Task {
             try await agent.run("Use both tools")
         }
-        let completion = await awaitParallelTaskResult(runTask, timeout: .milliseconds(800))
+        let completion = await awaitTaskResult(runTask, timeout: .milliseconds(800))
         guard let completion else {
             runTask.cancel()
             Issue.record("Parallel tool run did not stop promptly after timeout")
@@ -277,27 +255,7 @@ struct ReActAgentTests {
 
     @Test("Parallel tool cancellation stops in-flight tool work")
     func parallelToolCancellationStopsInflightWork() async throws {
-        let hanging = MockTool(name: "slow") { _ in
-            try await Task.sleep(for: .seconds(2))
-            return .string("late")
-        }
-        let alsoHanging = MockTool(name: "slower") { _ in
-            try await Task.sleep(for: .seconds(2))
-            return .string("later")
-        }
-
-        let provider = MockInferenceProvider()
-        await provider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(id: "call_slow", name: "slow", arguments: [:]),
-                    InferenceResponse.ParsedToolCall(id: "call_slower", name: "slower", arguments: [:]),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
+        let (hanging, alsoHanging, provider) = await makeHangingParallelTools()
 
         let agent = try Agent(
             tools: [hanging, alsoHanging],
@@ -312,7 +270,7 @@ struct ReActAgentTests {
         try await Task.sleep(for: .milliseconds(40))
         await agent.cancel()
 
-        let completion = await awaitParallelTaskResult(runTask, timeout: .milliseconds(800))
+        let completion = await awaitTaskResult(runTask, timeout: .milliseconds(800))
         guard let completion else {
             runTask.cancel()
             Issue.record("Parallel tool run did not stop promptly after agent.cancel()")
@@ -368,34 +326,16 @@ struct ReActAgentTests {
 
 @Suite("Built-in Tools Tests")
 struct BuiltInToolsTests {
-    #if canImport(Darwin)
-        @Test("Calculator tool")
-        func calculatorTool() async throws {
-            let calculator = CalculatorTool()
-
-            // Test basic arithmetic with operator precedence
-            let result = try await calculator.execute(arguments: [
-                "expression": .string("2+3*4")
-            ])
-
-            // Verify result (3*4=12, 12+2=14)
-            #expect(result == .double(14.0))
-        }
-    #endif
-
     @Test("DateTime tool")
     func dateTimeTool() async throws {
         let dateTime = DateTimeTool()
 
-        // Test unix timestamp format
         let result = try await dateTime.execute(arguments: [
             "format": .string("unix")
         ])
 
-        // Verify we get a double (unix timestamp)
         switch result {
         case let .double(timestamp):
-            // Verify it's a reasonable timestamp (not zero, not too far in the past/future)
             #expect(timestamp > 0)
             #expect(timestamp < Date.distantFuture.timeIntervalSince1970)
         default:
@@ -407,13 +347,11 @@ struct BuiltInToolsTests {
     func stringTool() async throws {
         let stringTool = StringTool()
 
-        // Test uppercase operation
         let result = try await stringTool.execute(arguments: [
             "operation": .string("uppercase"),
             "input": .string("hello")
         ])
 
-        // Verify result
         #expect(result == .string("HELLO"))
     }
 }
@@ -424,34 +362,26 @@ struct BuiltInToolsTests {
 struct ToolRegistryTests {
     @Test("Register and lookup tools")
     func registerAndLookup() async throws {
-        // Create an empty registry
         let registry = ToolRegistry()
 
-        // Verify it's empty
         let initialCount = await registry.count
         #expect(initialCount == 0)
 
-        // Create and register a mock tool
         let mockTool = MockTool(name: "test_tool", description: "A test tool")
         try await registry.register(mockTool)
 
-        // Verify the tool was registered
         let afterRegisterCount = await registry.count
         #expect(afterRegisterCount == 1)
 
-        // Lookup the tool
         let lookedUpTool = await registry.tool(named: "test_tool")
         #expect(lookedUpTool != nil)
         #expect(lookedUpTool?.name == "test_tool")
 
-        // Verify contains
         let contains = await registry.contains(named: "test_tool")
         #expect(contains == true)
 
-        // Unregister the tool
         await registry.unregister(named: "test_tool")
 
-        // Verify it was removed
         let afterUnregisterCount = await registry.count
         #expect(afterUnregisterCount == 0)
 
@@ -460,26 +390,28 @@ struct ToolRegistryTests {
     }
 }
 
-private func awaitParallelTaskResult<T: Sendable>(
-    _ task: Task<T, Error>,
-    timeout: Duration
-) async -> Result<T, Error>? {
-    await withTaskGroup(of: Result<T, Error>?.self) { group in
-        group.addTask {
-            do {
-                return .success(try await task.value)
-            } catch {
-                return .failure(error)
-            }
-        }
-
-        group.addTask {
-            try? await Task.sleep(for: timeout)
-            return nil
-        }
-
-        let first = await group.next() ?? nil
-        group.cancelAll()
-        return first
+/// Two tools that each outlast any prompt cancellation, and a provider that calls both in one turn.
+private func makeHangingParallelTools() async -> (MockTool, MockTool, MockInferenceProvider) {
+    let hanging = MockTool(name: "slow") { _ in
+        try await Task.sleep(for: .seconds(2))
+        return .string("late")
     }
+    let alsoHanging = MockTool(name: "slower") { _ in
+        try await Task.sleep(for: .seconds(2))
+        return .string("later")
+    }
+
+    let provider = MockInferenceProvider()
+    await provider.setToolCallResponses([
+        InferenceResponse(
+            content: nil,
+            toolCalls: [
+                InferenceResponse.ParsedToolCall(id: "call_slow", name: "slow", arguments: [:]),
+                InferenceResponse.ParsedToolCall(id: "call_slower", name: "slower", arguments: [:]),
+            ],
+            finishReason: .toolCall,
+            usage: nil
+        ),
+    ])
+    return (hanging, alsoHanging, provider)
 }

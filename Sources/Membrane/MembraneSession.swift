@@ -5,8 +5,6 @@ import MembraneCore
 ///
 /// Defaults match Swarm's public `MembraneFeatureConfiguration` so the
 /// adapter-boundary mapping is a field copy, not a policy change.
-/// `pointerThresholdBytes` is 400 — the value the live Swarm adapter path
-/// has always shipped. Do not reintroduce a second default here.
 public struct MembraneFeatureConfiguration: Sendable, Equatable {
     public static let `default` = MembraneFeatureConfiguration()
 

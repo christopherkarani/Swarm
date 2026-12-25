@@ -2,7 +2,6 @@
 // SwarmTests
 //
 // Tests for core types: SendableValue, AgentConfiguration, and AgentError
-// NOTE: Full tests pending Phase 1 completion
 
 import Foundation
 @testable import Swarm
@@ -55,8 +54,6 @@ struct SendableValueTests {
         #expect(decoded == original)
     }
 
-    // MARK: - New Tests: Subscript Access
-
     @Test("Subscript dictionary access")
     func subscriptDictionaryAccess() {
         let dict: SendableValue = [
@@ -100,30 +97,6 @@ struct SendableValueTests {
         #expect(dict[0] == nil)
         #expect(string[0] == nil)
     }
-
-    // MARK: - New Tests: Hashable Conformance
-
-    @Test("Hashable conformance")
-    func hashableConformance() {
-        let value1: SendableValue = .string("hello")
-        let value2: SendableValue = .string("hello")
-        let value3: SendableValue = .string("world")
-
-        // Can be used in Set
-        let set: Set<SendableValue> = [value1, value2, value3]
-        #expect(set.count == 2) // value1 and value2 are equal
-        #expect(set.contains(value1))
-        #expect(set.contains(value3))
-
-        // Can be used as dictionary key
-        let dict: [SendableValue: String] = [
-            .int(1): "one",
-            .int(2): "two",
-            .string("key"): "value"
-        ]
-        #expect(dict[.int(1)] == "one")
-        #expect(dict[.string("key")] == "value")
-    }
 }
 
 // MARK: - AgentConfigurationTests
@@ -136,7 +109,7 @@ struct AgentConfigurationTests {
 
         #expect(config.maxIterations == 10)
         #expect(config.timeout == .seconds(60))
-        #expect(config.temperature == 1.0)
+        #expect(config.modelSettings.temperature == nil)
         #expect(config.resilience == .disabled)
         #expect(config.resilience.retryPolicy == .noRetry)
         #expect(config.autoAttachMetricsCollector == false)
@@ -147,44 +120,12 @@ struct AgentConfigurationTests {
         let config = AgentConfiguration(
             maxIterations: 5,
             timeout: .seconds(30),
-            temperature: 0.5
+            modelSettings: ModelSettings(temperature: 0.5)
         )
 
         #expect(config.maxIterations == 5)
         #expect(config.timeout == .seconds(30))
-        #expect(config.temperature == 0.5)
-    }
-
-    // MARK: - New Tests: Fluent Builder Methods
-
-    @Test("Fluent maxIterations")
-    func fluentMaxIterations() {
-        let config = AgentConfiguration.default.maxIterations(15)
-
-        #expect(config.maxIterations == 15)
-        // Other properties unchanged
-        #expect(config.timeout == .seconds(60))
-        #expect(config.temperature == 1.0)
-    }
-
-    @Test("Fluent timeout")
-    func fluentTimeout() {
-        let config = AgentConfiguration.default.timeout(.seconds(120))
-
-        #expect(config.timeout == .seconds(120))
-        // Other properties unchanged
-        #expect(config.maxIterations == 10)
-        #expect(config.temperature == 1.0)
-    }
-
-    @Test("Fluent temperature")
-    func fluentTemperature() {
-        let config = AgentConfiguration.default.temperature(0.7)
-
-        #expect(config.temperature == 0.7)
-        // Other properties unchanged
-        #expect(config.maxIterations == 10)
-        #expect(config.timeout == .seconds(60))
+        #expect(config.modelSettings.temperature == 0.5)
     }
 
     @Test("Fluent method chaining")
@@ -202,9 +143,9 @@ struct AgentConfigurationTests {
 
         #expect(config.maxIterations == 20)
         #expect(config.timeout == .seconds(180))
-        #expect(config.temperature == 0.5)
-        #expect(config.maxTokens == 1000)
-        #expect(config.stopSequences == ["STOP", "END"])
+        #expect(config.modelSettings.temperature == 0.5)
+        #expect(config.modelSettings.maxTokens == 1000)
+        #expect(config.modelSettings.stopSequences == ["STOP", "END"])
         #expect(config.enableStreaming == false)
         #expect(config.includeToolCallDetails == false)
         #expect(config.stopOnToolError == true)
@@ -220,35 +161,23 @@ struct AgentConfigurationTests {
 
         // Original unchanged (value semantics)
         #expect(original.maxIterations == 10)
-        #expect(original.temperature == 1.0)
+        #expect(original.modelSettings.temperature == nil)
 
         // Modified has new values
         #expect(modified.maxIterations == 20)
-        #expect(modified.temperature == 0.5)
+        #expect(modified.modelSettings.temperature == 0.5)
     }
 
     @Test("Invalid initializer inputs are coerced to safe defaults")
     func invalidInputsAreCoerced() {
         let config = AgentConfiguration(
             maxIterations: 0,
-            timeout: .zero,
-            temperature: .infinity
+            timeout: .zero
         )
 
         #expect(config.maxIterations == 1)
         #expect(config.timeout == .seconds(60))
-        #expect(config.temperature == 1.0)
-    }
-}
-
-// MARK: - InferencePolicyTests
-
-@Suite("InferencePolicy Tests")
-struct InferencePolicyTests {
-    @Test("Invalid token budget is dropped instead of crashing")
-    func invalidTokenBudgetIsDropped() {
-        let policy = InferencePolicy(tokenBudget: 0)
-        #expect(policy.tokenBudget == nil)
+        #expect(config.modelSettings.temperature == nil)
     }
 }
 
@@ -256,20 +185,6 @@ struct InferencePolicyTests {
 
 @Suite("AgentError Tests")
 struct AgentErrorTests {
-    @Test("Error descriptions exist")
-    func errorDescriptions() {
-        let errors: [AgentError] = [
-            .invalidInput(reason: "empty"),
-            .cancelled,
-            .maxIterationsExceeded(iterations: 10),
-            .toolNotFound(name: "missing_tool"),
-        ]
-
-        for error in errors {
-            #expect(!error.localizedDescription.isEmpty)
-        }
-    }
-
     @Test("Equatable conformance")
     func equatableConformance() {
         let error1 = AgentError.toolNotFound(name: "test")
@@ -279,8 +194,6 @@ struct AgentErrorTests {
         #expect(error1 == error2)
         #expect(error1 != error3)
     }
-
-    // MARK: - New Tests: All Error Cases
 
     @Test("invalidInput error")
     func invalidInputError() {
@@ -485,36 +398,6 @@ struct AgentErrorTests {
         #expect(error != error3)
     }
 
-    @Test("All error cases have non-empty descriptions")
-    func allErrorCasesHaveDescriptions() {
-        let allErrors: [AgentError] = [
-            .invalidInput(reason: "test"),
-            .cancelled,
-            .maxIterationsExceeded(iterations: 10),
-            .timeout(duration: .seconds(60)),
-            .toolNotFound(name: "test"),
-            .toolFailure(toolName: "test", message: "error", cause: nil),
-            .invalidToolArguments(toolName: "test", reason: "reason"),
-            .inferenceProviderUnavailable(reason: "test"),
-            .contextWindowExceeded(tokenCount: 1000, limit: 500),
-            .guardrailViolation(reason: "test"),
-            .contentFiltered(reason: "test"),
-            .unsupportedLanguage(language: "test"),
-            .generationFailed(reason: "test"),
-            .modelNotAvailable(model: "test-model"),
-            .rateLimitExceeded(retryAfter: 60.0),
-            .rateLimitExceeded(retryAfter: nil),
-            .embeddingFailed(reason: "test"),
-            .internalError(reason: "test"),
-            .toolCallingUnsupported
-        ]
-
-        for error in allErrors {
-            #expect(!error.localizedDescription.isEmpty)
-            #expect(!error.localizedDescription.isEmpty)
-        }
-    }
-
     @Test("Different error cases are not equal")
     func differentErrorCasesNotEqual() {
         let error1 = AgentError.cancelled
@@ -600,64 +483,20 @@ struct AgentErrorTests {
     }
 }
 
-// MARK: - CoreTypesPendingTests
-
-@Suite("Core Types - Phase 1")
-struct CoreTypesPendingTests {
-    @Test("ToolCall and ToolResult")
-    func toolCallAndResult() {
-        // Test ToolCall creation
-        let toolCall = ToolCall(
-            toolName: "test_tool",
-            arguments: ["key": .string("value")]
-        )
-
-        #expect(toolCall.toolName == "test_tool")
-        #expect(toolCall.arguments["key"] == .string("value"))
-        #expect(toolCall.id != UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
-
-        // Test ToolResult.success
-        let successResult = ToolResult.success(
-            callId: toolCall.id,
-            output: .string("result"),
-            duration: .seconds(1)
-        )
-
-        #expect(successResult.isSuccess == true)
-        #expect(successResult.output == .string("result"))
-        #expect(successResult.callId == toolCall.id)
-        #expect(successResult.duration == .seconds(1))
-        #expect(successResult.errorMessage == nil)
-
-        // Test ToolResult.failure
-        let failureResult = ToolResult.failure(
-            callId: toolCall.id,
-            error: "error message",
-            duration: .seconds(1)
-        )
-
-        #expect(failureResult.isSuccess == false)
-        #expect(failureResult.errorMessage == "error message")
-        #expect(failureResult.callId == toolCall.id)
-        #expect(failureResult.duration == .seconds(1))
-        #expect(failureResult.output == .null)
-    }
-
+@Suite("Core Types - Results")
+struct CoreResultTypesTests {
     @Test("AgentResult builder")
     func agentResultBuilder() {
-        // Create and configure the builder
         let builder = AgentResult.Builder()
         _ = builder.start()
         _ = builder.setOutput("test output")
 
-        // Create and add a tool call
         let toolCall = ToolCall(
             toolName: "test_tool",
             arguments: ["key": .string("value")]
         )
         _ = builder.addToolCall(toolCall)
 
-        // Create and add a tool result
         let toolResult = ToolResult.success(
             callId: toolCall.id,
             output: .string("tool result"),
@@ -665,14 +504,11 @@ struct CoreTypesPendingTests {
         )
         _ = builder.addToolResult(toolResult)
 
-        // Increment iteration count twice
         _ = builder.incrementIteration()
         _ = builder.incrementIteration()
 
-        // Build the final result
         let result = builder.build()
 
-        // Verify all properties
         #expect(result.output == "test output")
         #expect(result.toolCalls.count == 1)
         #expect(result.toolCalls.first?.toolName == "test_tool")
@@ -684,10 +520,8 @@ struct CoreTypesPendingTests {
 
     @Test("TokenUsage")
     func tokenUsage() {
-        // Create TokenUsage
         let usage = TokenUsage(inputTokens: 100, outputTokens: 50)
 
-        // Verify properties
         #expect(usage.inputTokens == 100)
         #expect(usage.outputTokens == 50)
         #expect(usage.totalTokens == 150)

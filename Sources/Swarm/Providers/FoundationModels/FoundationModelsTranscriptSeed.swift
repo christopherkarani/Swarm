@@ -7,7 +7,7 @@ import FoundationModels
 /// Maps ``InferenceMessage`` history onto transcript-shaped entries so Apple
 /// sees roles natively.
 ///
-/// Both the capture turn (``FoundationModelsInferenceProvider/makeCaptureTurn(tools:messages:flattenTools:instructions:options:)``)
+/// Both the capture turn (``FoundationModelsInferenceProvider/makeCaptureTurn(tools:messages:flattenTools:options:)``)
 /// and the owned-loop session (`makeOwnedLoopSession`) seed from this one
 /// module. Flattening remains the fallback when a message cannot be
 /// represented (assistant tool-call metadata, extra system text). This is not
@@ -30,13 +30,9 @@ enum FoundationModelsTranscriptSeed: Sendable {
 
     /// One turn's rendered history: seed-first, flatten-fallback.
     ///
-    /// This is the single owner of the history render choice. Representable
-    /// history rehydrates as seed entries plus a pending prompt; anything
-    /// else flattens into one prompt string. Capture (`makeCaptureTurn`) and
-    /// the owned loop resolve here so the choice cannot drift between call
-    /// sites. Both branches carry
-    /// ``FoundationModelsPromptFlattening/appendTurnSuffixes(to:tools:options:)``,
-    /// matching the previous per-site stitching.
+    /// Representable history rehydrates as seed entries plus a pending prompt;
+    /// anything else flattens into one prompt string. Both carry
+    /// ``FoundationModelsPromptFlattening/appendTurnSuffixes(to:tools:options:)``.
     enum RenderedTurn: Sendable, Equatable {
         /// Rehydratable history: seed these entries, send this prompt.
         case rehydrate(seedEntries: [Entry], prompt: String, images: [PendingImage])

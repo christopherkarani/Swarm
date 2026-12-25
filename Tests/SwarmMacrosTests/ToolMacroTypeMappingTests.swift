@@ -1,8 +1,3 @@
-// ToolMacroTypeMappingTests.swift
-// SwarmMacrosTests
-//
-// Expansion and diagnostic tests for @Tool parameter type mapping.
-
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -45,8 +40,6 @@ private enum ExpectedDiagnostic {
         @Parameter(oneOf:) requires a String parameter (or Optional<String>). Parameter type 'Int' cannot be a string enum.
         """
 }
-
-// MARK: - ToolMacroTypeMappingTests
 
 final class ToolMacroTypeMappingTests: XCTestCase {
 

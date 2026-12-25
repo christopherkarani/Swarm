@@ -6,8 +6,6 @@ import HiveCore
 @_spi(ColonyInternal) @testable import Swarm
 import Testing
 
-// MARK: - HiveAgentsTests
-
 @Suite("ChatGraph (HiveSwarm) — HiveCore runtime")
 struct HiveAgentsTests {
     @Test("Messages reducer: removeAll uses last marker")
@@ -653,6 +651,43 @@ struct HiveAgentsTests {
         _ = try await writeHandle.outcome.value
     }
 
+    @Test("Late events of an earlier attempt do not bring back an answered interruption")
+    func stateTracker_ignoresLateEvents() async {
+        let tracker = HiveAgentsStateTracker()
+        let threadID = HiveThreadID("late-events")
+        let runID = HiveRunID(UUID())
+        let first = HiveRunAttemptID(UUID())
+        let second = HiveRunAttemptID(UUID())
+        let interruptID = HiveInterruptID("interrupt")
+
+        func event(_ attemptID: HiveRunAttemptID, _ kind: HiveEventKind) -> HiveEvent {
+            HiveEvent(
+                id: HiveEventID(runID: runID, attemptID: attemptID, eventIndex: 0, stepIndex: nil, taskOrdinal: nil),
+                kind: kind,
+                metadata: [:]
+            )
+        }
+
+        await tracker.markAttemptStarted(threadID: threadID, runID: runID, attemptID: first)
+        await tracker.record(event: event(first, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == interruptID)
+
+        // The next attempt answers the interruption; the first attempt's event arrives again, late.
+        await tracker.markAttemptStarted(threadID: threadID, runID: runID, attemptID: second)
+        await tracker.record(event: event(second, .runResumed(interruptID: interruptID)), threadID: threadID)
+        await tracker.record(event: event(first, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == nil)
+
+        // An event that arrives after its own attempt's outcome does not override the outcome.
+        await tracker.record(
+            outcome: .cancelled(output: .channels([]), checkpointID: nil),
+            threadID: threadID,
+            attemptID: second
+        )
+        await tracker.record(event: event(second, .runInterrupted(interruptID: interruptID)), threadID: threadID)
+        #expect(await tracker.snapshot(threadID: threadID)?.interruptID == nil)
+    }
+
     @Test("External writes validate schema and reject atomically")
     func externalWrites_validationAndAtomicity() async throws {
         let graph = try ChatGraph.makeToolUsingChatAgent()
@@ -1222,13 +1257,9 @@ private func removeAllMarker() -> HiveChatMessage {
     )
 }
 
-// MARK: - MessageCountTokenizer
-
 private struct MessageCountTokenizer: HiveTokenizer {
     func countTokens(_ messages: [HiveChatMessage]) -> Int { messages.count }
 }
-
-// MARK: - StubModelClient
 
 private struct StubModelClient: HiveModelClient {
     let chunks: [HiveChatStreamChunk]
@@ -1250,11 +1281,7 @@ private struct StubModelClient: HiveModelClient {
     }
 }
 
-// MARK: - ModelScript
-
 private actor ModelScript {
-    // MARK: Internal
-
     init(chunksByInvocation: [[HiveChatStreamChunk]]) {
         self.chunksByInvocation = chunksByInvocation
     }
@@ -1263,8 +1290,6 @@ private actor ModelScript {
         guard chunksByInvocation.isEmpty == false else { return [] }
         return chunksByInvocation.removeFirst()
     }
-
-    // MARK: Private
 
     private var chunksByInvocation: [[HiveChatStreamChunk]]
 }
@@ -1293,8 +1318,6 @@ private struct CountingMessagesModelClient: HiveModelClient {
         }
     }
 }
-
-// MARK: - ScriptedModelClient
 
 private struct ScriptedModelClient: HiveModelClient {
     let script: ModelScript
@@ -1380,11 +1403,7 @@ private struct CapturingModelClient: HiveModelClient {
     }
 }
 
-// MARK: - ToolInvocationCounter
-
 private actor ToolInvocationCounter {
-    // MARK: Internal
-
     func increment() {
         count += 1
     }
@@ -1393,12 +1412,8 @@ private actor ToolInvocationCounter {
         count
     }
 
-    // MARK: Private
-
     private var count = 0
 }
-
-// MARK: - CountingToolRegistry
 
 private struct CountingToolRegistry: HiveToolRegistry, Sendable {
     let resultContent: String
@@ -1411,8 +1426,6 @@ private struct CountingToolRegistry: HiveToolRegistry, Sendable {
         return HiveToolResult(toolCallID: call.id, content: resultContent)
     }
 }
-
-// MARK: - StubToolRegistry
 
 private struct StubToolRegistry: HiveToolRegistry, Sendable {
     let resultContent: String
@@ -1476,14 +1489,10 @@ private func makeToolDefinition(name: String) -> HiveToolDefinition {
     )
 }
 
-// MARK: - NoopClock
-
 private struct NoopClock: HiveClock {
     func nowNanoseconds() -> UInt64 { 0 }
     func sleep(nanoseconds: UInt64) async throws { try await Task.sleep(nanoseconds: nanoseconds) }
 }
-
-// MARK: - NoopLogger
 
 private struct NoopLogger: HiveLogger {
     func debug(_: String, metadata _: [String: String]) {}
@@ -1491,11 +1500,7 @@ private struct NoopLogger: HiveLogger {
     func error(_: String, metadata _: [String: String]) {}
 }
 
-// MARK: - InMemoryCheckpointStore
-
 private actor InMemoryCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
-    // MARK: Internal
-
     func save(_ checkpoint: HiveCheckpoint<Schema>) async throws {
         checkpoints.append(checkpoint)
     }
@@ -1509,16 +1514,10 @@ private actor InMemoryCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
             }
     }
 
-    // MARK: Private
-
     private var checkpoints: [HiveCheckpoint<Schema>] = []
 }
 
-// MARK: - QueryableCheckpointStore
-
 private actor QueryableCheckpointStore<Schema: HiveSchema>: HiveCheckpointQueryableStore {
-    // MARK: Internal
-
     func save(_ checkpoint: HiveCheckpoint<Schema>) async throws {
         checkpoints.append(checkpoint)
     }
@@ -1563,16 +1562,10 @@ private actor QueryableCheckpointStore<Schema: HiveSchema>: HiveCheckpointQuerya
         }
     }
 
-    // MARK: Private
-
     private var checkpoints: [HiveCheckpoint<Schema>] = []
 }
 
-// MARK: - SlowCheckpointStore
-
 private actor SlowCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
-    // MARK: Internal
-
     init(saveDelayNanoseconds: UInt64) {
         self.saveDelayNanoseconds = saveDelayNanoseconds
     }
@@ -1611,8 +1604,6 @@ private actor SlowCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
             waiters.append(continuation)
         }
     }
-
-    // MARK: Private
 
     private var checkpoints: [HiveCheckpoint<Schema>] = []
     private let saveDelayNanoseconds: UInt64
@@ -1673,8 +1664,6 @@ private func expectedRoleBasedMessageID(taskID: String, role: String) -> String 
     return "msg:" + SwarmSHA256.hex(data)
 }
 
-// MARK: - TestFailure
-
 private struct TestFailure: Error, CustomStringConvertible {
     let description: String
 
@@ -1693,8 +1682,6 @@ private struct DuplicateTestTool: AnyJSONTool {
         .string("result")
     }
 }
-
-// MARK: - CancellableTestTool
 
 private struct CancellableTestTool: AnyJSONTool {
     let name: String
