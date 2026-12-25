@@ -79,7 +79,6 @@ public actor InMemoryBackend: PersistentMemoryBackend {
 
     public func deleteOldestMessages(conversationId: String, keepRecent: Int) async throws {
         guard var messages = storage[conversationId], messages.count > keepRecent else { return }
-        // Keep only the most recent N messages
         messages = Array(messages.suffix(keepRecent))
         storage[conversationId] = messages
     }
@@ -89,7 +88,6 @@ public actor InMemoryBackend: PersistentMemoryBackend {
             return nil
         }
 
-        // O(1) operation: remove and return the last element
         let lastStored = messages.removeLast()
         storage[conversationId] = messages
 

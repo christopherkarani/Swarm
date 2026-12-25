@@ -209,43 +209,6 @@ struct PromptToolCallingEmulationTests {
 struct PromptToolParserTests {
     private let context = PromptToolCallingContext(nonce: "nonce-123")
 
-    @Test("Parse valid JSON tool call")
-    func parseValidJSONToolCall() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"calculator","arguments":{"expression":"2+2"}}}"#
-        
-        let availableTools = [
-            ToolSchema(name: "calculator", description: "Calc", parameters: [])
-        ]
-        
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: availableTools,
-            context: context
-        )
-        
-        #expect(toolCalls != nil)
-        #expect(toolCalls?.count == 1)
-        #expect(toolCalls?[0].name == "calculator")
-        #expect(toolCalls?[0].arguments["expression"] == .string("2+2"))
-    }
-    
-    @Test("Return nil for plain JSON without Swarm envelope")
-    func plainJSONWithoutEnvelopeIsRejected() throws {
-        let response = #"{"tool":"weather","arguments":{"city":"London"}}"#
-        
-        let availableTools = [
-            ToolSchema(name: "weather", description: "Weather", parameters: [])
-        ]
-        
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: availableTools,
-            context: context
-        )
-
-        #expect(toolCalls == nil)
-    }
-    
     @Test("Parse tool call with call ID")
     func parseToolCallWithCallId() throws {
         let response = #"{"swarm_tool_call":{"nonce":"nonce-123","id":"call_123","tool":"search","arguments":{"query":"Swift"}}}"#
@@ -364,74 +327,23 @@ struct PromptToolParserTests {
         #expect(tags?[0] == .string("swift"))
     }
     
-    @Test("Return nil for response without JSON")
-    func returnNilForResponseWithoutJSON() throws {
-        let response = "This is just a regular response without any tool calls."
-        
+    @Test("Text that is not a valid envelope for a known tool yields nil", arguments: [
+        "This is just a regular response without any tool calls.",
+        #"{"tool": "lookup", "arguments": {invalid json"#,
+        #"{"tool":"lookup","arguments":{"city":"London"}}"#, // No Swarm envelope
+        #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"unknownTool","arguments":{}}}"#,
+        #"{"swarm_tool_call":{"nonce":"nonce-123","arguments":{"x":1}}}"#, // No tool name
+        #"{"swarm_tool_call":{"nonce":"nonce-123","tool":null,"arguments":{}}}"#,
+        #"{"swarm_tool_call":{"nonce":"different","tool":"lookup","arguments":{}}}"#,
+        #"{"swarm_tool_call":{"nonce":123,"tool":"lookup","arguments":{}}}"#,
+        #"{"swarm_tool_call":"lookup"}"#,
+    ])
+    func returnNilForUnusableResponse(_ response: String) throws {
         let toolCalls = try PromptToolParser.parseToolCalls(
             from: response,
-            availableTools: [ToolSchema(name: "tool", description: "Tool", parameters: [])],
+            availableTools: [ToolSchema(name: "lookup", description: "Lookup", parameters: [])],
             context: context
         )
-        
-        #expect(toolCalls == nil)
-    }
-    
-    @Test("Return nil for unknown tool name")
-    func returnNilForUnknownToolName() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"unknownTool","arguments":{}}}"#
-        
-        let availableTools = [
-            ToolSchema(name: "knownTool", description: "Known", parameters: [])
-        ]
-        
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: availableTools,
-            context: context
-        )
-        
-        #expect(toolCalls == nil)
-    }
-    
-    @Test("Return nil for invalid JSON")
-    func returnNilForInvalidJSON() throws {
-        let response = """
-        {"tool": "test", "arguments": {invalid json
-        """
-        
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: [ToolSchema(name: "test", description: "Test", parameters: [])],
-            context: context
-        )
-        
-        #expect(toolCalls == nil)
-    }
-    
-    @Test("Return nil for JSON without tool name")
-    func returnNilForJSONWithoutToolName() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","arguments":{"x":1}}}"#
-        
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: [ToolSchema(name: "test", description: "Test", parameters: [])],
-            context: context
-        )
-        
-        #expect(toolCalls == nil)
-    }
-    
-    @Test("Return nil for envelope with wrong nonce")
-    func returnNilForWrongNonce() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"different","tool":"getTime","arguments":{}}}"#
-
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: [ToolSchema(name: "getTime", description: "Get time", parameters: [])],
-            context: context
-        )
-
         #expect(toolCalls == nil)
     }
 
@@ -472,23 +384,6 @@ struct PromptToolParserTests {
     }
 }
 
-// MARK: - Integration Tests (No Foundation Models Required)
-
-@Suite("Prompt tool calling integration")
-struct PromptToolCallingIntegrationTests {
-    @Test("generateWithToolCalls returns content when no tools provided")
-    func generateWithToolCallsNoTools() async throws {
-        // Parser-only check: text-only backends do not use Apple's session.
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: "Just a normal response",
-            availableTools: [],
-            context: PromptToolCallingContext(nonce: "nonce-123")
-        )
-        
-        #expect(toolCalls == nil)
-    }
-}
-
 // MARK: - Fail-Closed Envelope Tests (AC-005)
 
 @Suite("Prompt tool call parser fail-closed")
@@ -496,51 +391,23 @@ struct PromptToolParserFailClosedTests {
     private let context = PromptToolCallingContext(nonce: "nonce-123")
     private let tools = [ToolSchema(name: "lookup", description: "Lookup", parameters: [])]
 
-    @Test("Mistyped tool field throws naming the field")
-    func mistypedToolFieldThrows() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":123,"arguments":{}}}"#
-
-        #expect(throws: PromptToolParseError.malformedEnvelopeField(
-            field: "tool",
-            detail: "expected a string tool name"
-        )) {
-            _ = try PromptToolParser.parseToolCalls(
-                from: response,
-                availableTools: tools,
-                context: context
-            )
-        }
-    }
-
-    @Test("Mistyped arguments field throws naming the field")
-    func mistypedArgumentsFieldThrows() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"lookup","arguments":"oops"}}"#
-
-        #expect(throws: PromptToolParseError.malformedEnvelopeField(
-            field: "arguments",
-            detail: "expected an object mapping argument names to values"
-        )) {
-            _ = try PromptToolParser.parseToolCalls(
-                from: response,
-                availableTools: tools,
-                context: context
-            )
-        }
-    }
-
-    @Test("Mistyped id field throws naming the field")
-    func mistypedIDFieldThrows() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","id":42,"tool":"lookup","arguments":{}}}"#
-
-        #expect(throws: PromptToolParseError.malformedEnvelopeField(
-            field: "id",
-            detail: "expected a string call id"
-        )) {
-            _ = try PromptToolParser.parseToolCalls(
-                from: response,
-                availableTools: tools,
-                context: context
-            )
+    @Test("Mistyped fields throw naming the field", arguments: [
+        (
+            #"{"swarm_tool_call":{"nonce":"nonce-123","tool":123,"arguments":{}}}"#,
+            "tool", "expected a string tool name"
+        ),
+        (
+            #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"lookup","arguments":"oops"}}"#,
+            "arguments", "expected an object mapping argument names to values"
+        ),
+        (
+            #"{"swarm_tool_call":{"nonce":"nonce-123","id":42,"tool":"lookup","arguments":{}}}"#,
+            "id", "expected a string call id"
+        ),
+    ])
+    func mistypedFieldThrows(response: String, field: String, detail: String) throws {
+        #expect(throws: PromptToolParseError.malformedEnvelopeField(field: field, detail: detail)) {
+            _ = try PromptToolParser.parseToolCalls(from: response, availableTools: tools, context: context)
         }
     }
 
@@ -565,7 +432,12 @@ struct PromptToolParserFailClosedTests {
         let valid = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"lookup","arguments":{}}}"#
         let malformed = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":123,"arguments":{}}}"#
 
-        for response in ["\(valid)\n\(malformed)", "\(malformed)\n\(valid)"] {
+        for response in [
+            "\(valid)\n\(malformed)",
+            "\(malformed)\n\(valid)",
+            "\(valid)\n\(valid)\n\(malformed)",
+            "\(malformed)\n\(valid)\n\(valid)",
+        ] {
             #expect(throws: PromptToolParseError.self) {
                 _ = try PromptToolParser.parseToolCalls(
                     from: response,
@@ -574,58 +446,6 @@ struct PromptToolParserFailClosedTests {
                 )
             }
         }
-    }
-
-    @Test("Ambiguous valid envelopes alongside a malformed envelope throw in either order")
-    func ambiguousValidPlusMalformedThrows() throws {
-        let valid = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":"lookup","arguments":{}}}"#
-        let malformed = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":123,"arguments":{}}}"#
-
-        for response in ["\(valid)\n\(valid)\n\(malformed)", "\(malformed)\n\(valid)\n\(valid)"] {
-            #expect(throws: PromptToolParseError.self) {
-                _ = try PromptToolParser.parseToolCalls(
-                    from: response,
-                    availableTools: tools,
-                    context: context
-                )
-            }
-        }
-    }
-
-    @Test("Mistyped nonce yields nil as unauthenticated text")
-    func mistypedNonceYieldsNil() throws {
-        let response = #"{"swarm_tool_call":{"nonce":123,"tool":"lookup","arguments":{}}}"#
-
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: tools,
-            context: context
-        )
-        #expect(toolCalls == nil)
-    }
-
-    @Test("Non-object envelope value yields nil")
-    func nonObjectEnvelopeYieldsNil() throws {
-        let response = #"{"swarm_tool_call":"lookup"}"#
-
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: tools,
-            context: context
-        )
-        #expect(toolCalls == nil)
-    }
-
-    @Test("Null tool reads as absent and yields nil")
-    func nullToolYieldsNil() throws {
-        let response = #"{"swarm_tool_call":{"nonce":"nonce-123","tool":null,"arguments":{}}}"#
-
-        let toolCalls = try PromptToolParser.parseToolCalls(
-            from: response,
-            availableTools: tools,
-            context: context
-        )
-        #expect(toolCalls == nil)
     }
 
     @Test("Null arguments read as absent and parse with empty arguments")
@@ -652,7 +472,3 @@ struct PromptToolParserFailClosedTests {
         }
     }
 }
-
-// The PromptToolPromptBuilder and PromptToolParser types
-// are defined in Sources/Swarm/Providers/PromptToolCallingEmulation.swift and are
-// available here via @testable import Swarm.

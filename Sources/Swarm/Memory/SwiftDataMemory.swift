@@ -89,7 +89,6 @@
                 try PersistedMessage.store([message], conversationId: conversationId, in: modelContext)
                 try modelContext.save()
 
-                // Trim if needed
                 if maxMessages > 0 {
                     await trimToMaxMessages()
                 }
@@ -132,13 +131,10 @@
 
         // MARK: Private
 
-        /// The SwiftData model container.
         private let modelContainer: ModelContainer
 
-        /// Actor-isolated model context for database operations.
         private let modelContext: ModelContext
 
-        /// Token estimator for context retrieval.
         private let tokenEstimator: any TokenEstimator
 
         // MARK: - Private Methods

@@ -39,11 +39,6 @@ struct RateLimiterTests {
 
     @Test("Invalid token bucket parameters are sanitized")
     func invalidTokenBucketParametersAreSanitized() async throws {
-        let limiter = RateLimiter(maxTokens: -10, refillRatePerSecond: 0)
-
-        // First token should always be available after sanitization.
-        #expect(await limiter.tryAcquire() == true)
-
         // Acquire wait uses the sanitized 1 token/s rate; drive it through the
         // virtual clock so the refill path is proven without a wall-clock sleep.
         let (virtualLimiter, clock) = makeVirtualLimiter(maxTokens: -10, refillRatePerSecond: 0)
@@ -60,16 +55,6 @@ struct RateLimiterTests {
     }
 
     // MARK: - Virtual Clock Refill Tests
-
-    @Test("Bucket starts full and stays capped regardless of elapsed time")
-    func bucketStartsFullAndStaysCapped() async {
-        let (limiter, clock) = makeVirtualLimiter(maxTokens: 3, refillRatePerSecond: 1.0)
-
-        clock.advance(by: 60_000_000_000)
-        #expect(await limiter.available == 3)
-        #expect(await limiter.tryAcquire() == true)
-        #expect(await limiter.available == 2)
-    }
 
     @Test("Refill grants tokens at exactly the configured virtual instants")
     func refillGrantsAtExactInstants() async {

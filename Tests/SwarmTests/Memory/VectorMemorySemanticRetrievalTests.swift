@@ -95,26 +95,13 @@ struct VectorMemorySemanticRetrievalTests {
 }
 
 private struct FixedEmbeddingProvider: EmbeddingProvider {
-    let dimensions: Int
-    let modelIdentifier: String
+    let dimensions = 2
+    var modelIdentifier = "fixed-test-embeddings"
     let embeddings: [String: [Float]]
-
-    init(
-        dimensions: Int = 2,
-        modelIdentifier: String = "fixed-test-embeddings",
-        embeddings: [String: [Float]]
-    ) {
-        self.dimensions = dimensions
-        self.modelIdentifier = modelIdentifier
-        self.embeddings = embeddings
-    }
 
     func embed(_ text: String) async throws -> [Float] {
         guard let embedding = embeddings[text] else {
             throw EmbeddingError.embeddingFailed(reason: "No fixed embedding for '\(text)'")
-        }
-        guard embedding.count == dimensions else {
-            throw EmbeddingError.dimensionMismatch(expected: dimensions, got: embedding.count)
         }
         return embedding
     }

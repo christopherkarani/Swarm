@@ -1,13 +1,6 @@
-// ParameterMacro.swift
-// SwarmMacros
-//
-// Implementation of the @Parameter macro for declaring tool parameters.
-
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
-
-// MARK: - ParameterMacro
 
 /// The `@Parameter` macro marks a property as a tool parameter.
 ///
@@ -31,8 +24,6 @@ public struct ParameterMacro: PeerMacro {
         providingPeersOf declaration: some DeclSyntaxProtocol,
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        // @Parameter is a marker macro - it doesn't generate peer declarations
-        // The @Tool macro reads these attributes to generate the parameters array
         []
     }
 }

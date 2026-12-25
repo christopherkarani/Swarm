@@ -74,8 +74,8 @@ struct OTLPHTTPTraceExporterTests {
 
         let attrs = try #require(exported["attributes"] as? [[String: Any]])
         #expect(attribute(attrs, key: "swarm.agent.name") == "support-agent")
-        #expect(intAttribute(attrs, key: "gen_ai.usage.input_tokens") == "11")
-        #expect(intAttribute(attrs, key: "gen_ai.usage.output_tokens") == "7")
+        #expect(attribute(attrs, key: "gen_ai.usage.input_tokens", field: "intValue") == "11")
+        #expect(attribute(attrs, key: "gen_ai.usage.output_tokens", field: "intValue") == "7")
     }
 
     @Test("Flushes when the batch size is reached and not before")
@@ -214,36 +214,13 @@ private func harvestSpan(
     return try #require(recorder.spans.first)
 }
 
-private func attribute(_ attributes: [[String: Any]], key: String) -> String? {
+private func attribute(_ attributes: [[String: Any]], key: String, field: String = "stringValue") -> String? {
     guard let match = attributes.first(where: { $0["key"] as? String == key }),
           let value = match["value"] as? [String: Any]
     else {
         return nil
     }
-    return value["stringValue"] as? String
-}
-
-private func intAttribute(_ attributes: [[String: Any]], key: String) -> String? {
-    guard let match = attributes.first(where: { $0["key"] as? String == key }),
-          let value = match["value"] as? [String: Any]
-    else {
-        return nil
-    }
-    return value["intValue"] as? String
-}
-
-private func spanNames(in payload: Data) throws -> [String] {
-    let json = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
-    let resourceSpans = try #require(json["resourceSpans"] as? [[String: Any]])
-    var names: [String] = []
-    for resource in resourceSpans {
-        let scopeSpans = try #require(resource["scopeSpans"] as? [[String: Any]])
-        for scope in scopeSpans {
-            let spans = try #require(scope["spans"] as? [[String: Any]])
-            names.append(contentsOf: spans.compactMap { $0["name"] as? String })
-        }
-    }
-    return names
+    return value[field] as? String
 }
 
 private struct HeaderCapturingAgent: AgentRuntime {

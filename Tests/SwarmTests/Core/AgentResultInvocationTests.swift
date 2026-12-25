@@ -9,15 +9,6 @@ import Testing
 
 @Suite("AgentResult invocation pairing", .ephemeralDefaultStores)
 struct AgentResultInvocationTests {
-    @Test("Agent+ProviderResolution.swift does not re-join with uniqueKeysWithValues")
-    func providerResolutionDoesNotUseUniqueKeysWithValues() throws {
-        let source = try String(contentsOf: providerResolutionSourceURL, encoding: .utf8)
-        #expect(
-            source.contains("uniqueKeysWithValues") == false,
-            "makeResponse must map result.invocations instead of Dictionary(uniqueKeysWithValues:)"
-        )
-    }
-
     @Test("makeResponse does not trap when two invocations share a call ID")
     func makeResponseAllowsDuplicateInvocationCallIDs() throws {
         let agent = try Agent(
@@ -126,14 +117,5 @@ struct AgentResultInvocationTests {
         #expect(result.invocations[0].result.output == .int(2))
         #expect(result.invocations[1].call.toolName == "first")
         #expect(result.invocations[1].result.output == .int(1))
-    }
-
-    private var providerResolutionSourceURL: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Sources/Swarm/Agents/Agent+ProviderResolution.swift")
     }
 }

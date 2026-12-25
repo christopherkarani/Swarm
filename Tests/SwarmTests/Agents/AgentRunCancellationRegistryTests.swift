@@ -56,74 +56,6 @@ private actor SignalingHangingProvider: InferenceProvider, MessagesFromPromptInf
     }
 }
 
-private final class ParkableGateOperation: @unchecked Sendable {
-    private let entered: AsyncStream<Void>.Continuation?
-    private let lock = NSLock()
-    private var parked: CheckedContinuation<String, Error>?
-    private var pendingRelease: Result<String, Error>?
-
-    init(entered: AsyncStream<Void>.Continuation? = nil) {
-        self.entered = entered
-    }
-
-    func release(_ result: Result<String, Error>) {
-        lock.lock()
-        if let continuation = parked {
-            parked = nil
-            lock.unlock()
-            continuation.resume(with: result)
-            return
-        }
-        pendingRelease = result
-        lock.unlock()
-    }
-
-    func run() async throws -> String {
-        try Task.checkCancellation()
-        return try await withCheckedThrowingContinuation { continuation in
-            lock.lock()
-            if let armed = pendingRelease {
-                pendingRelease = nil
-                lock.unlock()
-                continuation.resume(with: armed)
-                return
-            }
-            parked = continuation
-            let signal = entered
-            lock.unlock()
-            signal?.yield()
-        }
-    }
-}
-
-private final class SettableClockForGateTests: SwarmClock, @unchecked Sendable {
-    private let lock = NSLock()
-    private var sleepers: [CheckedContinuation<Void, Error>] = []
-
-    func nowNanoseconds() -> UInt64 {
-        DispatchTime.now().uptimeNanoseconds
-    }
-
-    func sleep(nanoseconds _: UInt64) async throws {
-        try Task.checkCancellation()
-        try await withCheckedThrowingContinuation { continuation in
-            lock.lock()
-            sleepers.append(continuation)
-            lock.unlock()
-        }
-    }
-
-    func releaseAll() {
-        lock.lock()
-        let parked = sleepers
-        sleepers.removeAll()
-        lock.unlock()
-        for continuation in parked {
-            continuation.resume()
-        }
-    }
-}
-
 @Suite("ActiveRunRegistry Tests")
 private struct ActiveRunRegistryTests {
     @Test("cancel(runID) fires only that run's canceller")
@@ -259,7 +191,7 @@ private struct OwnedLoopGateDeactivationTests {
         let agent = try Agent(instructions: "Gate timeout agent", inferenceProvider: nil)
         let gate = ProviderOwnedLoopGate()
         let clock = VirtualClock(startingAtNanoseconds: 0)
-        let operation = ParkableGateOperation()
+        let operation = ParkableOperation()
 
         do {
             _ = try await agent.executeWithinRemainingTimeout(
@@ -286,7 +218,7 @@ private struct OwnedLoopGateDeactivationTests {
     func gateStaysArmedOnSuccess() async throws {
         let agent = try Agent(instructions: "Gate success agent", inferenceProvider: nil)
         let gate = ProviderOwnedLoopGate()
-        let clock = SettableClockForGateTests()
+        let clock = SettableTestClock()
         defer { clock.releaseAll() }
 
         let value = try await agent.executeWithinRemainingTimeout(
@@ -305,7 +237,7 @@ private struct OwnedLoopGateDeactivationTests {
     func gateStaysArmedOnOperationFailure() async throws {
         let agent = try Agent(instructions: "Gate failure agent", inferenceProvider: nil)
         let gate = ProviderOwnedLoopGate()
-        let clock = SettableClockForGateTests()
+        let clock = SettableTestClock()
         defer { clock.releaseAll() }
 
         struct ToolExplosion: Error {}

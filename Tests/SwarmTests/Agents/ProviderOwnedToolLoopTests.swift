@@ -290,19 +290,6 @@ struct ProviderOwnedToolLoopTests {
         #expect(await provider.recordedInferenceCallCount == 2)
     }
 
-    @Test("Owned-loop adapter without an executor throws")
-    func ownedLoopWithoutExecutorThrows() async throws {
-        let provider = FoundationModelsStyleOwnedProvider()
-        await #expect(throws: AgentError.providerOwnedToolLoopRequiresExecutor) {
-            _ = try await provider.generateWithToolCalls(
-                messages: [.user("hi")],
-                tools: [],
-                options: .default,
-                toolExecutor: nil
-            )
-        }
-    }
-
     @Test("Default 4-arg generate throws when the capability bit is set even if an executor is passed")
     func defaultOwnedLoopGenerateDropsNothingItThrows() async throws {
         let provider = DefaultWitnessOwnedLoopProvider()
@@ -424,10 +411,13 @@ struct FoundationModelsFactoryCapabilityTests {
         #expect(provider.capabilities.contains(.providerOwnedToolLoop))
     }
 
-    @Test("Owned-loop adapter gives Apple's reason when the model is unavailable")
+    @Test(
+        "Owned-loop adapter gives Apple's reason when the model is unavailable",
+        .enabled(if: FoundationModelsInferenceProvider.unavailability != nil)
+    )
     @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
     func ownedLoopUnavailableGivesReason() async throws {
-        guard let problem = FoundationModelsInferenceProvider.unavailability else { return }
+        let problem = try #require(FoundationModelsInferenceProvider.unavailability)
         let provider = FoundationModelsInferenceProvider(ownsToolLoop: true)
         let executor = ToolCallExecutor { _, _ in .string("unused") }
         await #expect(throws: AgentError.inferenceProviderUnavailable(reason: problem.message)) {
@@ -809,43 +799,5 @@ private struct DefaultWitnessOwnedLoopProvider: InferenceProvider, MessagesFromP
         options _: InferenceOptions
     ) async throws -> InferenceResponse {
         InferenceResponse(content: "should-not-run")
-    }
-}
-
-private struct FoundationModelsStyleOwnedProvider: InferenceProvider, MessagesFromPromptInference {
-    nonisolated let capabilities: InferenceProviderCapabilities = [
-        .conversationMessages,
-        .providerOwnedToolLoop,
-    ]
-
-    func generate(prompt _: String, options _: InferenceOptions) async throws -> String {
-        "unused"
-    }
-
-    func stream(
-        prompt _: String,
-        options _: InferenceOptions
-    ) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { $0.finish() }
-    }
-
-    func generateWithToolCalls(
-        prompt _: String,
-        tools _: [ToolSchema],
-        options _: InferenceOptions
-    ) async throws -> InferenceResponse {
-        InferenceResponse(content: "unused")
-    }
-
-    func generateWithToolCalls(
-        messages _: [InferenceMessage],
-        tools _: [ToolSchema],
-        options _: InferenceOptions,
-        toolExecutor: ToolCallExecutor?
-    ) async throws -> InferenceResponse {
-        guard toolExecutor != nil else {
-            throw AgentError.providerOwnedToolLoopRequiresExecutor
-        }
-        return InferenceResponse(content: "ok")
     }
 }

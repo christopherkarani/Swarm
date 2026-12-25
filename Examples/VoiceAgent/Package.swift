@@ -12,10 +12,6 @@ let package = Package(
             name: "VoiceAgent",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/VoiceAgent",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

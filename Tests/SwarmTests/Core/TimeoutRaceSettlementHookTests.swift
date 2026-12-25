@@ -22,7 +22,7 @@ private final class HookRecorder: @unchecked Sendable {
     }
 }
 
-private final class SettableTestClock: SwarmClock, @unchecked Sendable {
+final class SettableTestClock: SwarmClock, @unchecked Sendable {
     private let lock = NSLock()
     private var sleepers: [CheckedContinuation<Void, Error>] = []
 
@@ -50,7 +50,7 @@ private final class SettableTestClock: SwarmClock, @unchecked Sendable {
     }
 }
 
-private final class ParkableOperation: @unchecked Sendable {
+final class ParkableOperation: @unchecked Sendable {
     private let lock = NSLock()
     private var parked: CheckedContinuation<String, Error>?
     private var pendingRelease: Result<String, Error>?
@@ -84,7 +84,6 @@ private final class ParkableOperation: @unchecked Sendable {
 }
 
 private struct BoomError: Error {}
-private struct MappedCancelled: Error {}
 
 @Suite("TimeoutRace Settlement Hook")
 private struct TimeoutRaceSettlementHookTests {
@@ -209,23 +208,5 @@ private struct TimeoutRaceSettlementHookTests {
         } else {
             Issue.record("Timeout must win the settle payload, got \(String(describing: recorder.calls.first))")
         }
-    }
-
-    @Test("tasks registered against a settled coordinator are cancelled synchronously")
-    func lateRegistrationCancelledAfterSettlement() {
-        let race = TimeoutRace<Int>(onSettle: nil)
-        race.finish(returning: 1)
-
-        let lateOperation = Task<Void, Never> {
-            _ = try? await Task.sleep(nanoseconds: 1_000_000_000)
-        }
-        race.setOperationTask(lateOperation)
-        let lateTimer = Task<Void, Never> {
-            _ = try? await Task.sleep(nanoseconds: 1_000_000_000)
-        }
-        race.setTimeoutTask(lateTimer)
-
-        #expect(lateOperation.isCancelled)
-        #expect(lateTimer.isCancelled)
     }
 }

@@ -43,13 +43,6 @@ public struct HandoffRequest: Sendable {
     public let context: [String: SendableValue]
 
     /// Creates a new handoff request.
-    ///
-    /// - Parameters:
-    ///   - sourceAgentName: The agent initiating the handoff.
-    ///   - targetAgentName: The agent receiving the handoff.
-    ///   - input: The input for the target agent.
-    ///   - reason: Optional reason for the handoff. Default: nil
-    ///   - context: Additional context to transfer. Default: [:]
     public init(
         sourceAgentName: String,
         targetAgentName: String,

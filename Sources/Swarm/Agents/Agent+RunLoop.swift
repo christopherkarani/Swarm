@@ -1,8 +1,5 @@
 // Agent+RunLoop.swift
 // Swarm Framework
-//
-// Extracted from Agent.swift. Effects stay on Agent behind AgentTurnKernel;
-// collaborators come from the once-per-turn AgentTurnDependencies snapshot.
 
 import Foundation
 
@@ -64,7 +61,6 @@ extension Agent {
             await activeRuns.finish(runID)
             return result
         } catch {
-            task.cancel()
             await activeRuns.finish(runID)
             throw normalizeCancellation(error)
         }
@@ -188,13 +184,11 @@ extension Agent {
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         let agent = self
         return StreamHelper.makeTrackedStream(bufferingPolicy: .unbounded) { continuation in
-            // Create event bridge observer
             let streamObserver = EventStreamObserver(
                 continuation: continuation,
                 holdsOutputTokens: !agent.outputGuardrails.isEmpty
             )
 
-            // Combine with user-provided observer
             let combinedObserver: any AgentObserver = if let userObserver = observer {
                 CompositeObserver(observers: [userObserver, streamObserver])
             } else {
@@ -297,7 +291,6 @@ extension Agent {
         )
         await tracing.traceStart(input: input)
 
-        // Notify observer of agent start
         await observer?.onAgentStart(context: nil, agent: self, input: input)
 
         do {
@@ -316,7 +309,6 @@ extension Agent {
             let runner = GuardrailRunner(configuration: guardrailRunnerConfiguration, observer: observer)
             _ = try await runner.runInputGuardrails(inputGuardrails, input: input, context: nil)
 
-            // Reset cancellation state and create result builder
             let resultBuilder = AgentResult.Builder()
             _ = resultBuilder.start()
             let responseID = UUID().uuidString
@@ -332,10 +324,8 @@ extension Agent {
             let replayTranscript = SwarmTranscript(memoryMessages: sessionHistory)
             try replayTranscript.validateReplayCompatibility()
 
-            // Create user message for this turn
             let userMessage = SwarmTranscriptCodec.encodeMessage(role: .user, content: input)
 
-            // Execute the tool calling loop with session context
             let provider = dependencies.provider
             let executionContext = AgentContext(input: input)
             let runtimeEnvironment = runtimeEnvironment(for: provider, snapshot: dependencies.environmentSnapshot)
@@ -436,7 +426,6 @@ extension Agent {
             }
             await tracing.traceComplete(result: result, tokenUsage: resultBuilder.ownTokenUsage())
 
-            // Notify observer of agent completion
             await observer?.onAgentEnd(context: nil, agent: self, result: result)
 
             await memoryHooks.endMemorySession?()
@@ -446,7 +435,6 @@ extension Agent {
             return InternalRunResult(agentResult: result, structuredOutput: toolLoopOutcome.structuredOutput)
         } catch {
             let normalizedError = normalizeCancellation(error)
-            // Notify observer of error
             await observer?.onError(context: nil, agent: self, error: normalizedError)
             await tracing.traceError(normalizedError)
             await memoryHooks.endMemorySession?()

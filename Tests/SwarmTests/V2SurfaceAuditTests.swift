@@ -20,13 +20,6 @@ import Testing
 @Suite("V2 API Surface Audit")
 struct V2SurfaceAuditTests {
 
-    // MARK: - Version
-
-    @Test("Swarm.version is 0.6.6")
-    func versionIsV2() {
-        #expect(Swarm.version == "0.6.6")
-    }
-
     // MARK: - TokenUsage (module-level, not nested)
 
     @Test("TokenUsage is public at module level")

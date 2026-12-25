@@ -4,10 +4,6 @@ import PackageDescription
 let package = Package(
     name: "WaxChat",
     platforms: [.macOS(.v26)],
-    products: [
-        .executable(name: "WaxChat", targets: ["WaxChat"]),
-        .library(name: "WaxChatCore", targets: ["WaxChatCore"]),
-    ],
     dependencies: [
         // WaxMemory + WebSearchTool require Integrations.
         .package(name: "Swarm", path: "../../", traits: ["Integrations"]),
@@ -17,10 +13,6 @@ let package = Package(
             name: "WaxChatCore",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/WaxChatCore",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
         .executableTarget(
@@ -28,10 +20,6 @@ let package = Package(
             dependencies: [
                 "WaxChatCore",
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/WaxChat",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
         .testTarget(
@@ -39,10 +27,6 @@ let package = Package(
             dependencies: [
                 "WaxChatCore",
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Tests/WaxChatCoreTests",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

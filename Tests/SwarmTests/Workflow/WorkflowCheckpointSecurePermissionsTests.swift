@@ -63,7 +63,7 @@ struct WorkflowCheckpointSecurePermissionsTests {
     }
 }
 
-private func makeDirectory() throws -> URL {
+func makeDirectory() throws -> URL {
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("swarm-checkpoint-perms-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -76,7 +76,7 @@ private func permissions(of url: URL) throws -> Int {
     return raw & 0o777
 }
 
-private func makeCheckpoint(
+func makeCheckpoint(
     thread: HiveThreadID,
     id: String,
     step: Int

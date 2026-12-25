@@ -2,12 +2,8 @@
 // Swarm Framework
 //
 // Shared completion machinery for async operations raced against a timeout,
-// consolidating the per-site coordinator/race classes that previously lived
-// in GuardrailRunner and Workflow+Timeout and in Agent's
-// TimedOperationCoordinator (whose owned-loop-gate deactivation now rides on
-// the `onSettle` hook). One timeout site deliberately keeps its own
-// machinery: StreamOperations.timeout(after:) is a stream-lifetime operator
-// rather than a one-shot race.
+// except StreamOperations.timeout(after:), which is a stream-lifetime operator
+// rather than a one-shot race and has its own.
 
 import Foundation
 

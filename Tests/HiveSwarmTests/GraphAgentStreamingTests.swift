@@ -1,9 +1,4 @@
 #if SWARM_INTEGRATIONS
-// HiveBackedAgentStreamingTests.swift
-// HiveSwarm
-//
-// Tests for the streaming event bridge in GraphAgent.
-
 import Foundation
 import HiveCore
 @_spi(ColonyInternal) @testable import Swarm

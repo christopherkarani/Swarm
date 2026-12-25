@@ -112,7 +112,7 @@ struct SwarmMCPServerServiceTests {
         #expect(result.isError != true)
         #expect(textContent(from: result.content) == "hello")
 
-        let invocations = await executor.invocationsSnapshot()
+        let invocations = await executor.invocations
         #expect(invocations.count == 1)
         #expect(invocations[0].toolName == "echo")
         #expect(invocations[0].arguments["text"] == .string("hello"))
@@ -129,8 +129,11 @@ struct SwarmMCPServerServiceTests {
             Task { await harness.shutdown() }
         }
 
-        await #expect(throws: MCP.MCPError.self) {
+        await #expect {
             _ = try await harness.client.callTool(name: "missing_tool", arguments: nil)
+        } throws: { error in
+            guard case .methodNotFound = error as? MCP.MCPError else { return false }
+            return true
         }
     }
 
@@ -443,7 +446,7 @@ struct SwarmMCPServerServiceTests {
         }
 
         #expect(Set(values) == Set(0 ..< total))
-        let invocations = await executor.invocationsSnapshot()
+        let invocations = await executor.invocations
         #expect(invocations.count == total)
     }
 

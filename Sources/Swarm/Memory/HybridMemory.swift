@@ -165,11 +165,9 @@ public actor HybridMemory: Memory {
     public func context(for query: String, tokenLimit: Int) async -> String {
         var components: [String] = []
 
-        // Calculate token allocation
         let summaryTokenBudget = Int(Double(tokenLimit) * configuration.summaryTokenRatio)
         let recentTokenBudget = tokenLimit - summaryTokenBudget
 
-        // Add long-term summary if available
         if !longTermSummary.isEmpty {
             let summaryHeader = "[Conversation history summary]:\n\(longTermSummary)"
             let summaryTokens = tokenEstimator.estimateTokens(for: summaryHeader)
@@ -187,7 +185,6 @@ public actor HybridMemory: Memory {
             }
         }
 
-        // Add recent messages from short-term memory
         let recentContext = await shortTermMemory.context(for: query, tokenLimit: recentTokenBudget)
         if !recentContext.isEmpty {
             components.append("[Recent conversation]:\n\(recentContext)")
@@ -210,19 +207,15 @@ public actor HybridMemory: Memory {
 
     // MARK: Private
 
-    /// Short-term memory component.
     private let shortTermMemory: ConversationMemory
 
     /// Long-term summary storage.
     private var longTermSummary: String = ""
 
-    /// Summarization service.
     private let summarizer: any Summarizer
 
-    /// Token estimator.
     private let tokenEstimator: any TokenEstimator
 
-    /// Messages pending summarization.
     private var pendingMessages: [MemoryMessage] = []
 
     /// Total messages processed.
@@ -231,7 +224,6 @@ public actor HybridMemory: Memory {
     /// Number of summarizations performed.
     private var summarizationCount: Int = 0
 
-    /// Whether a summarization pass is currently running.
     private var isUpdatingSummary: Bool = false
 
     /// Increments when memory is cleared so suspended summarizers cannot

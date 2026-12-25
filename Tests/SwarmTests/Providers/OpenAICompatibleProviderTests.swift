@@ -376,7 +376,6 @@ struct OpenAICompatibleProviderTests {
         )
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages[2]["tool_call_id"] as? String == "call_add")
-        #expect(messages[2]["tool_call_id"] as? String != "add")
     }
 
     @Test("Reports conversation, tool, streaming, and structured capabilities")

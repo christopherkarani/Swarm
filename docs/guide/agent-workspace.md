@@ -99,23 +99,8 @@ Use `AGENTS.md` for:
 
 Agent specs live in `.swarm/agents/<agent-id>.md`.
 
-Required front matter:
-
-```yaml
----
-schema_version: 1
-id: support
-title: Support
-skills:
-  - refund-policy
-revision: 1
-updated_at: 2026-03-20T00:00:00Z
----
-```
-
-The markdown body is the agent-specific instruction block.
-
-Example:
+All front matter fields except `skills` are required. The markdown body is the
+agent-specific instruction block.
 
 ```md
 ---
@@ -243,16 +228,7 @@ Runtime behavior is strict for listed specs/skills and tolerant for memory notes
 - malformed memory notes are moved to `.swarm/quarantine/`
 - missing `AGENTS.md` is allowed
 
-## Error Handling
-
-Swarm is strict about `SKILL.md` and agent specs, but permissive about `AGENTS.md`.
-
-Examples:
-
-- invalid `SKILL.md` front matter: skill is skipped and validation reports it
-- missing `description` in `SKILL.md`: validation failure
-- missing `AGENTS.md`: workspace still loads
-- malformed markdown in `AGENTS.md`: treated as plain text when readable
+- malformed markdown in `AGENTS.md` is treated as plain text when readable
 
 ## Privacy and Storage
 

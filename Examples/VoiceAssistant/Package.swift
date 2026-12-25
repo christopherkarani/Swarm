@@ -13,11 +13,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
             ],
-            path: "Sources/VoiceAssistant",
-            exclude: ["Info.plist"],
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
-            ]
+            exclude: ["Info.plist"]
         ),
     ]
 )

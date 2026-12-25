@@ -242,10 +242,7 @@ public func Parameter(
 
 /// A result builder for constructing a `ToolCollection` using declarative DSL syntax.
 ///
-/// `ToolBuilder` is the V3 canonical way to supply tools to an `Agent`. The
-/// `AnyJSONTool` internal protocol is never exposed — callers work with concrete
-/// `Tool` conformers or `any Tool` existentials and receive an opaque
-/// `ToolCollection` in return.
+/// `ToolBuilder` accepts `Tool` and `AnyJSONTool` values and produces a `ToolCollection`.
 ///
 /// Example:
 /// ```swift
@@ -267,14 +264,10 @@ public struct ToolBuilder {
         .empty
     }
 
-    // MARK: - Variadic block
-
     /// Combines multiple `ToolCollection` components into one.
     public static func buildBlock(_ components: ToolCollection...) -> ToolCollection {
         ToolCollection(storage: components.flatMap(\.storage))
     }
-
-    // MARK: - buildExpression overloads
 
     /// Wraps a concrete `Tool` conformer into a `ToolCollection`.
     ///
@@ -352,8 +345,6 @@ public struct ToolBuilder {
     public static func buildExpression(_ expression: [any Tool]) -> ToolCollection {
         ToolCollection(storage: expression.map { bridgeToolToAnyJSON($0) })
     }
-
-    // MARK: - Control-flow support
 
     /// Returns the component when the `if` condition is true, or `.empty` when absent.
     public static func buildOptional(_ component: ToolCollection?) -> ToolCollection {

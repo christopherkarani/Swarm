@@ -6,8 +6,6 @@ import HiveCore
 @_spi(ColonyInternal) @testable import Swarm
 import Testing
 
-// MARK: - HiveAgentsTests
-
 @Suite("ChatGraph (HiveSwarm) — HiveCore runtime")
 struct HiveAgentsTests {
     @Test("Messages reducer: removeAll uses last marker")
@@ -1259,13 +1257,9 @@ private func removeAllMarker() -> HiveChatMessage {
     )
 }
 
-// MARK: - MessageCountTokenizer
-
 private struct MessageCountTokenizer: HiveTokenizer {
     func countTokens(_ messages: [HiveChatMessage]) -> Int { messages.count }
 }
-
-// MARK: - StubModelClient
 
 private struct StubModelClient: HiveModelClient {
     let chunks: [HiveChatStreamChunk]
@@ -1287,11 +1281,7 @@ private struct StubModelClient: HiveModelClient {
     }
 }
 
-// MARK: - ModelScript
-
 private actor ModelScript {
-    // MARK: Internal
-
     init(chunksByInvocation: [[HiveChatStreamChunk]]) {
         self.chunksByInvocation = chunksByInvocation
     }
@@ -1300,8 +1290,6 @@ private actor ModelScript {
         guard chunksByInvocation.isEmpty == false else { return [] }
         return chunksByInvocation.removeFirst()
     }
-
-    // MARK: Private
 
     private var chunksByInvocation: [[HiveChatStreamChunk]]
 }
@@ -1330,8 +1318,6 @@ private struct CountingMessagesModelClient: HiveModelClient {
         }
     }
 }
-
-// MARK: - ScriptedModelClient
 
 private struct ScriptedModelClient: HiveModelClient {
     let script: ModelScript
@@ -1417,11 +1403,7 @@ private struct CapturingModelClient: HiveModelClient {
     }
 }
 
-// MARK: - ToolInvocationCounter
-
 private actor ToolInvocationCounter {
-    // MARK: Internal
-
     func increment() {
         count += 1
     }
@@ -1430,12 +1412,8 @@ private actor ToolInvocationCounter {
         count
     }
 
-    // MARK: Private
-
     private var count = 0
 }
-
-// MARK: - CountingToolRegistry
 
 private struct CountingToolRegistry: HiveToolRegistry, Sendable {
     let resultContent: String
@@ -1448,8 +1426,6 @@ private struct CountingToolRegistry: HiveToolRegistry, Sendable {
         return HiveToolResult(toolCallID: call.id, content: resultContent)
     }
 }
-
-// MARK: - StubToolRegistry
 
 private struct StubToolRegistry: HiveToolRegistry, Sendable {
     let resultContent: String
@@ -1513,14 +1489,10 @@ private func makeToolDefinition(name: String) -> HiveToolDefinition {
     )
 }
 
-// MARK: - NoopClock
-
 private struct NoopClock: HiveClock {
     func nowNanoseconds() -> UInt64 { 0 }
     func sleep(nanoseconds: UInt64) async throws { try await Task.sleep(nanoseconds: nanoseconds) }
 }
-
-// MARK: - NoopLogger
 
 private struct NoopLogger: HiveLogger {
     func debug(_: String, metadata _: [String: String]) {}
@@ -1528,11 +1500,7 @@ private struct NoopLogger: HiveLogger {
     func error(_: String, metadata _: [String: String]) {}
 }
 
-// MARK: - InMemoryCheckpointStore
-
 private actor InMemoryCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
-    // MARK: Internal
-
     func save(_ checkpoint: HiveCheckpoint<Schema>) async throws {
         checkpoints.append(checkpoint)
     }
@@ -1546,16 +1514,10 @@ private actor InMemoryCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
             }
     }
 
-    // MARK: Private
-
     private var checkpoints: [HiveCheckpoint<Schema>] = []
 }
 
-// MARK: - QueryableCheckpointStore
-
 private actor QueryableCheckpointStore<Schema: HiveSchema>: HiveCheckpointQueryableStore {
-    // MARK: Internal
-
     func save(_ checkpoint: HiveCheckpoint<Schema>) async throws {
         checkpoints.append(checkpoint)
     }
@@ -1600,16 +1562,10 @@ private actor QueryableCheckpointStore<Schema: HiveSchema>: HiveCheckpointQuerya
         }
     }
 
-    // MARK: Private
-
     private var checkpoints: [HiveCheckpoint<Schema>] = []
 }
 
-// MARK: - SlowCheckpointStore
-
 private actor SlowCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
-    // MARK: Internal
-
     init(saveDelayNanoseconds: UInt64) {
         self.saveDelayNanoseconds = saveDelayNanoseconds
     }
@@ -1648,8 +1604,6 @@ private actor SlowCheckpointStore<Schema: HiveSchema>: HiveCheckpointStore {
             waiters.append(continuation)
         }
     }
-
-    // MARK: Private
 
     private var checkpoints: [HiveCheckpoint<Schema>] = []
     private let saveDelayNanoseconds: UInt64
@@ -1710,8 +1664,6 @@ private func expectedRoleBasedMessageID(taskID: String, role: String) -> String 
     return "msg:" + SwarmSHA256.hex(data)
 }
 
-// MARK: - TestFailure
-
 private struct TestFailure: Error, CustomStringConvertible {
     let description: String
 
@@ -1730,8 +1682,6 @@ private struct DuplicateTestTool: AnyJSONTool {
         .string("result")
     }
 }
-
-// MARK: - CancellableTestTool
 
 private struct CancellableTestTool: AnyJSONTool {
     let name: String

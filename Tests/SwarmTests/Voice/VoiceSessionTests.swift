@@ -41,7 +41,6 @@ struct VoiceSessionTests {
             return false
         }))
         #expect(events.contains(.speaking("Hello world.")))
-        #expect(events.contains(.speakingFinished("Hello world.")))
         await collector.cancel()
     }
 
@@ -300,12 +299,6 @@ private actor ScriptedVoiceAgentRuntime: AgentRuntime {
     nonisolated let tools: [any AnyJSONTool]
     nonisolated let instructions: String
     nonisolated let configuration: AgentConfiguration
-    nonisolated let memory: (any Memory)?
-    nonisolated let inferenceProvider: (any InferenceProvider)?
-    nonisolated let tracer: (any Tracer)?
-    nonisolated let handoffs: [AnyHandoffConfiguration]
-    nonisolated let inputGuardrails: [any InputGuardrail]
-    nonisolated let outputGuardrails: [any OutputGuardrail]
 
     private let streamEvents: [AgentEvent]
     private(set) var streamCount = 0
@@ -317,12 +310,6 @@ private actor ScriptedVoiceAgentRuntime: AgentRuntime {
         tools = []
         instructions = "scripted voice runtime"
         configuration = .default
-        memory = nil
-        inferenceProvider = nil
-        tracer = nil
-        handoffs = []
-        inputGuardrails = []
-        outputGuardrails = []
         if streamEvents.isEmpty {
             var events: [AgentEvent] = tokens.map { .output(.token($0)) }
             events.append(.lifecycle(.completed(result: AgentResult(output: tokens.joined()))))

@@ -11,84 +11,12 @@ import Testing
 
 @Suite("ToolChoice Tests")
 struct ToolChoiceTests {
-    @Test("ToolChoice auto case")
-    func toolChoiceAuto() {
-        let choice = ToolChoice.auto
-        #expect(choice == .auto)
-    }
-
-    @Test("ToolChoice none case")
-    func toolChoiceNone() {
-        let choice = ToolChoice.none
-        #expect(choice == .none)
-    }
-
-    @Test("ToolChoice required case")
-    func toolChoiceRequired() {
-        let choice = ToolChoice.required
-        #expect(choice == .required)
-    }
-
-    @Test("ToolChoice specific case with tool name")
-    func toolChoiceSpecific() {
-        let choice = ToolChoice.specific(toolName: "calculator")
-        if case let .specific(name) = choice {
-            #expect(name == "calculator")
-        } else {
-            Issue.record("Expected .specific case")
-        }
-    }
-
-    @Test("ToolChoice encoding and decoding - auto")
-    func toolChoiceEncodingAuto() throws {
-        let original = ToolChoice.auto
+    @Test("ToolChoice survives a Codable round trip", arguments: [
+        ToolChoice.auto, .none, .required, .specific(toolName: "search_tool"),
+    ])
+    func toolChoiceCodableRoundTrip(_ original: ToolChoice) throws {
         let encoded = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(ToolChoice.self, from: encoded)
-
-        #expect(decoded == original)
-    }
-
-    @Test("ToolChoice encoding and decoding - none")
-    func toolChoiceEncodingNone() throws {
-        let original = ToolChoice.none
-        let encoded = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(ToolChoice.self, from: encoded)
-
-        #expect(decoded == original)
-    }
-
-    @Test("ToolChoice encoding and decoding - required")
-    func toolChoiceEncodingRequired() throws {
-        let original = ToolChoice.required
-        let encoded = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(ToolChoice.self, from: encoded)
-
-        #expect(decoded == original)
-    }
-
-    @Test("ToolChoice encoding and decoding - specific")
-    func toolChoiceEncodingSpecific() throws {
-        let original = ToolChoice.specific(toolName: "search_tool")
-        let encoded = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(ToolChoice.self, from: encoded)
-
-        #expect(decoded == original)
-    }
-
-    @Test("ToolChoice equatable - same cases are equal")
-    func toolChoiceEquatable() {
-        #expect(ToolChoice.auto == .auto)
-        #expect(ToolChoice.none == .none)
-        #expect(ToolChoice.required == .required)
-        #expect(ToolChoice.specific(toolName: "test") == .specific(toolName: "test"))
-    }
-
-    @Test("ToolChoice equatable - different cases are not equal")
-    func toolChoiceNotEquatable() {
-        #expect(ToolChoice.auto != .none)
-        #expect(ToolChoice.auto != .required)
-        #expect(ToolChoice.none != .required)
-        #expect(ToolChoice.specific(toolName: "a") != .specific(toolName: "b"))
+        #expect(try JSONDecoder().decode(ToolChoice.self, from: encoded) == original)
     }
 }
 

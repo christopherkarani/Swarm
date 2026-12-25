@@ -16,13 +16,6 @@ public struct ProgressiveCompressionResult: Sendable {
     public let tokensSaved: Int
 
     /// Creates a progressive compression result.
-    ///
-    /// - Parameters:
-    ///   - originalChunk: Source chunk.
-    ///   - compressedContent: Compressed content or `nil` when dropped.
-    ///   - compressionLevel: Applied compression level.
-    ///   - originalTokens: Original token count.
-    ///   - compressedTokens: Compressed token count.
     ///   - tokensSaved: Tokens removed.
     public init(
         originalChunk: MemoryChunk,
@@ -73,10 +66,6 @@ public actor ProgressiveCompressor {
     private let tokenCounter: any TokenCounter
 
     /// Creates a progressive compressor.
-    ///
-    /// - Parameters:
-    ///   - compressionEngine: Engine used for light/heavy compression passes.
-    ///   - tokenCounter: Token counter used for deficit accounting.
     public init(
         compressionEngine: any CompressionEngineProtocol,
         tokenCounter: any TokenCounter

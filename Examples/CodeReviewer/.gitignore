@@ -1,4 +1,1 @@
-.build/
 .swiftpm/
-*.resolved
-DerivedData/

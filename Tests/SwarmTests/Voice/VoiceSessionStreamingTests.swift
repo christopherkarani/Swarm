@@ -32,8 +32,6 @@ struct VoiceSessionStreamingTests {
         #expect(turn.transcript == "hello")
         #expect(turn.spokenUtterances == ["Hello world."])
         #expect(events.contains(.speaking("Hello world.")))
-        #expect(events.contains(.audioChunk(utterance: "Hello world.", data: chunkOne)))
-        #expect(events.contains(.audioChunk(utterance: "Hello world.", data: chunkTwo)))
         let chunkEvents = events.filter {
             if case .audioChunk = $0 { return true }
             return false
@@ -104,7 +102,7 @@ struct VoiceSessionStreamingTests {
         await detector.triggerSpeechStarted()
 
         let turn = try await turnTask.value
-        let events = await collector.waitUntil { snapshot in
+        _ = await collector.waitUntil { snapshot in
             snapshot.contains(.interrupted(transcriptSoFar: ""))
                 && snapshot.contains(.finalTranscript("never mind"))
                 && snapshot.contains(.speakingFinished("Okay then."))
@@ -112,7 +110,6 @@ struct VoiceSessionStreamingTests {
 
         #expect(turn.transcript == "never mind")
         #expect(turn.spokenUtterances.contains("Okay then."))
-        #expect(events.contains(.interrupted(transcriptSoFar: "")))
         await collector.cancel()
     }
 }

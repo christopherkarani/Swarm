@@ -3,11 +3,11 @@ import Testing
 
 @Suite("StoreBackedComposition Job notes window")
 struct StoreBackedCompositionJobNotesWindowTests {
-    @Test("empty query returns empty text")
-    func emptyQueryReturnsEmptyText() {
+    @Test("empty or whitespace query returns empty text", arguments: ["", "   "])
+    func emptyQueryReturnsEmptyText(query: String) {
         let text = JobNotesWindow.render(
             records: [JobRecord(kind: "note", text: "alpha body")],
-            query: "",
+            query: query,
             tokenLimit: 100
         )
         #expect(text == "")
@@ -41,7 +41,6 @@ struct StoreBackedCompositionJobNotesWindowTests {
         ]
         let text = JobNotesWindow.render(records: records, query: "alpha", tokenLimit: 4)
         #expect(text == "note: alpha first")
-        #expect(text.contains("second") == false)
     }
 
     @Test("query isolates matching records")
@@ -76,16 +75,6 @@ struct StoreBackedCompositionJobNotesWindowTests {
             tokenLimit: 400
         )
         #expect(text == "note: Alpha body")
-    }
-
-    @Test("whitespace-only query returns empty text")
-    func whitespaceOnlyQueryReturnsEmptyText() {
-        let text = JobNotesWindow.render(
-            records: [JobRecord(kind: "note", text: "alpha body")],
-            query: "  \n",
-            tokenLimit: 100
-        )
-        #expect(text == "")
     }
 
     @Test("non-positive token limit returns empty text")

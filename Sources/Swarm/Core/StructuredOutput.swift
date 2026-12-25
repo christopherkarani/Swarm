@@ -191,14 +191,7 @@ enum StructuredOutputParser {
         source: StructuredOutputResult.Source
     ) throws -> StructuredOutputResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = trimmed.data(using: .utf8) else {
-            return try parseFailure(
-                assistantText: text,
-                request: request,
-                source: source,
-                reason: "Structured output is not valid UTF-8"
-            )
-        }
+        let data = Data(trimmed.utf8)
 
         do {
             let object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])

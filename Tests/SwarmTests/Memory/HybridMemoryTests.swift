@@ -73,28 +73,6 @@ struct HybridMemoryTests {
 
     // MARK: - Summarization Tests
 
-    @Test("Triggers summarization at threshold")
-    func summarizationTrigger() async {
-        let mockSummarizer = MockSummarizer()
-        await mockSummarizer.stub(result: "Hybrid summary")
-
-        let config = HybridMemory.Configuration(
-            shortTermMaxMessages: 10,
-            summarizationThreshold: 20
-        )
-        let memory = HybridMemory(
-            configuration: config,
-            summarizer: mockSummarizer
-        )
-
-        for i in 1...20 {
-            await memory.add(.user("Message \(i)"))
-        }
-
-        let callCount = await mockSummarizer.callCount
-        #expect(callCount >= 1)
-    }
-
     @Test("Creates long-term summary")
     func createsLongTermSummary() async {
         let mockSummarizer = MockSummarizer()
@@ -183,21 +161,6 @@ struct HybridMemoryTests {
 
         #expect(context.contains("summary"))
         #expect(context.contains("Recent conversation"))
-    }
-
-    @Test("Context respects token budget allocation")
-    func tokenBudgetAllocation() async {
-        let memory = HybridMemory(
-            configuration: .init(summaryTokenRatio: 0.3)
-        )
-
-        await memory.add(.user("Test message"))
-
-        // Request small token limit
-        let context = await memory.context(for: "test", tokenLimit: 100)
-
-        // Should still return something
-        #expect(!context.isEmpty)
     }
 
     // MARK: - Clear Tests

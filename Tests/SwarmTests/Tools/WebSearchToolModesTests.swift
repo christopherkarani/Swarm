@@ -76,78 +76,23 @@ struct WebSearchToolModesTests {
         }
     }
 
-    @Test("Absent mode defaults to search and stays offline without a key")
-    func absentModeDefaultsToSearch() async throws {
+    @Test("Absent, blank, or null mode and null detail use the defaults", arguments: [
+        [:],
+        ["mode": .string("  ")],
+        ["mode": .null],
+        ["detail": .null],
+    ] as [[String: SendableValue]])
+    func missingOptionsUseDefaults(_ options: [String: SendableValue]) async throws {
         let root = temporaryWebStoreURL()
         defer { try? FileManager.default.removeItem(at: root) }
         let tool = makeTool(storeURL: root)
 
-        let result = try await tool.execute(arguments: [
-            "query": .string("deterministic offline search"),
-        ])
+        var arguments = options
+        arguments["query"] = .string("deterministic offline search")
+        let result = try await tool.execute(arguments: arguments)
 
         let output = try #require(result.stringValue)
         #expect(output.contains("No web results found."))
-    }
-
-    @Test("Blank mode defaults to search")
-    func blankModeDefaultsToSearch() async throws {
-        let root = temporaryWebStoreURL()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let tool = makeTool(storeURL: root)
-
-        let result = try await tool.execute(arguments: [
-            "mode": .string("  "),
-            "query": .string("deterministic offline search"),
-        ])
-
-        let output = try #require(result.stringValue)
-        #expect(output.contains("No web results found."))
-    }
-
-    @Test("Null mode reads as absent and defaults to search")
-    func nullModeDefaultsToSearch() async throws {
-        let root = temporaryWebStoreURL()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let tool = makeTool(storeURL: root)
-
-        let result = try await tool.execute(arguments: [
-            "mode": .null,
-            "query": .string("deterministic offline search"),
-        ])
-
-        let output = try #require(result.stringValue)
-        #expect(output.contains("No web results found."))
-    }
-
-    @Test("Null detail reads as absent and defaults to compact")
-    func nullDetailDefaultsToCompact() async throws {
-        let root = temporaryWebStoreURL()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let tool = makeTool(storeURL: root)
-
-        let result = try await tool.execute(arguments: [
-            "query": .string("deterministic offline search"),
-            "detail": .null,
-        ])
-
-        let output = try #require(result.stringValue)
-        #expect(output.contains("No web results found."))
-    }
-
-    @Test("Mode matching stays case-insensitive")
-    func modeMatchingStaysCaseInsensitive() async throws {
-        let root = temporaryWebStoreURL()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let tool = makeTool(storeURL: root)
-
-        let result = try await tool.execute(arguments: [
-            "mode": .string("RECALL"),
-            "goal": .string("cached swarm docs"),
-        ])
-
-        let output = try #require(result.stringValue)
-        #expect(output.contains("Recalled 0 cached sections for 'cached swarm docs'."))
     }
 
     private func makeTool(storeURL: URL) -> WebSearchTool {

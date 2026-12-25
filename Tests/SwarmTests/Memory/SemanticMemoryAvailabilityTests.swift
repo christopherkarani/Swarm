@@ -61,13 +61,4 @@ private struct FixedSemanticEmbeddingProvider: ContextCore.EmbeddingProvider, Se
         return vector
     }
 }
-
-private func makeTemporaryWaxURL() throws -> URL {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-        "swarm-semantic-memory-tests-\(UUID().uuidString)",
-        isDirectory: true
-    )
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return root.appendingPathComponent("wax-memory-\(UUID().uuidString).mv2s")
-}
 #endif

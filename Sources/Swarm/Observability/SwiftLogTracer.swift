@@ -73,10 +73,6 @@ public actor SwiftLogTracer: Tracer {
         }
     }
 
-    public func flush() async {
-        // No-op: swift-log handles flushing automatically
-    }
-
     // MARK: Private
 
     private var logger: Logger

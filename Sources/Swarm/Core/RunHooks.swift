@@ -213,25 +213,18 @@ public protocol AgentObserver: Sendable {
 // MARK: - AgentObserver Default Implementations
 
 public extension AgentObserver {
-    /// Default no-op implementation for agent start.
     func onAgentStart(context _: AgentContext?, agent _: any AgentRuntime, input _: String) async {}
 
-    /// Default no-op implementation for agent end.
     func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result _: AgentResult) async {}
 
-    /// Default no-op implementation for errors.
     func onError(context _: AgentContext?, agent _: any AgentRuntime, error _: Error) async {}
 
-    /// Default no-op implementation for handoffs.
     func onHandoff(context _: AgentContext?, fromAgent _: any AgentRuntime, toAgent _: any AgentRuntime) async {}
 
-    /// Default no-op implementation for tool start.
     func onToolStart(context: AgentContext?, agent: any AgentRuntime, call: ToolCall) async {}
 
-    /// Default no-op implementation for tool call partial updates.
     func onToolCallPartial(context: AgentContext?, agent: any AgentRuntime, update: PartialToolCallUpdate) async {}
 
-    /// Default no-op implementation for tool end.
     func onToolEnd(context: AgentContext?, agent: any AgentRuntime, result: ToolResult) async {}
 
     /// Default implementation forwards ``invocation.result`` to the result-only hook.
@@ -239,34 +232,24 @@ public extension AgentObserver {
         await onToolEnd(context: context, agent: agent, result: invocation.result)
     }
 
-    /// Default no-op implementation for tool approval requests.
     func onToolApprovalRequested(context _: AgentContext?, agent _: any AgentRuntime, call _: ToolCall) async {}
 
-    /// Default no-op implementation for LLM start.
     func onLLMStart(context _: AgentContext?, agent _: any AgentRuntime, systemPrompt _: String?, inputMessages _: [InferenceMessage]) async {}
 
-    /// Default no-op implementation for LLM end.
     func onLLMEnd(context _: AgentContext?, agent _: any AgentRuntime, response _: String, usage _: TokenUsage?) async {}
 
-    /// Default no-op implementation for guardrail triggered.
     func onGuardrailTriggered(context _: AgentContext?, guardrailName _: String, guardrailType _: GuardrailType, result _: GuardrailResult) async {}
 
-    /// Default no-op implementation for thinking.
     func onThinking(context _: AgentContext?, agent _: any AgentRuntime, thought _: String) async {}
 
-    /// Default no-op implementation for partial thinking.
     func onThinkingPartial(context _: AgentContext?, agent _: any AgentRuntime, partialThought _: String) async {}
 
-    /// Default no-op implementation for output tokens.
     func onOutputToken(context _: AgentContext?, agent _: any AgentRuntime, token _: String) async {}
 
-    /// Default no-op implementation for iteration start.
     func onIterationStart(context _: AgentContext?, agent _: any AgentRuntime, number _: Int) async {}
 
-    /// Default no-op implementation for iteration end.
     func onIterationEnd(context _: AgentContext?, agent _: any AgentRuntime, number _: Int) async {}
 
-    /// Default no-op implementation for inference retries.
     func onInferenceRetry(context _: AgentContext?, agent _: any AgentRuntime, attempt _: Int, error _: Error) async {}
 }
 
@@ -317,8 +300,6 @@ extension AgentObserver {
 /// )
 /// ```
 package struct CompositeObserver: AgentObserver {
-    // MARK: Public
-
     // MARK: - Initialization
 
     /// Creates a composite hook that delegates to multiple observer.
@@ -545,8 +526,6 @@ package struct CompositeObserver: AgentObserver {
 /// )
 /// ```
 public struct LoggingObserver: AgentObserver {
-    // MARK: Public
-
     /// Whether user and model content is written to the log.
     public let logsContent: Bool
 
@@ -721,8 +700,6 @@ public struct LoggingObserver: AgentObserver {
             "Inference retry\(contextId) - attempt: \(attempt), error: \(error.localizedDescription)"
         )
     }
-
-    // MARK: Private
 
     // MARK: - Private Helpers
 

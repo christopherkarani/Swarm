@@ -1,8 +1,3 @@
-// PromptMacroTests.swift
-// SwarmMacrosTests
-//
-// Tests for the #Prompt freestanding macro.
-
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -18,8 +13,6 @@ import XCTest
         ]
     }
 #endif
-
-// MARK: - PromptMacroTests
 
 final class PromptMacroTests: XCTestCase {
     // MARK: - Basic Prompt Tests

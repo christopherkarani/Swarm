@@ -30,13 +30,9 @@ enum FoundationModelsTranscriptSeed: Sendable {
 
     /// One turn's rendered history: seed-first, flatten-fallback.
     ///
-    /// This is the single owner of the history render choice. Representable
-    /// history rehydrates as seed entries plus a pending prompt; anything
-    /// else flattens into one prompt string. Capture (`makeCaptureTurn`) and
-    /// the owned loop resolve here so the choice cannot drift between call
-    /// sites. Both branches carry
-    /// ``FoundationModelsPromptFlattening/appendTurnSuffixes(to:tools:options:)``,
-    /// matching the previous per-site stitching.
+    /// Representable history rehydrates as seed entries plus a pending prompt;
+    /// anything else flattens into one prompt string. Both carry
+    /// ``FoundationModelsPromptFlattening/appendTurnSuffixes(to:tools:options:)``.
     enum RenderedTurn: Sendable, Equatable {
         /// Rehydratable history: seed these entries, send this prompt.
         case rehydrate(seedEntries: [Entry], prompt: String, images: [PendingImage])

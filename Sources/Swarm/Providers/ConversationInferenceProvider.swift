@@ -343,7 +343,6 @@ public extension InferenceProvider {
         if capabilities.contains(.providerOwnedToolLoop) {
             throw AgentError.providerOwnedToolLoopRequiresExecutor
         }
-        _ = toolExecutor
         return try await generateWithToolCalls(messages: messages, tools: tools, options: options)
     }
 

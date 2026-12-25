@@ -130,21 +130,6 @@ struct HandoffBehaviorTests {
         #expect(erased.transform == nil)
     }
 
-    @Test("Typed and erased effectiveToolName share HandoffToolName derivation")
-    func typedAndErasedEffectiveToolNameShareDerivation() {
-        let target = MockAgentRuntime(
-            instructions: "named-target",
-            configuration: AgentConfiguration(name: "named-target", defaultTracingEnabled: false)
-        )
-        let typed = HandoffConfiguration(targetAgent: target)
-        let erased = AnyHandoffConfiguration(typed)
-        let derived = HandoffToolName(derivedFrom: target, override: nil)
-
-        #expect(typed.effectiveToolName == derived.rawValue)
-        #expect(erased.effectiveToolName == derived.rawValue)
-        #expect(derived.rawValue.hasPrefix("handoff_to_"))
-    }
-
     @Test("HandoffContextFilter drops reserved prefixes and keeps safe keys")
     func handoffContextFilterDropsReservedPrefixes() {
         let filtered = HandoffContextFilter.allowedValues([

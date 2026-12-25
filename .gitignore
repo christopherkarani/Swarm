@@ -13,7 +13,6 @@ DerivedData/
 # Code Coverage
 *.profdata
 *.profraw
-.build/coverage/
 coverage/
 
 # Claude Code / AI development configuration
@@ -26,8 +25,6 @@ IMPLEMENTATION_PLAN.md
 HIVE_EXTENSIBILITY_INTEGRATION_PLAN.md
 PRODUCTION_READINESS_AUDIT.md
 tasks/
-scripts/
-!scripts/
 scripts/*
 !scripts/ci/
 !scripts/ci/**
@@ -35,7 +32,6 @@ scripts/*
 # Internal documentation (plans, prompts, work packages, validation)
 docs/plans/
 docs/prompts/
-docs/superpowers/plans/
 docs/work-packages/
 docs/validation/
 docs/migration-plan_*.md
@@ -43,16 +39,12 @@ docs/subagent-context-findings.md
 
 # Build & dev tool artifacts
 .build-audit/
-.worktrees/
 .home/
 .vscode/
 Swarm.xcworkspace/
 
 # Website (separate project)
 website/
-
-# Git worktrees
-.worktrees/
 
 # Internal test planning artifacts
 Tests/**/INTEGRATION_TEST_SUMMARY.md
@@ -63,13 +55,8 @@ docs/reference/api-surface-catalog.md
 docs/reference/api-improvement-report.md
 docs/reference/api-quality-assessment.md
 docs/reference/*audit-report.md
-docs/reference/docc-audit-report.md
-docs/reference/docs-folder-audit-report.md
 docs/reference/documentation-*-report.md
-docs/reference/documentation-gap-report.md
 docs/reference/documentation-improvement-plan.md
-docs/reference/documentation-validation-report.md
-docs/reference/readme-audit-report.md
 docs/reference/twitter-article-*.md
 docs/swarm-hacker-news-blog.md
 docs/superpowers/

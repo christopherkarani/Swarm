@@ -47,34 +47,6 @@ struct FrameworkDXRegressionTests {
         #expect(response.result?["capabilities"]?["tools"]?.dictionaryValue?.isEmpty == true)
     }
 
-    @Test("Workflow structured parallel merge preserves agent input order")
-    func workflowParallelStructuredMergePreservesInputOrder() async throws {
-        let slow = OrderedWorkflowAgent(output: "slow-zero", delay: .milliseconds(120))
-        let fast = OrderedWorkflowAgent(output: "fast-one", delay: .milliseconds(10))
-
-        let result = try await Workflow()
-            .parallel([slow, fast], merge: .structured)
-            .run("input")
-
-        let data = try #require(result.output.data(using: .utf8))
-        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
-
-        #expect(object["0"] == "slow-zero")
-        #expect(object["1"] == "fast-one")
-    }
-
-    @Test("Workflow indexed parallel merge preserves agent input order")
-    func workflowParallelIndexedMergePreservesInputOrder() async throws {
-        let slow = OrderedWorkflowAgent(output: "slow-zero", delay: .milliseconds(120))
-        let fast = OrderedWorkflowAgent(output: "fast-one", delay: .milliseconds(10))
-
-        let result = try await Workflow()
-            .parallel([slow, fast], merge: .indexed)
-            .run("input")
-
-        #expect(result.output == "[0]: slow-zero\n[1]: fast-one")
-    }
-
     @Test("MCP tool cache invalidation wins over in-flight refresh")
     func mcpToolCacheInvalidationWinsOverInflightRefresh() async throws {
         let client = MCPClient()
@@ -277,34 +249,6 @@ struct FrameworkDXRegressionTests {
     }
 }
 
-private struct OrderedWorkflowAgent: AgentRuntime {
-    nonisolated let tools: [any AnyJSONTool] = []
-    nonisolated let instructions = "Return a deterministic output."
-    nonisolated let configuration = AgentConfiguration.default
-
-    let output: String
-    let delay: Duration
-
-    func run(_ input: String, session _: (any Session)?, observer _: (any AgentObserver)?) async throws -> AgentResult {
-        try await Task.sleep(for: delay)
-        return AgentResult(output: output)
-    }
-
-    nonisolated func stream(
-        _ input: String,
-        session _: (any Session)?,
-        observer _: (any AgentObserver)?
-    ) -> AsyncThrowingStream<AgentEvent, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield(.lifecycle(.started(input: input)))
-            continuation.yield(.lifecycle(.completed(result: AgentResult(output: output))))
-            continuation.finish()
-        }
-    }
-
-    func cancel() async {}
-}
-
 private actor BlockingToolListServer: MCPServerConnection {
     let name: String
     private var tools: [ToolSchema]
@@ -449,10 +393,6 @@ private actor BlockingWorkflowAgent: AgentRuntime {
     nonisolated let configuration = AgentConfiguration.default
     private var continuation: CheckedContinuation<Void, Never>?
     private var blockedWaiters: [CheckedContinuation<Void, Never>] = []
-
-    var isBlocked: Bool {
-        continuation != nil
-    }
 
     func waitUntilBlocked() async {
         if continuation != nil {

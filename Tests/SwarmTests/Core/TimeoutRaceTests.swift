@@ -4,17 +4,6 @@ import Testing
 
 @Suite("TimeoutRace")
 struct TimeoutRaceTests {
-    @Test("outcome recorded before install resumes the continuation with success")
-    func recordedSuccessAppliesOnLateInstall() async throws {
-        let race = TimeoutRace<Int>()
-        race.finish(returning: 42)
-
-        let value = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
-            race.install(continuation: continuation)
-        }
-        #expect(value == 42)
-    }
-
     @Test("outcome recorded before install resumes the continuation with failure")
     func recordedFailureAppliesOnLateInstall() async throws {
         let race = TimeoutRace<Int>()

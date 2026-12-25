@@ -129,12 +129,10 @@ struct MemoryBackendStoreRecallMatrixTests {
 }
 
 #if canImport(SwiftData)
-    @Suite("Memory backend store→recall matrix (SwiftData)")
+    @Suite("Memory backend store→recall matrix (SwiftData)", .enabled(if: SwiftDataTestGate.canRun))
     struct SwiftDataBackendStoreRecallMatrixTests {
         @Test("persistent SwiftDataBackend store→recall fidelity and maxMessages")
         func persistentSwiftDataStoreRecall() async throws {
-            if !SwiftDataTestGate.canRun { return }
-
             let backend = try SwiftDataBackend.inMemory()
             let memory: PersistentMemory = .persistent(
                 backend: backend,
@@ -171,15 +169,6 @@ struct MemoryBackendStoreRecallMatrixTests {
             let recalled = await memory.allMessages()
             #expect(recalled.map(\.content) == ["def-1", "def-2", "def-3"])
         }
-    }
-
-    private func makeTemporaryWaxURL() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "swarm-matrix-default-memory-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return root.appendingPathComponent("wax-memory-\(UUID().uuidString).mv2s")
     }
 #endif
 

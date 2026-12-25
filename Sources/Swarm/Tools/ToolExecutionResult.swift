@@ -11,29 +11,6 @@ import Foundation
 ///
 /// When executing multiple tools concurrently, errors can occur in any of them.
 /// This enum defines how the executor should respond to these errors.
-///
-/// Example:
-/// ```swift
-/// let executor = ParallelToolExecutor()
-///
-/// // Fail immediately on first error (cancels remaining tasks)
-/// let results = try await executor.executeInParallel(
-///     calls, using: registry, agent: agent, context: nil,
-///     errorStrategy: .failFast
-/// )
-///
-/// // Collect all errors and throw composite error at end
-/// let results = try await executor.executeInParallel(
-///     calls, using: registry, agent: agent, context: nil,
-///     errorStrategy: .collectErrors
-/// )
-///
-/// // Continue execution and include failures in results
-/// let results = try await executor.executeInParallel(
-///     calls, using: registry, agent: agent, context: nil,
-///     errorStrategy: .continueOnError
-/// )
-/// ```
 public enum ParallelExecutionErrorStrategy: Sendable, Equatable {
     /// Throw immediately on first error encountered.
     ///
@@ -138,13 +115,6 @@ public struct ToolExecutionResult: Sendable {
     // MARK: - Initialization
 
     /// Creates a new tool execution result.
-    ///
-    /// - Parameters:
-    ///   - toolName: The name of the tool that was executed.
-    ///   - arguments: The arguments passed to the tool.
-    ///   - result: The result of the execution (success or failure).
-    ///   - duration: The duration of the execution.
-    ///   - timestamp: The timestamp when execution was initiated. Defaults to now.
     public init(
         toolName: String,
         arguments: [String: SendableValue],

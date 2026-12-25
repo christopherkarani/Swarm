@@ -1,9 +1,4 @@
 #if SWARM_INTEGRATIONS
-// RetryPolicyBridgeTests.swift
-// HiveSwarm
-//
-// Tests for RetryPolicyBridge and ChatGraph retry behavior.
-
 import Foundation
 import HiveCore
 import Testing

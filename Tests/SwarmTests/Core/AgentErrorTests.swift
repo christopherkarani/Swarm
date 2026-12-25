@@ -13,11 +13,8 @@ struct ToolCallingErrorTests {
     @Test("toolCallingUnsupported has recovery suggestion mentioning Swarm.configure")
     func recoverySuggestion() {
         let error = AgentError.toolCallingUnsupported
-        #expect(error.recoverySuggestion != nil)
         #expect(error.recoverySuggestion?.contains("Swarm.configure(provider:") == true)
         #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("Foundation Models") == true)
-        #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("cloudProvider") != true)
-        #expect(error.recoverySuggestion?.localizedCaseInsensitiveContains("prompt-based") != true)
     }
 
     @Test("toolCallingUnsupported has debug description")

@@ -286,7 +286,7 @@ struct AgentTurnDependenciesTests {
         let memory = SlidingWindowMemory()
         let provider = MockInferenceProvider(responses: ["winner"])
         let tracer = SwiftLogTracer(minimumLevel: .debug)
-        let tool = StubTurnDependencyTool(name: "echo")
+        let tool = MockTool(name: "echo")
 
         let first = try resolve(explicitProvider: provider, explicitMemory: memory, explicitTracer: tracer, baseTools: [tool])
         let second = try resolve(explicitProvider: provider, explicitMemory: memory, explicitTracer: tracer, baseTools: [tool])
@@ -304,8 +304,8 @@ struct AgentTurnDependenciesTests {
 
     @Test("Resolved tool registry keeps the agent's base tools")
     func toolRegistryPreservesBaseTools() async throws {
-        let toolA = StubTurnDependencyTool(name: "alpha")
-        let toolB = StubTurnDependencyTool(name: "beta")
+        let toolA = MockTool(name: "alpha")
+        let toolB = MockTool(name: "beta")
 
         let dependencies = try resolve(baseTools: [toolA, toolB])
         let names = Set(await dependencies.toolRegistry.toolNames)
@@ -330,7 +330,7 @@ struct AgentTurnDependenciesTests {
         #expect(names.isEmpty)
 
         let alreadyAttached = try resolve(
-            baseTools: [StubTurnDependencyTool(name: "websearch")],
+            baseTools: [MockTool(name: "websearch")],
             environment: environment
         )
         names = await Set(alreadyAttached.toolRegistry.toolNames)
@@ -485,7 +485,6 @@ struct AgentTurnDependenciesTests {
         baseTools: [any AnyJSONTool] = [],
         environment: AgentEnvironment = AgentEnvironment(),
         environmentProvider: (any InferenceProvider)? = nil,
-        environmentMemory: (any Memory)? = nil,
         globalProvider: (any InferenceProvider)? = nil,
         globalWebSearch: WebSearchTool.Configuration? = nil,
         foundationModels: (any InferenceProvider)?
@@ -493,9 +492,6 @@ struct AgentTurnDependenciesTests {
         var resolvedEnvironment = environment
         if let environmentProvider {
             resolvedEnvironment.inferenceProvider = environmentProvider
-        }
-        if let environmentMemory {
-            resolvedEnvironment.memory = environmentMemory
         }
         return AgentTurnDependencyQuery(
             configuration: configuration,
@@ -521,8 +517,6 @@ struct AgentTurnDependenciesTests {
         metricsCollector: MetricsCollector? = nil,
         baseTools: [any AnyJSONTool] = [],
         environment: AgentEnvironment = AgentEnvironment(),
-        environmentProvider: (any InferenceProvider)? = nil,
-        globalProvider: (any InferenceProvider)? = nil,
         globalWebSearch: WebSearchTool.Configuration? = nil
     ) throws -> AgentTurnDependencies {
         try AgentTurnDependencyResolver.resolve(
@@ -535,8 +529,6 @@ struct AgentTurnDependenciesTests {
                 metricsCollector: metricsCollector,
                 baseTools: baseTools,
                 environment: environment,
-                environmentProvider: environmentProvider,
-                globalProvider: globalProvider,
                 globalWebSearch: globalWebSearch,
                 foundationModels: nil
             )
@@ -570,21 +562,6 @@ struct AgentTurnDependenciesTests {
     }
 }
 
-/// Minimal JSON tool used to populate resolved registries.
-private struct StubTurnDependencyTool: AnyJSONTool {
-    let name: String
-    let description = "stub"
-    let parameters: [ToolParameter] = []
-
-    init(name: String) {
-        self.name = name
-    }
-
-    func execute(arguments: [String: SendableValue]) async throws -> SendableValue {
-        .string("ok")
-    }
-}
-
 /// Provider without a native token counter so runtime-environment merge can preserve the original.
 private struct BareTurnDependencyInferenceProvider: InferenceProvider {
     func generate(messages: [InferenceMessage], options: InferenceOptions) async throws -> String {
@@ -592,8 +569,6 @@ private struct BareTurnDependencyInferenceProvider: InferenceProvider {
     }
 }
 
-/// Reference-identity counter. ``EstimatedPromptTokenCounter`` is a struct, so
-/// `ObjectIdentifier(counter as AnyObject)` boxes a new value on each call.
 private final class IdentityTurnDependencyTokenCounter: PromptTokenCounter, Sendable {
     func countTokens(in text: String) async throws -> Int {
         max(1, text.count)

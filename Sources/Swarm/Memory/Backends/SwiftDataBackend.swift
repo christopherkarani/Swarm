@@ -127,7 +127,6 @@
 
             let deleteCount = currentCount - keepRecent
 
-            // Fetch oldest messages to delete
             var descriptor = FetchDescriptor<PersistedMessage>(
                 predicate: #Predicate { $0.conversationId == conversationId },
                 sortBy: [SortDescriptor(\.timestamp, order: .forward)]
@@ -158,7 +157,6 @@
             // Convert to MemoryMessage before deletion
             let memoryMessage = lastPersisted.toMemoryMessage()
 
-            // Delete just this one message
             modelContext.delete(lastPersisted)
             try modelContext.save()
 

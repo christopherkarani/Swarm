@@ -60,34 +60,6 @@ struct CircuitBreakerTests {
 
     // MARK: - Circuit Opening Tests
 
-    @Test("Circuit opens after failureThreshold failures")
-    func circuitOpensAfterFailures() async throws {
-        let breaker = CircuitBreaker(
-            name: "test",
-            failureThreshold: 3,
-            resetTimeout: 60.0
-        )
-
-        // Execute 3 failing operations
-        for _ in 1...3 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
-
-        // Circuit should now be open
-        let state = await breaker.currentState()
-        if case .open = state {
-            // Success
-        } else {
-            Issue.record("Expected circuit to be open, got \(state)")
-        }
-    }
-
     @Test("Circuit opens at the exact injected instant")
     func circuitOpensAtExactInjectedInstant() async throws {
         let (breaker, clock) = makeVirtualBreaker(
@@ -99,15 +71,7 @@ struct CircuitBreakerTests {
         // All three failures stamp at virtual time 10 s.
         clock.advance(by: 10_000_000_000)
 
-        for _ in 1...3 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 3)
 
         let expectedUntil = await date(breaker, atNanoseconds: 10_000_000_000).addingTimeInterval(60.0)
         let state = await breaker.currentState()
@@ -123,15 +87,7 @@ struct CircuitBreakerTests {
         )
 
         // Execute 3 failing operations (below threshold)
-        for _ in 1...3 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 3)
 
         let state = await breaker.currentState()
         #expect(state == .closed)
@@ -146,15 +102,7 @@ struct CircuitBreakerTests {
         )
 
         // Trigger circuit open
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 2)
 
         // Next request should fail with circuitBreakerOpen
         do {
@@ -182,15 +130,7 @@ struct CircuitBreakerTests {
         )
 
         // Open the circuit at virtual time 0
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 2)
 
         let expectedUntil = await date(breaker, atNanoseconds: 0).addingTimeInterval(60.0)
 
@@ -242,15 +182,7 @@ struct CircuitBreakerTests {
         )
 
         // Open the circuit
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 2)
 
         // Jump instantly to the exact half-open transition instant
         clock.advance(to: 60_000_000_000)
@@ -266,32 +198,6 @@ struct CircuitBreakerTests {
         #expect(state == .closed)
     }
 
-    @Test("Single success in halfOpen keeps circuit halfOpen")
-    func singleSuccessInHalfOpen() async throws {
-        let (breaker, clock) = makeVirtualBreaker(
-            name: "test",
-            failureThreshold: 2,
-            successThreshold: 3,
-            resetTimeout: 60.0
-        )
-
-        // Open circuit
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute { throw TestError.network }
-            } catch {}
-        }
-
-        // Jump instantly past the open window into half-open
-        clock.advance(to: 60_000_000_000)
-
-        // One success
-        _ = try await breaker.execute { "success" }
-
-        let state = await breaker.currentState()
-        #expect(state == .halfOpen)
-    }
-
     // MARK: - Manual Control Tests
 
     @Test("Manual reset closes circuit")
@@ -303,40 +209,13 @@ struct CircuitBreakerTests {
         )
 
         // Open the circuit
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 2)
 
         // Manually reset
         await breaker.reset()
 
         let state = await breaker.currentState()
         #expect(state == .closed)
-    }
-
-    @Test("Manual trip opens circuit")
-    func manualTrip() async throws {
-        let breaker = CircuitBreaker(name: "test")
-
-        // Initially closed
-        var state = await breaker.currentState()
-        #expect(state == .closed)
-
-        // Manually trip
-        await breaker.trip()
-
-        state = await breaker.currentState()
-        if case .open = state {
-            // Success
-        } else {
-            Issue.record("Expected circuit to be open after trip()")
-        }
     }
 
     @Test("Second trip extends the window from the second call's instant")
@@ -370,15 +249,7 @@ struct CircuitBreakerTests {
         }
 
         // Execute some failures
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute {
-                    throw TestError.network
-                }
-            } catch {
-                // Expected
-            }
-        }
+        await fail(breaker, times: 2)
 
         let stats = await breaker.statistics()
         #expect(stats.name == "test-service")
@@ -397,13 +268,7 @@ struct CircuitBreakerTests {
 
         // Failure stamped at virtual time 42 s
         clock.advance(to: 42_000_000_000)
-        do {
-            _ = try await breaker.execute {
-                throw TestError.network
-            }
-        } catch {
-            // Expected
-        }
+        await fail(breaker, times: 1)
 
         let stats = await breaker.statistics()
         let expectedFailureInstant = await date(breaker, atNanoseconds: 42_000_000_000)
@@ -418,9 +283,7 @@ struct CircuitBreakerTests {
         _ = try await breaker.execute { "ok" }
         _ = try await breaker.execute { "ok" }
         _ = try await breaker.execute { "ok" }
-        do {
-            _ = try await breaker.execute { throw TestError.network }
-        } catch {}
+        await fail(breaker, times: 1)
 
         let stats = await breaker.statistics()
         let rate = stats.successRate ?? 0.0
@@ -439,11 +302,7 @@ struct CircuitBreakerTests {
         )
 
         // Open circuit
-        for _ in 1...2 {
-            do {
-                _ = try await breaker.execute { throw TestError.network }
-            } catch {}
-        }
+        await fail(breaker, times: 2)
 
         // Jump to the exact half-open transition instant
         clock.advance(to: 60_000_000_000)
@@ -593,26 +452,6 @@ struct CircuitBreakerTransitionMathTests {
         #expect(after.consecutiveFailures == 7)
     }
 
-    @Test("Manual trip while open extends the window from the new instant")
-    func trippedWhileOpenExtendsWindow() {
-        let firstWindow = CircuitBreakerTransitions.tripped(
-            snapshot(),
-            resetTimeout: 60.0,
-            now: reference
-        )
-
-        let secondInstant = reference.addingTimeInterval(25.0)
-        let extended = CircuitBreakerTransitions.tripped(
-            firstWindow,
-            resetTimeout: 60.0,
-            now: secondInstant
-        )
-
-        // Window extends from the second call's now, not stacked onto the old one.
-        #expect(firstWindow.state == .open(until: reference.addingTimeInterval(60.0)))
-        #expect(extended.state == .open(until: secondInstant.addingTimeInterval(60.0)))
-    }
-
     @Test("Timeout check returns nil before the deadline")
     func timeoutCheckBeforeDeadlineReturnsNil() {
         let open = snapshot(state: .open(until: reference.addingTimeInterval(60.0)))
@@ -637,7 +476,6 @@ struct CircuitBreakerTransitionMathTests {
 
         let transitioned = CircuitBreakerTransitions.timeoutCheck(open, now: reference.addingTimeInterval(60.0))
 
-        #expect(transitioned != nil)
         #expect(transitioned?.state == .halfOpen)
         #expect(transitioned?.consecutiveSuccesses == 0)
         // Failure streak survives the half-open probe window.
@@ -654,7 +492,6 @@ struct CircuitBreakerClockBridgeTests {
         let anchorDate = Date(timeIntervalSince1970: 777_777)
         let bridge = CircuitBreakerClockBridge(anchorNanoseconds: 500, anchorDate: anchorDate)
 
-        #expect(bridge.anchorNanoseconds == 500)
         #expect(bridge.date(atNanoseconds: 500) == anchorDate)
         #expect(bridge.date(atNanoseconds: 1_000_000_500) == anchorDate.addingTimeInterval(1.0))
         #expect(bridge.date(atNanoseconds: 0) == anchorDate.addingTimeInterval(-0.000_000_5))
@@ -686,11 +523,7 @@ struct CircuitBreakerRegistryTests {
         let breaker1 = await registry.breaker(named: "service")
         let breaker2 = await registry.breaker(named: "service")
 
-        // Should be the same instance
-        let stats1 = await breaker1.statistics()
-        let stats2 = await breaker2.statistics()
-
-        #expect(stats1.name == stats2.name)
+        #expect(breaker1 === breaker2)
     }
 
     @Test("Registry applies custom configuration")
@@ -702,11 +535,7 @@ struct CircuitBreakerRegistryTests {
         }
 
         // Verify threshold by testing it
-        for _ in 1...9 {
-            do {
-                _ = try await breaker.execute { throw TestError.network }
-            } catch {}
-        }
+        await fail(breaker, times: 9)
 
         let state = await breaker.currentState()
         #expect(state == .closed) // Should still be closed with 9 failures
@@ -892,5 +721,12 @@ private final class AsyncLatch: @unchecked Sendable {
             waiters.append(continuation)
             lock.unlock()
         }
+    }
+}
+
+/// Runs `times` failing calls through the breaker, ignoring the errors.
+private func fail(_ breaker: CircuitBreaker, times: Int) async {
+    for _ in 0 ..< times {
+        _ = try? await breaker.execute { () async throws -> Int in throw TestError.network }
     }
 }

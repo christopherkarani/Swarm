@@ -41,11 +41,8 @@ public enum MCPProtocolVersion: Sendable {
     /// - Throws: ``MCPError/unsupportedProtocolVersion(_:)`` when the server
     ///   speaks a version Swarm does not implement.
     public static func negotiate(serverReported: String?) throws -> String {
-        guard let serverReported, !serverReported.isEmpty else {
+        guard let serverReported, supported.contains(serverReported) else {
             throw MCPError.unsupportedProtocolVersion(serverReported ?? "")
-        }
-        guard supported.contains(serverReported) else {
-            throw MCPError.unsupportedProtocolVersion(serverReported)
         }
         return serverReported
     }

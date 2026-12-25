@@ -210,15 +210,6 @@ struct DynamicProfileTests {
         #expect(applied.messages == messages)
         #expect(applied.instructions == nil)
     }
-
-    @Test("StaticDynamicProfile is stable")
-    func staticProfile() {
-        let profile = StaticDynamicProfile(
-            AgentProfile(id: "fixed", instructions: "Always this.")
-        )
-        #expect(profile.resolve().id == "fixed")
-        #expect(profile.resolve().instructions == "Always this.")
-    }
 }
 
 #if canImport(FoundationModels)

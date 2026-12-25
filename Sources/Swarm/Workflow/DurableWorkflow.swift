@@ -1,5 +1,3 @@
-import Foundation
-
 /// A workflow configured for durable checkpointing with a required identity and store.
 ///
 /// Construct with ``Workflow/Durable/configured(id:store:policy:)``. Both the checkpoint

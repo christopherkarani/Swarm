@@ -30,20 +30,6 @@ struct ToolCallLoop: Sendable, Equatable {
 ///
 /// The detector is a value type: keep one per run and feed it every
 /// tool-call batch in order.
-///
-/// ## Example
-///
-/// ```swift
-/// var detector = ToolCallLoopDetector()
-/// for batch in batches {
-///     if let loop = detector.observe(batch) {
-///         throw AgentError.toolCallLoopDetected(
-///             toolNames: loop.toolNames,
-///             repetitions: loop.repetitions
-///         )
-///     }
-/// }
-/// ```
 struct ToolCallLoopDetector: Sendable {
     /// Consecutive identical batches that constitute a loop.
     ///

@@ -12,10 +12,6 @@ let package = Package(
             name: "JobAsProduct",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/JobAsProduct",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

@@ -1,6 +1,6 @@
 # Front-Facing API Reference
 
-This document describes the V3 public API surface of Swarm.
+This document describes the public API surface of Swarm.
 
 ## Durable and Integrations traits
 
@@ -25,9 +25,10 @@ web helpers, and includes `Durable`:
 | Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until you supply a model: `SemanticEmbeddingAvailability.ensureModelAvailable(configuration:)` with your own source URL and SHA-256, or a bundled MiniLM. No default model is published yet |
 
 HiveCore, Membrane, and ContextCore are native in-tree `Sources/` targets
-(internal modules, not separate products), linked only with Integrations.
+(internal modules, not separate products). HiveCore is linked with Durable or
+Integrations, the others only with Integrations.
 Wax remains a remote package + trait-gated product. Lean resolve never pulls
-Hive/Membrane/ContextCore/Conduit package identities, and trait-gated product
+Hive/Membrane/ContextCore package identities, and trait-gated product
 edges also keep Wax, MetalANNS→GRDB, swift-crypto, swift-mutex, SwiftSoup,
 the MCP Swift SDK, and OpenTelemetry off the lean pin list. Default remotes
 are **swift-syntax** (via the default-on **Macros** trait) and **swift-log**.
@@ -135,15 +136,9 @@ try Agent(
 )
 ```
 
-Removed in 0.7.0: `Agent(_ provider:)`, `Agent(tools: [some Tool])`,
-`Agent(name:...)`, `handoffAgents:`, and `Agent(_:provider:tools:)`. See
-`docs/migration/0.7.0.md`.
+## 4) Agent (canonical init with @ToolBuilder)
 
-Effective handoff tool names must be unique among themselves and must not equal a registered tool `name` (enabled or not). Two `Agent` values without a configured name, passed as `handoffs: [a.asHandoff(), b.asHandoff()]`, collide as `handoff_to_agent` and throw `AgentError.duplicateHandoffToolName`. A colliding tool throws `AgentError.handoffToolNameCollidesWithTool`. The same checks run on `withHandoffs` and `withTools`. Give each target its own `AgentConfiguration.name`, or each handoff a distinct name with `asHandoff { $0.name("...") }`.
-
-## 4) Agent (V3 canonical init with @ToolBuilder)
-
-The recommended path for creating agents in V3. Takes an unlabeled instructions string and a `@ToolBuilder` trailing closure for tools. All other parameters are init arguments, not modifier methods.
+The recommended path for creating agents. Takes an unlabeled instructions string and a `@ToolBuilder` trailing closure for tools. All other parameters are init arguments, not modifier methods.
 
 <!-- not compiled: signatures only -->
 ```swift
@@ -185,21 +180,6 @@ let agent = try Agent(
     CalculatorTool()
 }
 ```
-
-### Init parameters
-
-| Parameter | Type | Default | Purpose |
-|-----------|------|---------|---------|
-| `_ instructions` | `String` | (required) | System instructions defining agent behavior |
-| `configuration` | `AgentConfiguration` | `.default` | Agent configuration (name, max iterations, etc.) |
-| `memory` | `(any Memory)?` | `nil` | Memory strategy for conversation history |
-| `inferenceProvider` | `(any InferenceProvider)?` | `nil` | LLM provider (resolved via provider chain if nil) |
-| `tracer` | `(any Tracer)?` | `nil` | Observability tracer |
-| `inputGuardrails` | `[any InputGuardrail]` | `[]` | Input validation guardrails |
-| `outputGuardrails` | `[any OutputGuardrail]` | `[]` | Output validation guardrails |
-| `guardrailRunnerConfiguration` | `GuardrailRunnerConfiguration` | `.default` | Guardrail runner settings |
-| `handoffs` | `[AnyHandoffConfiguration]` | `[]` | Handoff targets for multi-agent orchestration |
-| `tools` | `@ToolBuilder () -> ToolCollection` | `{ .empty }` | Trailing closure producing the agent's tools |
 
 ### AgentConfiguration
 
@@ -261,7 +241,7 @@ For provider fallback, compose ``FailoverProvider`` and pass it as the agent's i
 
 The tool loop fingerprints every tool-call batch (tool names plus canonical arguments) and stops the run with ``AgentError/toolCallLoopDetected(toolNames:repetitions:)`` after ``AgentConfiguration/maxConsecutiveToolRepeats`` (default: 3) consecutive identical batches, before executing the repeat again. Tune with `.maxConsecutiveToolRepeats(_:)` (floor: 2).
 
-`RetryPolicy.maxAttempts` counts total attempts including the initial attempt and must be at least 1 (`noRetry` is 1; `standard` is 3 total; `aggressive` is 5 total). The same budget is shared by `AsyncThrowingStream.retry(maxAttempts:delay:factory:)` and `HiveRetryPolicy`. Values below 1 throw `ResilienceError.invalidMaxAttempts` from `RetryPolicy.execute` (or fail the stream) without invoking the operation.
+`RetryPolicy.maxAttempts` counts total attempts including the initial attempt and must be at least 1 (`noRetry` is 1; `standard` is 3 total; `aggressive` is 5 total). The same budget applies to `AsyncThrowingStream.retry(maxAttempts:delay:factory:)`. Values below 1 throw `ResilienceError.invalidMaxAttempts` from `RetryPolicy.execute` (or fail the stream) without invoking the operation.
 
 ### Runtime wrappers (on AgentRuntime)
 
@@ -680,11 +660,6 @@ target run must be new.
 Shared notes box plus one fan-out of helpers. `Workflow` remains the
 last-answer chain.
 
-| Need | Use |
-| --- | --- |
-| Last agent's answer becomes the next agent's input | `Workflow` |
-| Shared notes, different briefs, N decided after a step | `Job` |
-
 <!-- not compiled: signatures only -->
 ```swift
 public struct JobRecord: Sendable, Equatable {
@@ -846,8 +821,7 @@ statics. Use `set(.originalInput, "…")` / `get(.originalInput)`. Typed
 `ContextKey` writes live in the slot store introduced with the unified
 context; `snapshot` still projects those names. Store custom values with
 ``ContextKey`` (`ContextKey<Value>`) and the `setTyped(_:value:)` /
-`getTyped(_:)` accessors. `AgentContextKey` and `AgentContextProviding` were
-removed in 0.7.0.
+`getTyped(_:)` accessors.
 
 ## 9) Memory factories
 
@@ -955,13 +929,6 @@ renders under the generic "Relevant Context from Memory" heading with no guidanc
 text. The title and the recalled text go into their own user message. Only the
 guidance, which your app wrote, is added to the system message.
 
-Memory lifecycle, retrieval, seeding, and prompt metadata are direct
-requirements on `Memory` with defaults; implement them on the memory type
-itself: `beginMemorySession()` / `endMemorySession()`,
-`importSessionHistory(_:)`, `context(for: MemoryQuery)`,
-`allowsAutomaticSessionSeeding`, and `memoryPromptMetadata`. The 0.6 marker
-protocols that mirrored these requirements were removed in 0.7.0.
-
 ## 10) HandoffTool
 
 Agents passed via the `handoffs` init parameter (for example `[billing.asHandoff()]`) are automatically wrapped as tool calls. The LLM can invoke them to delegate control.
@@ -971,7 +938,7 @@ Default names come from the target's `AgentConfiguration.name`: "Billing Support
 `AnyHandoffConfiguration` and `HandoffConfiguration` store a ``HandoffHistory`` value (`none`, `nested`, or `summarized(maxTokens:)`) so history strategy survives type erasure. ``nestHandoffHistory`` is a read-only boolean projection of `history`.
 
 ```swift
-// Via V3 canonical init
+// Via the canonical init
 let agent = try Agent("Route requests to the right specialist.") {
     // tools
 }
@@ -1108,11 +1075,6 @@ Built-in inference is Apple Foundation Models (on-device) and
 ``InferenceProvider`` and are passed explicitly (or via
 `await Swarm.configure(provider:)`).
 
-Prompt-string methods remain for one minor so existing backends compile. Agent
-and tests call the messages methods only. Prompt-string methods default to
-wrapping `prompt` as a user message. Capability bits and the structured-message
-methods are the live dispatch surface.
-
 <!-- not compiled: signatures only -->
 ```swift
 .foundationModels()                 // On-device first-class provider
@@ -1186,36 +1148,9 @@ let agent = try Agent("Be concise.", inferenceProvider: provider)
 
 ## 11b) Secret storage
 
-``SecretReference`` points at an API key held in a ``SecretStore`` so
-persisted configuration never embeds the raw key. ``KeychainSecretStore``
-(Apple platforms), ``EnvironmentSecretStore`` (Linux, CI), and
-``InMemorySecretStore`` (tests) implement the protocol. The inline key wins
-when non-empty; otherwise the reference resolves at request time:
+See the [Secret Storage guide](../guide/secret-storage.md) for ``SecretReference``,
+the built-in ``SecretStore`` types, key redaction and file permissions.
 
-```swift
-let reference = SecretReference(service: "com.example.app", account: "openai-api-key")
-let configuration = OpenAICompatibleProviderConfiguration(
-    baseURL: URL(string: "https://api.openai.com/v1")!,
-    apiKeyReference: reference,
-    model: "gpt-4o"
-)
-let provider: OpenAICompatibleProvider = .openAICompatible(
-    configuration,
-    secretStore: EnvironmentSecretStore() // KeychainSecretStore() on Apple platforms
-)
-```
-
-The same `apiKeyReference` + store shape wires into
-``WebSearchTool/Configuration`` (via
-`WebSearchTool(configuration:secretStore:)`) and ``HTTPMCPServer`` (via
-`init(url:name:apiKeyReference:secretStore:)`). Configuration debug
-descriptions render keys as `[redacted]`; ``SecretRedaction`` scrubs custom
-payloads. File-system checkpoints, ContextCore checkpoints, Wax memory
-stores, and the web memory plane are written owner-only (`0600` files;
-store-created directories are `0700`, pre-existing directories keep their
-permissions); migrate a pre-existing checkpoint directory with
-``WorkflowCheckpointing/hardenFilePermissions(in:)``. See the
-[Secret Storage guide](/guide/secret-storage).
 
 ## 12) Events and results
 
@@ -1364,9 +1299,6 @@ strings alone, such as trait-gate or configuration errors):
 public case toolFailure(toolName: String, message: String?, cause: (any Error)?)
 ```
 
-The 0.6 `AgentError.toolExecutionFailed(toolName:underlyingError:)` case was removed in
-0.7.0; match `toolFailure` and read `message` for the flattened string.
-
 Handoff identity failures are thrown from `Agent` initialization, not from the tool loop:
 
 <!-- not compiled: signatures only -->
@@ -1471,13 +1403,14 @@ let greet = #Tool("greet", "Greets a person") { (name: String) in
 
 ## 14) Companion products
 
-The package exports three public library products:
+The package exports four public library products:
 
 | Product | Source surface | Public entry points |
 |---------|----------------|---------------------|
 | `Swarm` | `Sources/Swarm` | Agents, tools, workflows, memory, guardrails, providers, MCP client/bridge, workspace, resilience, observability, macros, voice coordinator |
 | `SwarmOpenTelemetry` | `Sources/SwarmOpenTelemetry` | Requires `traits: ["OpenTelemetry"]`. `OpenTelemetryInferenceProvider`, `InferenceProvider.instrumentedWithOpenTelemetry(...)`, `AgentRuntime.instrumentedWithOpenTelemetry(...)`, `OTLPHTTPTraceExporter`, `OpenTelemetryTracing`, `OpenTelemetryTracePropagation`, and `SwarmRuntimeTracer` |
 | `SwarmMCP` | `Sources/SwarmMCP` | Requires `traits: ["MCP"]`. `SwarmMCPServerService`, `SwarmMCPToolCatalog`, `SwarmMCPToolExecutor`, `SwarmMCPToolExecutionError`, and `SwarmMCPToolRegistryAdapter`. Swarm's MCP *client* stays in the `Swarm` product and does not need this trait. |
+| `SwarmTesting` | `Sources/SwarmTesting` | `ScriptedProvider`, a scripted `InferenceProvider` for app tests |
 
 ### OpenTelemetry wrappers
 
@@ -1581,22 +1514,12 @@ restart after `stop()`.
 
 - Observer APIs use the `observer` label.
 - Handoff callback naming is `onTransfer` / `transform` / `when`.
-- Every public type conforms to `Sendable`.
+- Public types conform to `Sendable`, except the result builders.
 - Agent is a struct (value type). Execution state lives in `run()`.
 - `Workflow` is the last-answer chain. `Job` is the shared-notes job with per-helper briefs.
-- No legacy types: `AgentBuilder`, `AnyAgent`, `AnyTool`, `ClosureInputGuardrail`, `ClosureOutputGuardrail`, `AgentBlueprint`, `AgentLoop`.
 
 ## 16) Removed in 0.7.0
 
 Every API deprecated during 0.5–0.6 was removed in 0.7.0, along with the
 hollow `SwarmMembrane` product. See the
 [0.7.0 migration guide](../migration/0.7.0.md) for the full before/after table.
-
-## 16b) Public-log redaction
-
-Public trace logs (`ConsoleTracer`, `SwiftLogTracer`) redact trace-event
-metadata whose key names credentials: API keys, bearer tokens, authorization
-headers, session identifiers, and cookies, plus the existing
-content-bearing keys. Unrelated counters such as `total_tokens` stay visible.
-`WebSearchTool.Configuration` descriptions likewise report only whether a key
-is configured, never the key value.

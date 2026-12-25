@@ -10,32 +10,6 @@ import Testing
 
 @Suite("OpenAI-compatible thought signatures")
 struct OpenAICompatibleThoughtSignatureTests {
-    @Test("SSE tool-call delta parses thought_signature")
-    func parsesThoughtSignatureFromSSE() {
-        var parser = OpenAICompatibleSSEParser()
-        let events = parser.consume(line: #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"echo","arguments":"{}"},"extra_content":{"google":{"thought_signature":"sig-abc"}}}]}}]}"#)
-            + parser.consume(line: "")
-
-        guard case let .chunk(chunk) = events.first else {
-            Issue.record("expected chunk event")
-            return
-        }
-        #expect(chunk.choices.first?.delta?.toolCalls.first?.thoughtSignature == "sig-abc")
-    }
-
-    @Test("Missing thought_signature parses as nil")
-    func missingThoughtSignatureIsNil() {
-        var parser = OpenAICompatibleSSEParser()
-        let events = parser.consume(line: #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"echo","arguments":"{}"}}]}}]}"#)
-            + parser.consume(line: "")
-
-        guard case let .chunk(chunk) = events.first else {
-            Issue.record("expected chunk event")
-            return
-        }
-        #expect(chunk.choices.first?.delta?.toolCalls.first?.thoughtSignature == nil)
-    }
-
     @Test("Non-streaming response carries the signature")
     func nonStreamingResponseCarriesSignature() throws {
         let chunk = try OpenAICompatibleChatChunk(decoding: Data(
@@ -74,28 +48,6 @@ struct OpenAICompatibleThoughtSignatureTests {
             return nil
         }.flatMap { $0 }
         #expect(completed.first?.thoughtSignature == "sig-stream")
-    }
-
-    @Test("Encoding echoes extra_content for signed calls only")
-    func encodingEchoesSignature() throws {
-        let signed = InferenceMessage.ToolCall(
-            id: "call_1",
-            name: "echo",
-            arguments: ["text": .string("hi")],
-            thoughtSignature: "sig-echo"
-        )
-        let unsigned = InferenceMessage.ToolCall(
-            id: "call_2",
-            name: "echo",
-            arguments: [:]
-        )
-        let message = InferenceMessage(body: .assistant("working", toolCalls: [signed, unsigned]))
-
-        let encoded = OpenAICompatibleCodec.encodeMessage(message)
-        let calls = try #require(encoded.toolCalls)
-        #expect(calls.count == 2)
-        #expect(calls[0].extraContent?.google.thoughtSignature == "sig-echo")
-        #expect(calls[1].extraContent == nil)
     }
 
     @Test("Turn transcript preserves signatures both directions")

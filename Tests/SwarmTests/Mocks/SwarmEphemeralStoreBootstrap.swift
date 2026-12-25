@@ -10,9 +10,8 @@ import Testing
 
 /// Installs a process-wide ephemeral store root once per test process.
 ///
-/// After T7 retired ambient test-runner sniffing, auto-created default memories
-/// resolve to the durable Application-Support location unless an ephemeral
-/// root is installed or an explicit URL is passed.
+/// Without it, auto-created default memories resolve to the durable
+/// Application Support location.
 enum SwarmEphemeralStoreBootstrap {
     /// Installs the ephemeral root on first touch; later touches are no-ops.
     static let installOnce: Void = {

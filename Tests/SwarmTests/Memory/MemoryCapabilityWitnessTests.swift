@@ -2,17 +2,10 @@ import Foundation
 @testable import Swarm
 import Testing
 
-/// Regression coverage for capability-witness dispatch on ``Memory``.
-///
-/// Every capability below is implemented WITHOUT declaring any of the
-/// deprecated marker protocols (`MemorySessionLifecycle`,
-/// `MemorySessionReplayAware`, `MemoryRetrievalPolicyAware`,
-/// `MemorySessionImportPolicy`, `MemoryPromptDescriptor`). Under the former
-/// marker-probe discovery these implementations were silently ignored; they
-/// must now be dispatched through defaulted `Memory` requirements.
+/// ``Memory`` requirements must dispatch dynamically to a conformer's own implementation.
 @Suite("Memory Capability Witness")
 struct MemoryCapabilityWitnessTests {
-    @Test("Implementing lifecycle methods without marker conformance fires through resolved hooks")
+    @Test("Implementing lifecycle methods on a plain Memory fires through resolved hooks")
     func implementWithoutDeclareFiresThroughResolvedHooks() async throws {
         let memory = WitnessOnlyMemory(contextText: "witness-context")
         let hooks = MemoryHooks.resolved(from: memory)
@@ -25,12 +18,11 @@ struct MemoryCapabilityWitnessTests {
         #expect(await memory.beginCount == 1)
         #expect(await memory.endCount == 1)
 
-        // Prompt metadata also resolves without any marker conformance.
         #expect(hooks.memoryPromptTitle == "Witness Title")
         #expect(hooks.memoryPriority == .primary)
     }
 
-    @Test("Implementing lifecycle methods without marker conformance fires during an Agent run")
+    @Test("Implementing lifecycle methods on a plain Memory fires during an Agent run")
     func implementWithoutDeclareFiresDuringAgentRun() async throws {
         let memory = WitnessOnlyMemory(contextText: "witness-context")
         let provider = MockInferenceProvider(responses: ["ok"])
@@ -47,7 +39,7 @@ struct MemoryCapabilityWitnessTests {
         #expect(await memory.endCount == 1)
     }
 
-    @Test("Implementing retrieval policy without marker conformance routes item-aware queries")
+    @Test("Implementing retrieval policy on a plain Memory routes item-aware queries")
     func implementWithoutDeclareRetrievalPolicyRoutesQueries() async throws {
         let memory = WitnessOnlyMemory(contextText: "witness-context")
         let hooks = MemoryHooks.resolved(from: memory)
@@ -62,7 +54,7 @@ struct MemoryCapabilityWitnessTests {
         #expect(observedQueries.first?.maxItems == 3)
     }
 
-    @Test("Implementing seeding opt-out without marker conformance is respected")
+    @Test("Implementing seeding opt-out on a plain Memory is respected")
     func implementWithoutDeclareSeedingOptOutIsRespected() async throws {
         let memory = WitnessOnlyMemory(contextText: "", allowsAutomaticSessionSeeding: false)
 

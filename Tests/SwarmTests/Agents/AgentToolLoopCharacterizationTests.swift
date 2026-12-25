@@ -1,7 +1,7 @@
 // AgentToolLoopCharacterizationTests.swift
 // SwarmTests
 //
-// Characterization tests for the Agent tool-calling loop (spec T1 AC-001).
+// Characterization tests for the Agent tool-calling loop.
 // They pin the tool-calling turn behavior: one admission per inference
 // attempt, including after host tools without a handoff.
 
@@ -9,7 +9,7 @@ import Foundation
 @testable import Swarm
 import Testing
 
-@Suite("Tool-calling loop characterization (T1 AC-001)")
+@Suite("Tool-calling loop characterization")
 struct AgentToolLoopCharacterizationTests {
     private static let loopConfiguration = AgentConfiguration.default
         .enableStreaming(false)

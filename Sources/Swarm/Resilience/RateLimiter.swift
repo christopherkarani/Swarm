@@ -169,15 +169,14 @@ public actor RateLimiter {
 /// Pure refill and wait-time math for the token bucket.
 ///
 /// Functions are static and side-effect free so every rule is unit-testable
-/// without actor code or a live clock. Behavior mirrors the original inline
-/// logic exactly, including clamping at capacity and the finite/positive
-/// guards on computed wait times.
+/// without actor code or a live clock. Refills clamp at capacity, and
+/// computed wait times are always finite and non-negative.
 enum TokenBucketMath {
     /// Post-refill token count after adding `elapsedSeconds * refillRate`
     /// tokens, capped at bucket capacity.
     ///
     /// A negative elapsed interval (clock moved backwards) removes tokens at
-    /// the same rate, matching the original signed-duration arithmetic.
+    /// the same rate.
     static func refilled(
         tokens: Double,
         elapsedSeconds: Double,
@@ -188,8 +187,8 @@ enum TokenBucketMath {
     }
 
     /// Seconds to wait until `deficit` additional tokens have accumulated,
-    /// or `0` when the raw quotient is non-finite or non-positive — preserving
-    /// the original guard so pathological inputs never produce invalid sleeps.
+    /// or `0` when the raw quotient is non-finite or non-positive, so
+    /// pathological inputs never produce invalid sleeps.
     static func waitSeconds(forDeficit deficit: Double, refillRate: Double) -> Double {
         let rawWaitTime = deficit / refillRate
         return rawWaitTime.isFinite && rawWaitTime > 0 ? rawWaitTime : 0

@@ -39,36 +39,6 @@ import Foundation
 /// }
 /// ```
 ///
-/// ## Using Built-in Guardrails
-///
-/// Use ``InputGuard`` and ``OutputGuard`` for common validations:
-///
-/// ```swift
-/// let agent = Agent(
-///     instructions: "You are a helpful assistant",
-///     inputGuardrails: [
-///         InputGuard.maxLength(5000),
-///         InputGuard.notEmpty()
-///     ],
-///     outputGuardrails: [
-///         OutputGuard.maxLength(10000)
-///     ]
-/// )
-/// ```
-///
-/// ## Composition
-///
-/// Guardrails are composable and can be chained to create validation pipelines:
-///
-/// ```swift
-/// let validationPipeline: [any InputGuardrail] = [
-///     InputGuard.notEmpty(),
-///     InputGuard.maxLength(1000),
-///     SensitiveDataGuardrail(),
-///     RateLimitGuardrail(maxRequests: 10)
-/// ]
-/// ```
-///
 /// - SeeAlso: ``InputGuardrail``, ``OutputGuardrail``, ``ToolInputGuardrail``, ``ToolOutputGuardrail``,
 ///   ``InputGuard``, ``OutputGuard``, ``GuardrailResult``
 public protocol Guardrail: Sendable {

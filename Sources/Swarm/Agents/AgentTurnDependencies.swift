@@ -101,41 +101,13 @@ struct AgentTurnDependencyQuery {
     var defaultMemory: (any Memory)?
     var explicitTracer: (any Tracer)?
     var metricsCollector: MetricsCollector?
-    var baseTools: [any AnyJSONTool]
-    var environment: AgentEnvironment
+    var baseTools: [any AnyJSONTool] = []
+    var environment = AgentEnvironment()
     var globalProvider: (any InferenceProvider)?
     var globalWebSearch: WebSearchTool.Configuration?
     var foundationModelsProvider: (any InferenceProvider)?
     /// Why the on-device model can't be used, for the "no provider" errors.
     var foundationModelsUnavailability: FoundationModelsUnavailability?
-
-    init(
-        configuration: AgentConfiguration,
-        explicitProvider: (any InferenceProvider)? = nil,
-        explicitMemory: (any Memory)? = nil,
-        defaultMemory: (any Memory)? = nil,
-        explicitTracer: (any Tracer)? = nil,
-        metricsCollector: MetricsCollector? = nil,
-        baseTools: [any AnyJSONTool] = [],
-        environment: AgentEnvironment = AgentEnvironment(),
-        globalProvider: (any InferenceProvider)? = nil,
-        globalWebSearch: WebSearchTool.Configuration? = nil,
-        foundationModelsProvider: (any InferenceProvider)? = nil,
-        foundationModelsUnavailability: FoundationModelsUnavailability? = nil
-    ) {
-        self.configuration = configuration
-        self.explicitProvider = explicitProvider
-        self.explicitMemory = explicitMemory
-        self.defaultMemory = defaultMemory
-        self.explicitTracer = explicitTracer
-        self.metricsCollector = metricsCollector
-        self.baseTools = baseTools
-        self.environment = environment
-        self.globalProvider = globalProvider
-        self.globalWebSearch = globalWebSearch
-        self.foundationModelsProvider = foundationModelsProvider
-        self.foundationModelsUnavailability = foundationModelsUnavailability
-    }
 }
 
 /// Single resolution point turning an ``AgentTurnDependencyQuery`` into

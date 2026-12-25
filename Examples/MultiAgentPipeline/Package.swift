@@ -12,10 +12,6 @@ let package = Package(
             name: "MultiAgentPipeline",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/MultiAgentPipeline",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

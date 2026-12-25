@@ -4,14 +4,6 @@ import Testing
 
 #if SWARM_INTEGRATIONS
 
-/// A tool without approval that counts its executions.
-private func makeLookupTool(counter: ApprovalToolCounter) -> FunctionTool {
-    FunctionTool(name: "lookup", description: "Read-only lookup without approval") { _ in
-        await counter.increment()
-        return .string("lookup-result")
-    }
-}
-
 /// A side-effecting tool without approval that counts its executions.
 private func makeUngatedCountingTool(name: String, counter: ApprovalToolCounter) -> FunctionTool {
     FunctionTool(name: name, description: "Side-effecting tool without approval") { _ in
@@ -45,7 +37,7 @@ struct WorkflowDurableApprovalReplayTests {
         }
         await script()
         let agent = try makeApprovalTestAgent(
-            tools: [makeLookupTool(counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
+            tools: [makeUngatedCountingTool(name: "lookup", counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
             provider: provider
         )
         let checkpointID = WorkflowCheckpointID("approval-replay-journal")
@@ -63,7 +55,7 @@ struct WorkflowDurableApprovalReplayTests {
         #expect(await deletes.count == 1)
         // The replayed call still appears in the step's result.
         #expect(result.toolCalls.map(\.toolName) == ["lookup", "delete_vm"])
-        #expect(result.toolResults.first?.output == .string("lookup-result"))
+        #expect(result.toolResults.first?.output == .string("lookup-ok"))
     }
 
     @Test("an approved call that ran before the resumed step failed is not re-executed on retry")
@@ -122,7 +114,7 @@ struct WorkflowDurableApprovalReplayTests {
         }
         await script()
         let agent = try Agent(
-            tools: [makeLookupTool(counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
+            tools: [makeUngatedCountingTool(name: "lookup", counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
             configuration: AgentConfiguration.default
                 .enableStreaming(false)
                 .timeout(.seconds(30))
@@ -139,7 +131,7 @@ struct WorkflowDurableApprovalReplayTests {
         await script()
         _ = try await workflow.resume(decision: .approve, from: checkpointID)
 
-        let lookupWrites = await memory.addCalls.filter { $0.content.contains("lookup-result") }
+        let lookupWrites = await memory.addCalls.filter { $0.content.contains("lookup-ok") }
         #expect(lookupWrites.count == 1)
     }
 
@@ -263,7 +255,7 @@ struct WorkflowDurableApprovalReplayTests {
         }
         await script()
         let agent = try makeApprovalTestAgent(
-            tools: [makeLookupTool(counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
+            tools: [makeUngatedCountingTool(name: "lookup", counter: lookups), makeApprovalCountingTool(name: "delete_vm", counter: deletes)],
             provider: provider
         )
         let checkpointID = WorkflowCheckpointID("approval-replay-normalized")

@@ -44,7 +44,7 @@ middle of that step.
 
 Side effects inside a step (HTTP calls, file writes, tool invocations) must be
 **idempotent** or **externalized** behind an idempotency key. Swarm does not
-checkpoint agent session state or memory this quarter — only workflow cursor,
+checkpoint agent session state or memory — only workflow cursor,
 last step result, and the workflow signature.
 
 `.everyStep` records progress after each step. `.onCompletion` records a single

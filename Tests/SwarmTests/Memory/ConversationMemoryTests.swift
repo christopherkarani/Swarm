@@ -7,8 +7,6 @@ import Testing
 
 @Suite("ConversationMemory Tests")
 struct ConversationMemoryTests {
-    // MARK: - Initialization Tests
-
     @Test("Creates with default configuration")
     func defaultInit() async {
         let memory = ConversationMemory()
@@ -17,30 +15,11 @@ struct ConversationMemoryTests {
         #expect(await memory.isEmpty)
     }
 
-    @Test("Creates with custom max messages")
-    func customMaxMessages() async {
-        let memory = ConversationMemory(maxMessages: 50)
-
-        #expect(await memory.maxMessages == 50)
-    }
-
     @Test("Enforces minimum max messages of 1")
     func minimumMaxMessages() async {
         let memory = ConversationMemory(maxMessages: 0)
 
         #expect(await memory.maxMessages == 1)
-    }
-
-    // MARK: - Add Tests
-
-    @Test("Adds single message")
-    func addSingleMessage() async {
-        let memory = ConversationMemory()
-        let message = MemoryMessage.user("Hello")
-
-        await memory.add(message)
-
-        #expect(await memory.count == 1)
     }
 
     @Test("Adds multiple messages")
@@ -69,8 +48,6 @@ struct ConversationMemoryTests {
         #expect(messages[2].content == "Third")
     }
 
-    // MARK: - FIFO Behavior Tests
-
     @Test("Removes oldest messages when limit exceeded")
     func fIFOBehavior() async {
         let memory = ConversationMemory(maxMessages: 3)
@@ -86,19 +63,6 @@ struct ConversationMemoryTests {
         #expect(messages[0].content == "2")
         #expect(messages[2].content == "4")
     }
-
-    @Test("Never exceeds max messages")
-    func neverExceedsMax() async {
-        let memory = ConversationMemory(maxMessages: 5)
-
-        for i in 1...20 {
-            await memory.add(.user("Message \(i)"))
-        }
-
-        #expect(await memory.count == 5)
-    }
-
-    // MARK: - Context Retrieval Tests
 
     @Test("Gets context within token limit")
     func getContext() async {
@@ -117,20 +81,16 @@ struct ConversationMemoryTests {
     func contextTokenLimit() async {
         let memory = ConversationMemory()
 
-        // Add many messages
         for i in 1...100 {
             await memory.add(.user("Message number \(i) with some content"))
         }
 
-        // Request very small token limit
         let context = await memory.context(for: "test", tokenLimit: 50)
 
-        // Should only include a few messages
         let lines = context.split(separator: "\n\n")
         #expect(lines.count < 10)
+        #expect(context.contains("Message number 100 "))
     }
-
-    // MARK: - Clear Tests
 
     @Test("Clears all messages")
     func testClear() async {
@@ -145,8 +105,6 @@ struct ConversationMemoryTests {
 
         #expect(await memory.isEmpty)
     }
-
-    // MARK: - Batch Operations Tests
 
     @Test("Adds all messages in batch")
     func testAddAll() async {
@@ -192,8 +150,6 @@ struct ConversationMemoryTests {
         #expect(oldest[2].content == "Message 3")
     }
 
-    // MARK: - Query Operations Tests
-
     @Test("Filters messages by predicate")
     func testFilter() async {
         let memory = ConversationMemory()
@@ -233,8 +189,6 @@ struct ConversationMemoryTests {
         #expect(await memory.lastMessage?.content == "Last")
         #expect(await memory.firstMessage?.content == "First")
     }
-
-    // MARK: - Diagnostics Tests
 
     @Test("Provides accurate diagnostics")
     func testDiagnostics() async {

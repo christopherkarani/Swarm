@@ -7,12 +7,8 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - AgentContextKeySurfaceTests
-
 @Suite("AgentContext key surfaces")
 struct AgentContextKeySurfaceTests {
-
-    // MARK: - Orchestration Key Names (REQ-001)
 
     @Test("orchestration ContextKey names keep their wire names")
     func orchestrationKeyNamesKeepWireNames() {
@@ -22,8 +18,6 @@ struct AgentContextKeySurfaceTests {
         #expect(ContextKey<[String]>.executionPath.name == "execution_path")
         #expect(ContextKey<Date>.startTime.name == "start_time")
     }
-
-    // MARK: - Snapshot Wire (AC-001, REQ-003)
 
     @Test("init recordExecution and previous output keep today's snapshot shapes")
     func snapshotWireFormatUnchanged() async {
@@ -59,8 +53,6 @@ struct AgentContextKeySurfaceTests {
         #expect(await context.get(.executionPath) == ["Writer"])
     }
 
-    // MARK: - Primitive ContextKey Accessors (REQ-004)
-
     @Test("primitive String Int Bool Double and array keys round-trip")
     func primitiveKeysRoundTrip() async {
         let context = AgentContext(input: "seed")
@@ -95,8 +87,6 @@ struct AgentContextKeySurfaceTests {
         #expect(await context.getTyped(.timestamp)?.timeIntervalSince1970 == 1_800_000_000)
         #expect(await context.get(.timestamp)?.timeIntervalSince1970 == 1_800_000_000)
     }
-
-    // MARK: - Raw String Writes
 
     @Test("raw string write replaces a typed orchestration slot")
     func rawStringWriteReplacesTypedOrchestrationSlot() async {

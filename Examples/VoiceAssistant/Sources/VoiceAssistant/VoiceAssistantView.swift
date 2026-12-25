@@ -51,17 +51,12 @@ final class VoiceAssistantModel {
         var configuration = VoiceSessionConfiguration.default
         configuration.bargeInEnabled = bargeInEnabled
         let agent = try await makeAgent()
-        #if canImport(Speech)
-        if #available(macOS 26.0, *) {
-            let voice = try await VoiceSession.appleOnDevice(
-                agent: agent,
-                configuration: configuration,
-                installAssetsIfNeeded: false
-            )
-            return try await voice.listenAndRespond()
-        }
-        #endif
-        throw VoiceError.assetUnavailable(reason: "Apple on-device speech is not available.")
+        let voice = try await VoiceSession.appleOnDevice(
+            agent: agent,
+            configuration: configuration,
+            installAssetsIfNeeded: false
+        )
+        return try await voice.listenAndRespond()
     }
 
     private static func runDemo(prompt: String) async throws -> VoiceTurnResult {

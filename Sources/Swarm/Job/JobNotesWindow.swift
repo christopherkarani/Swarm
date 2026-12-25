@@ -5,8 +5,7 @@ enum JobNotesWindow: Sendable {
     static func render(
         records: [JobRecord],
         query: String,
-        tokenLimit: Int,
-        tokenEstimator: some TokenEstimator = CharacterBasedTokenEstimator.shared
+        tokenLimit: Int
     ) -> String {
         guard tokenLimit > 0 else { return "" }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -22,7 +21,7 @@ enum JobNotesWindow: Sendable {
         for record in matches {
             let line = "\(record.kind): \(record.text)"
             let candidate = pieces.isEmpty ? line : pieces.joined(separator: "\n") + "\n" + line
-            if tokenEstimator.estimateTokens(for: candidate) <= tokenLimit {
+            if CharacterBasedTokenEstimator.shared.estimateTokens(for: candidate) <= tokenLimit {
                 pieces.append(line)
                 continue
             }

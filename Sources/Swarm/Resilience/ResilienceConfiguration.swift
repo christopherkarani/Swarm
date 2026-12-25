@@ -113,8 +113,7 @@ public struct RateLimitSettings: Sendable, Equatable {
 /// Resilience policies applied to provider inference inside ``Agent/run(_:session:observer:)``.
 ///
 /// Default ``disabled`` is a no-op: ``RetryPolicy/noRetry``, no circuit breaker,
-/// and no rate limiter. Unconfigured agents behave identically to Swarm before
-/// this API existed.
+/// and no rate limiter.
 ///
 /// ## What is wrapped
 ///
@@ -163,8 +162,7 @@ public struct RateLimitSettings: Sendable, Equatable {
 public struct ResilienceConfiguration: Sendable, Equatable {
     /// Disabled resilience — no retries, breaker, or limiter.
     ///
-    /// This is the default on ``AgentConfiguration`` and must remain
-    /// behavior-identical to an agent with no resilience field.
+    /// This is the default on ``AgentConfiguration``.
     public static let disabled = ResilienceConfiguration()
 
     /// Retry policy applied to each provider inference call.

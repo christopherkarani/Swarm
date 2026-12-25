@@ -19,19 +19,18 @@ extension AgentTurnRunner {
         enableStreaming: Bool = false,
         observer: (any AgentObserver)?
     ) async throws -> Agent.FinalAssistantResponse {
-        let options = inferenceOptions
         let capabilities = agent.providerCapabilities(for: provider)
         // Without `.streamingToolCalls`, only `stream` below gives live tokens.
         let keepsFullResponse = capabilities.contains(.emptyToolLists)
             && (!enableStreaming || capabilities.contains(.streamingToolCalls))
-        if options.structuredOutput == nil, keepsFullResponse {
+        if inferenceOptions.structuredOutput == nil, keepsFullResponse {
             let response = if enableStreaming {
                 try await generateWithToolsStreaming(
                     agent: agent,
                     provider: provider,
                     messages: messages,
                     tools: [],
-                    inferenceOptions: options,
+                    inferenceOptions: inferenceOptions,
                     systemPrompt: systemPrompt,
                     observer: observer
                 )
@@ -41,7 +40,7 @@ extension AgentTurnRunner {
                     provider: provider,
                     messages: messages,
                     tools: [],
-                    inferenceOptions: options,
+                    inferenceOptions: inferenceOptions,
                     systemPrompt: systemPrompt,
                     observer: observer
                 )
@@ -59,11 +58,11 @@ extension AgentTurnRunner {
         let content: String
         var usage: TokenUsage?
         let structuredOutput: StructuredOutputResult?
-        if let request = options.structuredOutput {
+        if let request = inferenceOptions.structuredOutput {
             var result = try await provider.generateStructured(
                 messages: messages,
                 request: request,
-                options: options
+                options: inferenceOptions
             )
             usage = result.usage
             result.usage = nil
@@ -72,17 +71,15 @@ extension AgentTurnRunner {
         } else if enableStreaming {
             var streamedContent = ""
             streamedContent.reserveCapacity(1024)
-            let stream = provider.stream(messages: messages, options: options)
+            let stream = provider.stream(messages: messages, options: inferenceOptions)
             for try await token in stream {
-                if !token.isEmpty {
-                    streamedContent += token
-                }
+                streamedContent += token
                 await observer?.onOutputToken(context: nil, agent: agent, token: token)
             }
             content = streamedContent
             structuredOutput = nil
         } else {
-            content = try await provider.generate(messages: messages, options: options)
+            content = try await provider.generate(messages: messages, options: inferenceOptions)
             structuredOutput = nil
         }
 
@@ -101,15 +98,12 @@ extension AgentTurnRunner {
         emitOutputTokens: Bool = false,
         toolExecutor: ToolCallExecutor? = nil
     ) async throws -> InferenceResponse {
-        let options = inferenceOptions
-
-        // Notify observer of LLM start
         await observer?.notifyLLMStart(context: nil, agent: agent, systemPrompt: systemPrompt, inputMessages: messages)
 
         let response = try await provider.generateWithToolCalls(
             messages: messages,
             tools: tools,
-            options: options,
+            options: inferenceOptions,
             toolExecutor: toolExecutor
         )
 
@@ -119,7 +113,6 @@ extension AgentTurnRunner {
             await observer?.onOutputToken(context: nil, agent: agent, token: content)
         }
 
-        // Notify observer of LLM end
         let responseContent = response.content ?? ""
         await observer?.onLLMEnd(context: nil, agent: agent, response: responseContent, usage: response.usage)
 
@@ -136,8 +129,6 @@ extension AgentTurnRunner {
         observer: (any AgentObserver)? = nil,
         toolExecutor: ToolCallExecutor? = nil
     ) async throws -> InferenceResponse {
-        let options = inferenceOptions
-
         await observer?.notifyLLMStart(context: nil, agent: agent, systemPrompt: systemPrompt, inputMessages: messages)
 
         var content = ""
@@ -150,7 +141,7 @@ extension AgentTurnRunner {
         let stream = provider.streamWithToolCalls(
             messages: messages,
             tools: tools,
-            options: options,
+            options: inferenceOptions,
             toolExecutor: toolExecutor
         )
 

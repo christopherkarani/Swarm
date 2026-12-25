@@ -1,15 +1,8 @@
-// AgentMacro.swift
-// SwarmMacros
-//
-// Implementation of the @AgentActor macro for generating `AgentRuntime` conformance.
-
 import SwiftDiagnostics
 import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
-
-// MARK: - AgentMacro
 
 /// The `@AgentActor` macro generates `AgentRuntime` conformance for an actor.
 ///
@@ -67,28 +60,24 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
 
         var members: [DeclSyntax] = []
 
-        // 1. Generate tools property if not present
         if !existingMembers.contains("tools") {
             members.append("""
                 nonisolated public let tools: [any AnyJSONTool]
                 """)
         }
 
-        // 2. Generate instructions property
         if !existingMembers.contains("instructions") {
             members.append("""
                 nonisolated public let instructions: String
                 """)
         }
 
-        // 3. Generate configuration property
         if !existingMembers.contains("configuration") {
             members.append("""
                 nonisolated public let configuration: AgentConfiguration
                 """)
         }
 
-        // 4. Generate memory property
         if !existingMembers.contains("memory") {
             members.append("""
                 nonisolated public var memory: (any Memory)? { _memory }
@@ -105,7 +94,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 5. Generate inferenceProvider property
         if !existingMembers.contains("inferenceProvider") {
             members.append("""
                 nonisolated public var inferenceProvider: (any InferenceProvider)? { _inferenceProvider ?? AgentEnvironmentValues.current.inferenceProvider }
@@ -113,7 +101,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 6. Generate tracer property
         if !existingMembers.contains("tracer") {
             members.append("""
                 nonisolated public var tracer: (any Tracer)? { _tracer ?? AgentEnvironmentValues.current.tracer }
@@ -121,7 +108,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 7. Generate isCancelled state
         if !existingMembers.contains("isCancelled") {
             members.append("""
                 private var isCancelled: Bool = false
@@ -135,7 +121,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 8. Generate initializer
         if !hasInit(in: declaration) {
             members.append("""
                 public init(
@@ -157,7 +142,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 9. Generate run() method
         if !existingMembers.contains("run") {
             let hasProcess = hasProcessMethod(in: declaration)
             if hasProcess {
@@ -268,7 +252,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
             }
         }
 
-        // 10. Generate stream() method
         if !existingMembers.contains("stream") {
             members.append("""
                 nonisolated public func stream(
@@ -298,7 +281,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
                 """)
         }
 
-        // 11. Generate cancel() method
         if !existingMembers.contains("cancel") {
             members.append("""
                 public func cancel() async {
@@ -371,7 +353,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         return names
     }
 
-    /// Checks if the declaration has an init.
     private static func hasInit(in declaration: some DeclGroupSyntax) -> Bool {
         for member in declaration.memberBlock.members where member.decl.is(InitializerDeclSyntax.self) {
             return true
@@ -379,7 +360,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         return false
     }
 
-    /// Checks if the declaration has a process method.
     private static func hasProcessMethod(in declaration: some DeclGroupSyntax) -> Bool {
         for member in declaration.memberBlock.members {
             if let funcDecl = member.decl.as(FunctionDeclSyntax.self),

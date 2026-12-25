@@ -177,7 +177,6 @@ public actor SwarmMCPServerService {
             throw MCP.MCPError.invalidRequest("Rate limit exceeded: too many requests")
         }
 
-        // Check concurrent request limit
         guard activeRequests < maxConcurrentRequests else {
             throw MCP.MCPError.invalidRequest("Rate limit exceeded: too many concurrent requests")
         }

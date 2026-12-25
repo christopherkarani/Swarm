@@ -5,7 +5,6 @@ import Testing
 struct FallbackChainStepErrorEqualityTests {
     private struct LocalizedLookalike: Error {
         let id: String
-        var localizedDescription: String { "same text" }
     }
 
     @Test("distinct errors sharing only localizedDescription compare unequal")

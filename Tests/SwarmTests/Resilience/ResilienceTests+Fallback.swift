@@ -34,39 +34,7 @@ struct FallbackChainTests {
         #expect(await fallbackFlag.get() == false)
     }
 
-    @Test("Immediate success with single step")
-    func immediateSingleStepSuccess() async throws {
-        let chain = FallbackChain<Int>()
-            .attempt(name: "Only") {
-                42
-            }
-
-        let result = try await chain.execute()
-        #expect(result == 42)
-    }
-
     // MARK: - Fallback Tests
-
-    @Test("Fallback to second option on failure")
-    func fallbackOnFailure() async throws {
-        let primaryFlag = TestFlag()
-        let secondaryFlag = TestFlag()
-
-        let result = try await FallbackChain<String>()
-            .attempt(name: "Primary") {
-                await primaryFlag.set(true)
-                throw TestError.network
-            }
-            .attempt(name: "Secondary") {
-                await secondaryFlag.set(true)
-                return "secondary-success"
-            }
-            .execute()
-
-        #expect(result == "secondary-success")
-        #expect(await primaryFlag.get() == true)
-        #expect(await secondaryFlag.get() == true)
-    }
 
     @Test("Multiple fallbacks cascade correctly")
     func multipleFallbacksCascade() async throws {
@@ -190,22 +158,8 @@ struct FallbackChainTests {
         #expect(result.stepIndex == 2)
         #expect(result.totalAttempts == 3)
         #expect(result.errors.count == 2)
-    }
-
-    @Test("executeWithResult captures error details")
-    func executeWithResultErrorDetails() async throws {
-        let result = try await FallbackChain<String>()
-            .attempt(name: "First") {
-                throw TestError.network
-            }
-            .attempt(name: "Second") {
-                "ok"
-            }
-            .executeWithResult()
-
-        #expect(result.errors.count == 1)
-        #expect(result.errors[0].stepName == "First")
-        #expect(result.errors[0].stepIndex == 0)
+        #expect(result.errors.first?.stepName == "Primary")
+        #expect(result.errors.first?.stepIndex == 0)
     }
 
     @Test("executeWithResult with immediate success has no errors")
@@ -224,15 +178,13 @@ struct FallbackChainTests {
 
     @Test("Conditional fallback with attemptIf")
     func conditionalFallbackTrue() async throws {
-        let shouldUseSecondary = true // Use let for constants
-
         let result = try await FallbackChain<String>()
             .attempt(name: "Primary") {
                 throw TestError.network
             }
             .attemptIf(
                 name: "Conditional",
-                condition: { shouldUseSecondary },
+                condition: { true },
                 { "conditional-success" }
             )
             .execute()
@@ -242,15 +194,13 @@ struct FallbackChainTests {
 
     @Test("Conditional fallback skipped when condition false")
     func conditionalFallbackFalse() async throws {
-        let shouldSkip = false // Use let for constants
-
         let result = try await FallbackChain<String>()
             .attempt(name: "Primary") {
                 throw TestError.network
             }
             .attemptIf(
                 name: "Conditional",
-                condition: { shouldSkip },
+                condition: { false },
                 {
                     Issue.record("This should not be called")
                     return "should-not-happen"

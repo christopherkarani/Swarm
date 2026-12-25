@@ -9,8 +9,6 @@ import Foundation
 
 /// Errors that can occur during MultiProvider operations.
 public enum MultiProviderError: Error, Sendable, LocalizedError, Equatable {
-    // MARK: Public
-
     public var errorDescription: String? {
         switch self {
         case .emptyPrefix:
@@ -72,8 +70,6 @@ public enum MultiProviderError: Error, Sendable, LocalizedError, Equatable {
 /// MultiProvider is implemented as an actor, providing thread-safe access
 /// to mutable state including the provider registry and current model.
 public actor MultiProvider: InferenceProvider {
-    // MARK: Public
-
     /// Returns all registered prefixes.
     public var registeredPrefixes: [String] {
         Array(providers.keys).sorted()
@@ -177,12 +173,6 @@ public actor MultiProvider: InferenceProvider {
     /// Generates a response for the given prompt using the current model.
     ///
     /// Routes the request to the appropriate provider based on the current model's prefix.
-    ///
-    /// - Parameters:
-    ///   - prompt: The input prompt.
-    ///   - options: Generation options.
-    /// - Returns: The generated text.
-    /// - Throws: `AgentError` if generation fails.
     public func generate(prompt: String, options: InferenceOptions) async throws -> String {
         let provider = resolveProvider(for: currentModel)
         return try await provider.generate(prompt: prompt, options: options)
@@ -228,13 +218,6 @@ public actor MultiProvider: InferenceProvider {
     /// Generates a response with potential tool calls using the current model.
     ///
     /// Routes the request to the appropriate provider based on the current model's prefix.
-    ///
-    /// - Parameters:
-    ///   - prompt: The input prompt.
-    ///   - tools: Available tool schemas.
-    ///   - options: Generation options.
-    /// - Returns: The inference response which may include tool calls.
-    /// - Throws: `AgentError` if generation fails.
     public func generateWithToolCalls(
         prompt: String,
         tools: [ToolSchema],
@@ -329,13 +312,10 @@ public actor MultiProvider: InferenceProvider {
 
     // MARK: Private
 
-    /// The default provider used when no prefix matches.
     private let defaultProvider: any InferenceProvider
 
-    /// Registered providers keyed by their prefix.
     private var providers: [String: any InferenceProvider] = [:]
 
-    /// The currently selected model name.
     private var currentModel: String?
 
     /// Cached description for nonisolated access.
@@ -580,8 +560,6 @@ extension MultiProvider {
         }
     }
 }
-
-// MARK: CustomStringConvertible
 
 extension MultiProvider: CustomStringConvertible {
     nonisolated public var description: String {

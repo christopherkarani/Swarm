@@ -469,14 +469,7 @@ private final class ElevenLabsURLProtocol: URLProtocol {
         let status: Int
         let headers: [String: String]
         let body: Data
-        let parts: [Data]
-
-        init(status: Int, headers: [String: String], body: Data, parts: [Data] = []) {
-            self.status = status
-            self.headers = headers
-            self.body = body
-            self.parts = parts
-        }
+        var parts: [Data] = []
 
         static func json(_ text: String) -> Stub {
             Stub(

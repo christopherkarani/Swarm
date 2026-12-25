@@ -1,16 +1,4 @@
 // OnDeviceChat — end-to-end Swarm demo for Apple Foundation Models.
-//
-// Zero external API keys. Demonstrates:
-// - Agent + @Tool / FunctionTool
-// - Streaming tokens
-// - Multi-turn Conversation
-// - On-device `.foundationModels()` when available
-// - Deterministic `--demo` mode for CI / environments without Apple Intelligence
-//
-// Usage:
-//   swift run OnDeviceChat              # live Foundation Models when available
-//   swift run OnDeviceChat --demo       # scripted provider (always deterministic)
-//   swift run OnDeviceChat --help
 
 import Foundation
 import Swarm
@@ -70,24 +58,19 @@ private func run(arguments: [String]) async throws {
         modeLabel = "demo (scripted)"
     } else {
         #if canImport(FoundationModels)
-            if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-                if let fm = FoundationModelsInferenceProvider.ifAvailable(
-                    configuration: .init(instructions: "You are a concise on-device assistant.")
-                ) {
-                    provider = fm
-                    modeLabel = "foundation-models (live)"
-                } else {
-                    printError(
-                        """
-                        \(FoundationModelsInferenceProvider.unavailability?.message ?? "The Apple model is unavailable.")
-                        Re-run with --demo for a deterministic walkthrough.
-
-                        """
-                    )
-                    exit(2)
-                }
+            if let fm = FoundationModelsInferenceProvider.ifAvailable(
+                configuration: .init(instructions: "You are a concise on-device assistant.")
+            ) {
+                provider = fm
+                modeLabel = "foundation-models (live)"
             } else {
-                printError("This OS is below Foundation Models availability. Use --demo.\n")
+                printError(
+                    """
+                    \(FoundationModelsInferenceProvider.unavailability?.message ?? "The Apple model is unavailable.")
+                    Re-run with --demo for a deterministic walkthrough.
+
+                    """
+                )
                 exit(2)
             }
         #else

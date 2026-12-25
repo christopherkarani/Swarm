@@ -1,5 +1,3 @@
-import Foundation
-
 /// Stable identifier for a durable workflow checkpoint thread.
 ///
 /// Wraps the checkpoint string used with Hive durable execution. Prefer this type

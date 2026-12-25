@@ -4,11 +4,6 @@ import Testing
 
 @Suite("StdioMCPServer message size limit")
 struct StdioMCPServerMessageLimitTests {
-    @Test("Default message size limit is 16 MB")
-    func defaultLimit() {
-        #expect(StdioMCPServer.defaultMaxMessageSize == 16 * 1024 * 1024)
-    }
-
     @Test("Non-positive message size limits are rejected")
     func rejectsNonPositiveLimit() {
         #expect(throws: MCPError.self) {

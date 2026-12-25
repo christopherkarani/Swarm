@@ -135,7 +135,6 @@ struct AgentConfigurationInferenceOptionsTests {
         let config = AgentConfiguration.default.modelSettings(settings)
 
         #expect(config.inferenceOptions.reasoning?.effort == ReasoningEffort.none)
-        #expect(ReasoningEffort.none.rawValue == "none")
     }
 
     @Test("Unset model settings fall back to InferenceOptions defaults")

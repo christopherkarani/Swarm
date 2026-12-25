@@ -63,15 +63,6 @@ public struct AnyHandoffConfiguration: Sendable {
     }
 
     /// Creates a type-erased handoff configuration directly.
-    ///
-    /// - Parameters:
-    ///   - targetAgent: The agent to hand off to.
-    ///   - toolNameOverride: Custom tool name. Default: nil
-    ///   - toolDescription: Tool description. Default: nil
-    ///   - onTransfer: Pre-handoff callback. Default: nil
-    ///   - transform: Input data filter. Default: nil
-    ///   - when: Enablement check. Default: nil
-    ///   - history: History strategy for the handoff. Default: `.none`
     public init(
         targetAgent: any AgentRuntime,
         toolNameOverride: String? = nil,
@@ -101,9 +92,6 @@ public extension AnyHandoffConfiguration {
 
     /// The effective description for this handoff tool.
     var effectiveToolDescription: String {
-        if let description = toolDescription {
-            return description
-        }
-        return HandoffToolName.defaultDescription(for: targetAgent)
+        toolDescription ?? HandoffToolName.defaultDescription(for: targetAgent)
     }
 }

@@ -464,7 +464,7 @@ public struct InferenceOptions: Sendable, Equatable {
 
     /// Configuration for extended thinking / reasoning mode (OpenAI o-series,
     /// OpenRouter `:thinking`, etc.). Without this, reasoning models can run
-    /// unbounded — see one-fhx.
+    /// unbounded.
     public var reasoning: ReasoningConfig?
 
     /// Conversation key for a provider-owned tool loop session store.
@@ -476,22 +476,6 @@ public struct InferenceOptions: Sendable, Equatable {
     public var conversationId: String?
 
     /// Creates inference options.
-    /// - Parameters:
-    ///   - temperature: Generation temperature. Default: 1.0
-    ///   - maxTokens: Maximum tokens. Default: nil
-    ///   - stopSequences: Stop sequences. Default: []
-    ///   - topP: Top-p sampling. Default: nil
-    ///   - topK: Top-k sampling. Default: nil
-    ///   - presencePenalty: Presence penalty. Default: nil
-    ///   - frequencyPenalty: Frequency penalty. Default: nil
-    ///   - toolChoice: Tool choice control. Default: nil
-    ///   - seed: Deterministic seed. Default: nil
-    ///   - parallelToolCalls: Allow parallel tool calls. Default: nil
-    ///   - truncation: Truncation strategy. Default: nil
-    ///   - verbosity: Verbosity preference. Default: nil
-    ///   - providerSettings: Provider-specific pass-through settings. Default: nil
-    ///   - previousResponseId: Previous response identifier for conversation continuation. Default: nil
-    ///   - reasoning: Reasoning configuration for thinking-capable models. Default: nil
     public init(
         temperature: Double = 1.0,
         maxTokens: Int? = nil,
@@ -732,12 +716,6 @@ public struct InferenceResponse: Sendable, Equatable {
         public let invalidReason: String?
 
         /// Creates a parsed tool call.
-        /// - Parameters:
-        ///   - id: Unique identifier for the tool call. Default: nil
-        ///   - name: The tool name.
-        ///   - arguments: The tool arguments.
-        ///   - thoughtSignature: Provider thought signature. Default: nil
-        ///   - invalidReason: Why the call can't be run. Default: nil
         public init(
             id: String? = nil,
             name: String,
@@ -792,12 +770,6 @@ public struct InferenceResponse: Sendable, Equatable {
     }
 
     /// Creates an inference response.
-    /// - Parameters:
-    ///   - content: Text content. Default: nil
-    ///   - toolCalls: Tool calls. Default: []
-    ///   - finishReason: Finish reason. Default: .completed
-    ///   - usage: Token usage statistics. Default: nil
-    ///   - transcriptMessages: Provider-owned turn transcript. Default: []
     public init(
         content: String? = nil,
         toolCalls: [ParsedToolCall] = [],

@@ -2,12 +2,6 @@
 // Swarm Framework
 //
 // Bridges Swarm tool schemas to Apple FoundationModels.Tool for native tool calling.
-//
-// Apple's FoundationModels framework defines its own `Tool` protocol. Swarm also
-// exposes a public `Tool` protocol for agent tools. These types intentionally share
-// a short name but live in different modules. This bridge always refers to
-// `FoundationModels.Tool` explicitly to avoid the compile-time clash engineers hit
-// when importing both Swarm and FoundationModels in the same file.
 
 import Foundation
 

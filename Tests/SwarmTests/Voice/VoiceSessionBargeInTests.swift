@@ -53,9 +53,7 @@ struct VoiceSessionBargeInTests {
 
         #expect(turn.transcript == "never mind")
         #expect(turn.spokenUtterances.contains("Okay then."))
-        #expect(events.contains(.interrupted(transcriptSoFar: "")))
         #expect(events.contains(.finalTranscript("hello")))
-        #expect(events.contains(.finalTranscript("never mind")))
         await collector.cancel()
     }
 

@@ -135,7 +135,6 @@ struct AgentErrorCauseTests {
             #expect(message == "Tool 'boom' failed: engine boom")
             let recorded = builder.build().toolResults.compactMap(\.errorMessage)
             #expect(recorded == ["Tool 'boom' failed: engine boom"])
-            #expect(message == recorded.first)
         }
     }
 

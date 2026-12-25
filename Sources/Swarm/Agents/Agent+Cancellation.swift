@@ -1,18 +1,10 @@
 // Agent+Cancellation.swift
 // Swarm Framework
-//
-// Extracted from Agent.swift. Effects stay on Agent behind AgentTurnKernel;
-// collaborators come from the once-per-turn AgentTurnDependencies snapshot.
 
 import Foundation
 
 extension Agent {
     /// Registry of in-flight runs keyed by run ID.
-    ///
-    /// Unlike the single-slot state it replaces, this supports multiple
-    /// concurrent runs on one agent value: `cancelAll()` reaches every
-    /// in-flight run, while `finish(_:)` removes exactly the run that
-    /// completed so finished runs never shadow live ones.
     typealias ActiveRunRegistry = KeyedRunRegistry<UUID>
 
     /// Cancels every in-flight execution on this agent.
@@ -20,9 +12,7 @@ extension Agent {
     /// All runs started through ``run(_:session:observer:)`` or
     /// ``runStructured(_:request:session:observer:)`` that have not finished
     /// yet are cancelled, including runs started concurrently on copies of
-    /// this agent value. Earlier releases cancelled only the most recently
-    /// registered run; the run registry now tracks every concurrent run by
-    /// ID, so cancellation reaches all of them.
+    /// this agent value.
     public func cancel() async {
         await activeRuns.cancelAll()
     }

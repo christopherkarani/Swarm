@@ -15,8 +15,6 @@ import Foundation
 /// pairings therefore fail to compile instead of surfacing as silent
 /// runtime nils.
 struct ContextSlotID: Hashable {
-    // MARK: Internal
-
     /// Runtime identity of the slot's value type.
     let valueTypeIdentity: ObjectIdentifier
 
@@ -26,10 +24,6 @@ struct ContextSlotID: Hashable {
     // MARK: - Initialization
 
     /// Creates a slot identifier for `valueType` under `name`.
-    ///
-    /// - Parameters:
-    ///   - valueType: The static value type of the accessing key.
-    ///   - name: The string name of the accessing key.
     init<Value>(valueType: Value.Type, name: String) {
         valueTypeIdentity = ObjectIdentifier(valueType)
         self.name = name
@@ -45,8 +39,6 @@ struct ContextSlotID: Hashable {
 /// `copy(additionalValues:)` produce `[String: SendableValue]` at their
 /// boundaries without re-interpreting a stored value under another type.
 struct ContextSlotEntry {
-    // MARK: Public
-
     /// The encoded representation written for the slot's value type.
     let payload: SendableValue
 
@@ -64,8 +56,6 @@ struct ContextSlotEntry {
 /// `(Value type identity, key name)`. Untyped string access remains a
 /// separate raw `[String: SendableValue]` namespace owned by `AgentContext`.
 struct ContextSlotStore {
-    // MARK: Private
-
     /// Typed value slots keyed by value-type identity plus key name.
     private var valueSlots: [ContextSlotID: ContextSlotEntry] = [:]
 
@@ -75,10 +65,6 @@ struct ContextSlotStore {
     // MARK: - Value Slots
 
     /// Stores `payload` in the slot identified by `key`.
-    ///
-    /// - Parameters:
-    ///   - key: The typed key identifying the slot.
-    ///   - payload: The encoded value to store.
     mutating func setValuePayload<T>(_ key: ContextKey<T>, payload: SendableValue) {
         nextWriteStamp += 1
         let id = ContextSlotID(valueType: T.self, name: key.name)
@@ -86,26 +72,17 @@ struct ContextSlotStore {
     }
 
     /// Returns the encoded payload stored for `key`, if any.
-    ///
-    /// - Parameter key: The typed key identifying the slot.
-    /// - Returns: The stored payload, or nil when the slot is empty.
     func valuePayload<T>(for key: ContextKey<T>) -> SendableValue? {
         valueSlots[ContextSlotID(valueType: T.self, name: key.name)]?.payload
     }
 
     /// Removes the slot identified by `key`.
-    ///
-    /// - Parameter key: The typed key identifying the slot.
-    /// - Returns: The removed payload, or nil when the slot was empty.
     @discardableResult
     mutating func removeValuePayload<T>(_ key: ContextKey<T>) -> SendableValue? {
         valueSlots.removeValue(forKey: ContextSlotID(valueType: T.self, name: key.name))?.payload
     }
 
     /// Returns whether a slot exists for `key`.
-    ///
-    /// - Parameter key: The typed key identifying the slot.
-    /// - Returns: True when the slot holds a value.
     func hasValuePayload<T>(_ key: ContextKey<T>) -> Bool {
         valueSlots[ContextSlotID(valueType: T.self, name: key.name)] != nil
     }
@@ -220,8 +197,6 @@ struct ContextSlotStore {
     // MARK: - Copying
 
     /// Creates a copy holding this store's value slots.
-    ///
-    /// - Returns: A store whose value slots match this store's.
     func copyingValueSlots() -> ContextSlotStore {
         var copy = ContextSlotStore()
         // Re-stamp in source-recency order so a copy projects the same

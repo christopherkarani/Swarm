@@ -16,17 +16,6 @@ import Foundation
 /// - ``OpenAICompatibleErrorMapper`` — its HTTP status cause table.
 /// - ``InferenceRetryability`` — its retryable `URLError` code table.
 ///
-/// Shared mechanics owned here:
-///
-/// - ``cancelledIfApplicable(_:)`` — every adapter maps `CancellationError` to
-///   `.cancelled` before consulting its table.
-/// - ``retryAfter(fromResetDate:)`` / ``rateLimitExceeded(resetDate:)`` — one
-///   reset-date→delay derivation for every rate-limit arm.
-/// - ``retryAfter(fromHeaders:)`` — one `Retry-After` header parser (delay
-///   seconds or HTTP-date).
-/// - ``descriptionMatches(_:needles:)`` — one case-insensitive description
-///   matcher for string-fallback cause rows.
-///
 /// Direct `AgentError` construction stays at the adapter call sites; only the
 /// shared derivations live here.
 enum AgentErrorCauseFactory: Sendable {

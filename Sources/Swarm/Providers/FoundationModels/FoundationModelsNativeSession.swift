@@ -49,7 +49,7 @@ struct FoundationModelsNativeTurnResult: Sendable {
 ///
 /// Re-entry while an owned loop is active, or while the stored session is
 /// still `isResponding`, returns a **detached** session from `create()` and
-/// leaves the stored slot untouched. Nested `.nativeSession` AgentTool runs
+/// leaves the stored slot untouched. Nested AgentTool runs
 /// and a second `Agent.run` on a shared provider therefore cannot clobber
 /// the parent. `discard` of a detached or already-ended lease is a no-op.
 ///
@@ -141,13 +141,13 @@ actor FoundationModelsNativeSessionStore {
     }
 }
 
-/// Maps Apple `Transcript` entries produced during a native turn into Swarm
-/// ``MemoryMessage`` values for conversation persistence.
+/// Maps Apple `Transcript` entries produced during a native turn into
+/// ``InferenceMessage`` values.
 @available(macOS 26.0, iOS 26.0, visionOS 26.0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 enum FoundationModelsNativeTranscriptMapper {
-    /// Converts new transcript entries (after a turn) into Swarm memory messages.
+    /// Converts new transcript entries (after a turn) into inference messages.
     ///
     /// User prompts are omitted — ``Agent`` already stores the user turn.
     /// Instructions are omitted — they are session configuration, not history.
@@ -292,10 +292,10 @@ extension FoundationModelsInferenceProvider {
     /// final response and maps new transcript entries into memory messages.
     ///
     /// - Parameters:
-    ///   - messages: Swarm conversation history. On a **new** session this is
-    ///     flattened into the first prompt (memory injection at session start).
-    ///     On a **reused** session only the latest user message is sent.
-    ///   - tools: Executing `FoundationModels.Tool` values (Task 2 wrappers).
+    ///   - messages: Swarm conversation history. A **new** session is seeded from
+    ///     it, or gets it flattened into the first prompt when it can't be
+    ///     represented. A **reused** session is sent only the latest user message.
+    ///   - tools: Executing `FoundationModels.Tool` values.
     ///   - options: Generation options. On OS 27, `toolChoice` maps to
     ///     the profile's `toolCallingMode`, and ``ToolChoice/required`` forces
     ///     only the first tool call. On OS 26 it is still prompt text.

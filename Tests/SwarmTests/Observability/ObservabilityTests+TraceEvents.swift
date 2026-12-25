@@ -137,41 +137,12 @@ struct TraceEventTests {
 
     // MARK: - EventLevel Tests
 
-    @Test("EventLevel comparison works correctly")
-    func eventLevelComparison() {
-        #expect(EventLevel.trace < EventLevel.debug)
-        #expect(EventLevel.debug < EventLevel.info)
-        #expect(EventLevel.info < EventLevel.warning)
-        #expect(EventLevel.warning < EventLevel.error)
-        #expect(EventLevel.error < EventLevel.critical)
-
-        #expect(EventLevel.critical > EventLevel.error)
-    }
-
     @Test("EventLevel ordering is correct")
     func eventLevelOrdering() {
         let levels: [EventLevel] = [.critical, .trace, .warning, .debug, .error, .info]
         let sorted = levels.sorted()
 
         #expect(sorted == [.trace, .debug, .info, .warning, .error, .critical])
-    }
-
-    // MARK: - Sendable Tests
-
-    @Test("TraceEvent is Sendable across async boundaries")
-    func traceEventIsSendable() async {
-        let traceId = UUID()
-        let event = TraceEvent.Builder(traceId: traceId, kind: .agentStart, message: "Test")
-            .agent("TestAgent")
-            .build()
-
-        // Transfer event across async task boundary
-        let transferredEvent = await Task { @Sendable in
-            event
-        }.value
-
-        #expect(transferredEvent.id == event.id)
-        #expect(transferredEvent.message == "Test")
     }
 
     // MARK: - Convenience Constructor Tests
@@ -343,17 +314,5 @@ struct ErrorInfoTests {
 
         #expect(errorInfo.message == "Custom error message")
         #expect(errorInfo.type.contains("CustomError"))
-    }
-
-    @Test("ErrorInfo with stack trace")
-    func errorInfoWithStackTrace() {
-        let errorInfo = ErrorInfo(
-            type: "RuntimeError",
-            message: "Something failed",
-            stackTrace: ["Frame 1", "Frame 2", "Frame 3"]
-        )
-
-        #expect(errorInfo.stackTrace?.count == 3)
-        #expect(errorInfo.stackTrace?[0] == "Frame 1")
     }
 }

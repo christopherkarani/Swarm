@@ -24,13 +24,10 @@ struct ResilienceIntegrationTests {
             backoff: .immediate
         )
 
-        let counter = TestCounter()
-
         // Execute with both retry and circuit breaker
         do {
             _ = try await policy.execute {
                 try await breaker.execute {
-                    _ = await counter.increment()
                     throw TestError.network
                 }
             }
@@ -38,7 +35,6 @@ struct ResilienceIntegrationTests {
             // Expected to fail
         }
 
-        // Should have attempted 3 total times
         // Circuit should be open now
         let state = await breaker.currentState()
         if case .open = state {

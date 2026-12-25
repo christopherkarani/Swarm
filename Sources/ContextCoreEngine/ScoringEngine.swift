@@ -168,11 +168,6 @@ public actor ScoringEngine: RelevanceScoringEngine {
     }
 
     /// Computes exponential recency weights using a half-life decay function.
-    ///
-    /// - Parameters:
-    ///   - timestamps: Source timestamps.
-    ///   - halfLife: Half-life duration in seconds.
-    ///   - currentTime: Reference time for decay calculation.
     /// - Returns: Recency weights in `[0, 1]`.
     /// - Throws: ``ContextCoreError/compressionFailed(_:)`` when `halfLife <= 0` or buffer setup fails.
     public func computeRecencyWeights(

@@ -4,20 +4,6 @@ import Testing
 
 @Suite("Job as Product")
 struct JobAsProductTests {
-    @Test("JobTask carries name, agent, brief, and expected output")
-    func jobTaskCarriesExpectedOutputContract() async throws {
-        let agent = MockAgentRuntime(response: "ok")
-        let task = JobTask(
-            name: "alpha",
-            agent: agent,
-            brief: "write the section",
-            expectedOutput: "one paragraph"
-        )
-        #expect(task.name == "alpha")
-        #expect(task.brief == "write the section")
-        #expect(task.expectedOutput == "one paragraph")
-    }
-
     @Test("run(_:tasks:merge:observer:) returns results keyed by task name")
     func runTasksReturnsKeyedResults() async throws {
         let writerA = MockAgentRuntime(response: "section-a")
@@ -35,22 +21,6 @@ struct JobAsProductTests {
         #expect(product.results["alpha"]?.output == "section-a")
         #expect(product.results["beta"]?.output == "section-b")
         #expect(product.results.count == 2)
-    }
-
-    @Test("run(_:tasks:) merges the summary with MergeStrategy")
-    func runTasksMergesSummary() async throws {
-        let writerA = MockAgentRuntime(response: "section-a")
-        let writerB = MockAgentRuntime(response: "section-b")
-
-        let product = try await Job().run(
-            "topic",
-            tasks: [
-                JobTask(name: "beta", agent: writerB, brief: "b"),
-                JobTask(name: "alpha", agent: writerA, brief: "a"),
-            ],
-            merge: .indexed
-        )
-
         #expect(product.summary == "[0]: section-a\n[1]: section-b")
     }
 

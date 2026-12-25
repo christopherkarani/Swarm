@@ -41,20 +41,10 @@ Enable Integrations when you need any of:
 )
 ```
 
-HiveCore, Membrane, and ContextCore are native in-tree modules under Swarm
-`Sources/` (internal targets, not separate products). Wax remains an external
-package and is linked only with Integrations. Omitting the trait does **not**
-link Integrations modules into your app. Lean resolve never pulls
-Hive/Membrane/ContextCore/Conduit **package identities**, and trait-gated
-product edges also keep Wax, MetalANNS→GRDB, swift-crypto, swift-mutex,
-SwiftSoup, the MCP Swift SDK, and OpenTelemetry off the lean pin list. Default
-remotes are **swift-syntax** (via the default-on **Macros** trait) and
-**swift-log**. Enable `traits: ["MCP"]` for `SwarmMCP`, or
-`traits: ["OpenTelemetry"]` for `SwarmOpenTelemetry`. The root-only
-`SWARM_OMIT_INTEGRATION_TARGETS=1` helper also removes the in-tree integration
-targets and their package-dependency block for lean root-package verification.
-Disable Macros with `traits: []` to drop swift-syntax. `SWARM_CORE_ONLY=1`
-drops the integration package block entirely.
+HiveCore, Membrane, and ContextCore are internal modules inside Swarm, not
+separate products. A default install resolves only **swift-syntax** (from the
+default-on **Macros** trait; `traits: []` drops it) and **swift-log**. Wax and
+the other dependencies come only with the trait that needs them.
 
 **Platform note:** ContextCore and the full Membrane session stack link on
 all platforms with Integrations. Linux uses portable CPU scoring/compression
@@ -326,34 +316,7 @@ let reverse = FunctionTool(
 }
 ```
 
-Use `FunctionTool` inside a `@ToolBuilder` closure:
-
-```swift
-let agent = try Agent("You are a helpful text utility.",
-    inferenceProvider: .foundationModels()
-) {
-    FunctionTool(
-        name: "reverse",
-        description: "Reverses a string",
-        parameters: [
-            ToolParameter(name: "s", description: "String to reverse", type: .string, isRequired: true)
-        ]
-    ) { args in
-        let s = try args.require("s", as: String.self)
-        return .string(String(s.reversed()))
-    }
-    FunctionTool(
-        name: "uppercase",
-        description: "Uppercases a string",
-        parameters: [
-            ToolParameter(name: "s", description: "String to uppercase", type: .string, isRequired: true)
-        ]
-    ) { args in
-        let s = try args.require("s", as: String.self)
-        return .string(s.uppercased())
-    }
-}
-```
+To give a `FunctionTool` to an agent, list it in the trailing `@ToolBuilder` closure.
 
 ### Ask before a tool runs
 
@@ -666,30 +629,10 @@ Or using the `.environment()` modifier on any `AgentRuntime`:
 agent.environment(\.inferenceProvider, myCustomProvider)
 ```
 
-### Capture vs provider-owned tool loop (experimental)
+By default Swarm captures Foundation Models tool calls and runs them in the
+agent loop. To let the provider own the loop, see
+[Foundation Models](foundation-models.md).
 
-By default Swarm **captures** Foundation Models tool calls (including a parallel
-group in one turn) and executes them in the agent loop (guardrails, checkpoints,
-per-iteration memory). Construct ``InferenceProvider/foundationModelsOwningToolLoop()``
-for a provider-owned tool loop — Agent reads Capabilities and does not type-cast
-the provider. On OS 27, pass
-`FoundationModelsProviderConfiguration(reasoningLevel: .deep)` to that factory
-for Apple `ContextOptions`. ``ToolChoice/specific(toolName:)`` is still a
-prompt sentence — Foundation Models has no `.specific` tool-calling mode.
-Owned-loop applies Swarm ``ProfileHistoryPolicy`` (for example
-``.dropToolTranscript``) before seeding Apple `Transcript` when history is
-text-only. Capture rehydrates Apple `Transcript` from representable
-user/assistant/tool history and flattens only when it cannot. See
-[Foundation Models](foundation-models.md) for the trade-off table.
-
-```swift
-let agent = try Agent(
-    "Be helpful.",
-    inferenceProvider: .foundationModelsOwningToolLoop()
-) {
-    WeatherTool()
-}
-```
 
 ### Resilience (opt-in)
 
@@ -705,7 +648,7 @@ let config = AgentConfiguration.default
 
 Retries wrap **provider calls only** (not tools), share the run's remaining timeout, and skip permanent failures such as guardrail rejection. See ``InferenceRetryability``.
 
-`maxAttempts` counts total attempts including the initial attempt and must be at least 1 (`noRetry` is 1, `standard` is 3 total). The same budget applies to `AsyncThrowingStream.retry` and `HiveRetryPolicy`; values below 1 throw `ResilienceError.invalidMaxAttempts`.
+`maxAttempts` counts total attempts including the initial attempt and must be at least 1 (`noRetry` is 1, `standard` is 3 total). The same budget applies to `AsyncThrowingStream.retry`; values below 1 throw `ResilienceError.invalidMaxAttempts`.
 
 ### Structured output
 

@@ -27,5 +27,4 @@ Prefer the front-facing API page for user-facing examples and the API catalog fo
 | [Secret storage](/guide/secret-storage) | Keychain-backed API keys, redaction, checkpoint file permissions |
 | [Foundation Models modes](/guide/foundation-models) | Capture vs provider-owned tool loop; OS 27 PCC via `.foundationModels(model:)` / `.privateCloudCompute()`; owned-loop `reasoningLevel` and native profile sessions; image attachments; Swarm profile / history → `Transcript`; capture `Transcript` rehydration; `.specific` tool-choice stays prompt-only |
 | [Voice](/guide/voice) | Turn-based `VoiceSession` coordinator; `SpeechToText` / `TextToSpeech` adapters |
-| [Removed in 0.7.0](/reference/front-facing-api) | APIs removed in 0.7.0 (see the migration guide); public-log redaction |
 | [Job as product](/guide/job-as-product) | `JobTask` output contracts, keyed `JobProduct`, manager delegation |

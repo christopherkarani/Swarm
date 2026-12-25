@@ -6,9 +6,6 @@
 import Foundation
 @testable import Swarm
 
-// MARK: - MockDelayTool
-
-/// A mock tool with configurable delay for testing parallel execution order.
 struct MockDelayTool: AnyJSONTool, Sendable {
     let name: String
     let delay: Duration
@@ -16,8 +13,6 @@ struct MockDelayTool: AnyJSONTool, Sendable {
 
     var description: String { "Mock tool with delay of \(delay)" }
     var parameters: [ToolParameter] { [] }
-    var inputGuardrails: [any ToolInputGuardrail] { [] }
-    var outputGuardrails: [any ToolOutputGuardrail] { [] }
 
     func execute(arguments _: [String: SendableValue]) async throws -> SendableValue {
         if delay > .zero {
@@ -27,17 +22,12 @@ struct MockDelayTool: AnyJSONTool, Sendable {
     }
 }
 
-// MARK: - MockErrorTool
-
-/// A mock tool that always throws an error.
 struct MockErrorTool: AnyJSONTool, Sendable {
     let name: String
     let error: Error
 
     var description: String { "Mock tool that throws an error" }
     var parameters: [ToolParameter] { [] }
-    var inputGuardrails: [any ToolInputGuardrail] { [] }
-    var outputGuardrails: [any ToolOutputGuardrail] { [] }
 
     init(name: String, error: Error = AgentError.toolFailure(toolName: "mock_error", message: "Intentional failure", cause: nil)) {
         self.name = name
@@ -144,8 +134,6 @@ struct CountingTool: AnyJSONTool, Sendable {
     }
 }
 
-// MARK: - DisabledTestTool
-
 struct DisabledTestTool: AnyJSONTool, Sendable {
     let name: String
 
@@ -158,14 +146,10 @@ struct DisabledTestTool: AnyJSONTool, Sendable {
     }
 }
 
-// MARK: - UniqueToolError
-
 /// Distinct error type used to prove façade mapping does not erase identity.
 struct UniqueToolError: Error, Equatable {
     let code: Int
 }
-
-// MARK: - ScriptedToolClock
 
 /// Deterministic `ToolClock` that returns scripted nanosecond readings in order.
 ///
@@ -188,8 +172,6 @@ final class ScriptedToolClock: ToolClock, @unchecked Sendable {
     }
 }
 
-// MARK: - ToolOverlapGate
-
 /// Waits until `expected` tools have arrived, or gives up after a bounded yield
 /// spin so a serial batch fails the overlap assertion instead of hanging.
 actor ToolOverlapGate {
@@ -208,8 +190,6 @@ actor ToolOverlapGate {
         }
     }
 }
-
-// MARK: - ToolPhaseLog
 
 actor ToolPhaseLog {
     private var events: [String] = []

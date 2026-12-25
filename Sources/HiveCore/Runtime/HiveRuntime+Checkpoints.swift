@@ -133,8 +133,6 @@ extension HiveRuntime {
         withUnsafeBytes(of: &uuid) { bytes.append(contentsOf: $0) }
         appendUInt32BE(stepValue, to: &bytes)
 
-        let hash = HiveSHA256.hash(data: bytes)
-        let hex = hash.compactMap { String(format: "%02x", $0) }.joined()
-        return HiveCheckpointID(hex)
+        return HiveCheckpointID(HiveSHA256.hex(data: bytes))
     }
 }

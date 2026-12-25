@@ -1,8 +1,5 @@
 // Agent+ProviderResolution.swift
 // Swarm Framework
-//
-// Extracted from Agent.swift. Effects stay on Agent behind AgentTurnKernel;
-// collaborators come from the once-per-turn AgentTurnDependencies snapshot.
 
 import Foundation
 

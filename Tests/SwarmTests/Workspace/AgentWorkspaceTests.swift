@@ -4,6 +4,14 @@ import Testing
 
 @Suite("Agent Workspace")
 struct AgentWorkspaceTests {
+    private static func makeWorkspace(at root: URL) throws -> AgentWorkspace {
+        try AgentWorkspace(
+            bundleRoot: root,
+            writableRoot: root.appendingPathComponent("Writable", isDirectory: true),
+            indexCacheRoot: root.appendingPathComponent("Cache", isDirectory: true)
+        )
+    }
+
     @Test("Agent uses policy-aware memory query when available")
     func agentUsesPolicyAwareMemoryQuery() async throws {
         let provider = MockInferenceProvider(responses: ["ok"])
@@ -66,11 +74,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         let provider = MockInferenceProvider(responses: ["ok"])
         let agent = try Agent.spec("support", in: workspace, inferenceProvider: provider)
 
@@ -87,11 +91,7 @@ struct AgentWorkspaceTests {
         defer { try? FileManager.default.removeItem(at: workspaceRoot) }
         try writeFile(at: workspaceRoot.appendingPathComponent("AGENTS.md"), contents: "Global workspace rule.")
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         let provider = MockInferenceProvider(responses: ["ok"])
         let agent = try Agent.onDevice(
             "Local agent instructions.",
@@ -111,11 +111,7 @@ struct AgentWorkspaceTests {
         let workspaceRoot = try makeWorkspaceRoot()
         defer { try? FileManager.default.removeItem(at: workspaceRoot) }
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         _ = try await workspace.makeWriter().recordFact(
             title: "Refund Window",
             content: "Workspace refunds use the blue-lantern refund marker."
@@ -143,11 +139,7 @@ struct AgentWorkspaceTests {
         let workspaceRoot = try makeWorkspaceRoot()
         defer { try? FileManager.default.removeItem(at: workspaceRoot) }
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         _ = try await workspace.makeWriter().recordFact(
             title: "Workspace Fact",
             content: "Workspace memory includes the copper-lake marker."
@@ -222,11 +214,7 @@ struct AgentWorkspaceTests {
         let workspaceRoot = try makeWorkspaceRoot()
         defer { try? FileManager.default.removeItem(at: workspaceRoot) }
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         _ = try await workspace.makeWriter().recordFact(
             title: "Workspace Fact",
             content: "Workspace memory includes the silver-branch marker."
@@ -304,11 +292,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         let provider = MockInferenceProvider(responses: ["ok"])
         let agent = try Agent.spec("support", in: workspace, inferenceProvider: provider)
 
@@ -418,11 +402,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
         let agent = try Agent.spec("support", in: workspace) {
             [
                 MockTool(name: "refund_lookup"),
@@ -453,11 +433,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
 
         let report = try await workspace.validate()
         #expect(report.isValid == false)
@@ -485,11 +461,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
 
         #expect(throws: AgentWorkspaceError.self) {
             _ = try workspace.loadAgentSpec(id: "../outside")
@@ -511,11 +483,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
 
         #expect(throws: AgentWorkspaceError.self) {
             _ = try workspace.loadSkills(named: ["../outside"])
@@ -537,11 +505,7 @@ struct AgentWorkspaceTests {
             """
         )
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
 
         let report = try await workspace.validate()
         #expect(report.isValid == false)
@@ -553,11 +517,7 @@ struct AgentWorkspaceTests {
         let workspaceRoot = try makeWorkspaceRoot()
         defer { try? FileManager.default.removeItem(at: workspaceRoot) }
 
-        let workspace = try AgentWorkspace(
-            bundleRoot: workspaceRoot,
-            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
-            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
-        )
+        let workspace = try Self.makeWorkspace(at: workspaceRoot)
 
         let writer = workspace.makeWriter()
         let firstURL = try await writer.recordFact(title: "Duplicate Title", content: "First fact")
@@ -576,7 +536,6 @@ struct AgentWorkspaceTests {
 
 private actor PolicyAwareMemoryStub: Memory {
     let contextToReturn: String
-    private(set) var addCalls: [MemoryMessage] = []
     private(set) var queries: [MemoryQuery] = []
 
     init(context: String) {
@@ -588,7 +547,6 @@ private actor PolicyAwareMemoryStub: Memory {
     var lastQuery: MemoryQuery? { get async { queries.last } }
 
     func add(_ message: MemoryMessage) async {
-        addCalls.append(message)
     }
 
     func context(for query: String, tokenLimit: Int) async -> String {

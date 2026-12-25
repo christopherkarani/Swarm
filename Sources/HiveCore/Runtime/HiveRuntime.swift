@@ -1,5 +1,4 @@
 import Foundation
-import Mutex
 
 /// Attempt kinds multiplexed through the shared per-thread enqueue path.
 private enum HiveAttemptKind<Schema: HiveSchema>: Sendable {
@@ -7,8 +6,6 @@ private enum HiveAttemptKind<Schema: HiveSchema>: Sendable {
     case resume(interruptID: HiveInterruptID, payload: Schema.ResumePayload)
     case externalWrites(writes: [AnyHiveWrite<Schema>])
 }
-
-// MARK: - HiveRuntime
 
 /// Deterministic runtime for executing a compiled graph.
 public actor HiveRuntime<Schema: HiveSchema> {
@@ -126,7 +123,6 @@ public actor HiveRuntime<Schema: HiveSchema> {
         )
     }
 
-
     // MARK: - State
 
     let graph: CompiledHiveGraph<Schema>
@@ -146,12 +142,7 @@ public actor HiveRuntime<Schema: HiveSchema> {
         error: Error
     ) -> HiveRunHandle<Schema> {
         let attemptID = HiveRunAttemptID(UUID())
-        let runID: HiveRunID
-        if let existing = threadStates[threadID] {
-            runID = existing.runID
-        } else {
-            runID = HiveRunID(UUID())
-        }
+        let runID = threadStates[threadID]?.runID ?? HiveRunID(UUID())
         let capacity = max(1, options.eventBufferCapacity)
         let streamController = HiveEventStreamController(capacity: capacity)
         let events = streamController.makeStream()

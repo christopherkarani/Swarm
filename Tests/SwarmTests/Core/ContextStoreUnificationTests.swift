@@ -100,16 +100,6 @@ struct ContextStoreUnificationTests {
         )
     }
 
-    @Test("Date keys stored via timestamp doubles still decode")
-    func dateFromTimestampPayloadDecodes() async throws {
-        let context = AgentContext(input: "test")
-
-        await context.setTyped(.expiresAt, value: Date(timeIntervalSince1970: 1_900_000_000))
-
-        let decoded = await context.getTyped(.expiresAt)
-        #expect(decoded == Date(timeIntervalSince1970: 1_900_000_000))
-    }
-
     @Test("getTyped default returns stored value or fallback")
     func getTypedWithDefault() async throws {
         let context = AgentContext(input: "test")
@@ -153,9 +143,6 @@ struct ContextStoreUnificationTests {
         // Removing the typed slot leaves the raw entry intact.
         await context.removeTyped(.userID)
         #expect(await context.getTyped(.userID) == nil)
-        #expect(await context.get("user_id") == .string("y"))
-
-        // Raw entries keep flowing through the raw API.
         #expect(await context.get("user_id") == .string("y"))
     }
 

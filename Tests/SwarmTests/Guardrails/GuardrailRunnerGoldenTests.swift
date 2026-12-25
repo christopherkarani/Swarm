@@ -23,7 +23,7 @@ private actor ExecutionLog {
     }
 }
 
-private actor RecordingObserver: AgentObserver {
+actor RecordingGuardrailObserver: AgentObserver {
     struct Event: Sendable, Equatable {
         let name: String
         let type: GuardrailType
@@ -105,22 +105,19 @@ struct GuardrailRunnerSequentialGoldens {
         }
         let runner = GuardrailRunner()
 
-        do {
+        await #expect(throws: GuardrailError.inputTripwireTriggered(
+            guardrailName: "first_blocker",
+            message: "first blocked",
+            outputInfo: .dictionary(["code": .string("F001")])
+        )) {
             _ = try await runner.runInputGuardrails([first, second], input: "x", context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .inputTripwireTriggered(
-                guardrailName: "first_blocker",
-                message: "first blocked",
-                outputInfo: .dictionary(["code": .string("F001")])
-            ))
         }
         #expect(await log.snapshot() == ["first_blocker"])
     }
 
     @Test("Sequential run-all returns results in order and throws first tripwired by index")
     func sequentialRunAllFirstByIndexWins() async throws {
-        let observer = RecordingObserver()
+        let observer = RecordingGuardrailObserver()
         let pass = InputGuard("pass_guard") { _, _ in
             .passed(message: "fine")
         }
@@ -135,21 +132,18 @@ struct GuardrailRunnerSequentialGoldens {
             observer: observer
         )
 
-        do {
+        await #expect(throws: GuardrailError.inputTripwireTriggered(
+            guardrailName: "trip_a",
+            message: "a blocked",
+            outputInfo: .dictionary(["id": .int(1)])
+        )) {
             _ = try await runner.runInputGuardrails([pass, tripA, tripB], input: "x", context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .inputTripwireTriggered(
-                guardrailName: "trip_a",
-                message: "a blocked",
-                outputInfo: .dictionary(["id": .int(1)])
-            ))
         }
 
         let events = await observer.events
         #expect(events == [
-            RecordingObserver.Event(name: "trip_a", type: .input, message: "a blocked"),
-            RecordingObserver.Event(name: "trip_b", type: .input, message: "b blocked"),
+            RecordingGuardrailObserver.Event(name: "trip_a", type: .input, message: "a blocked"),
+            RecordingGuardrailObserver.Event(name: "trip_b", type: .input, message: "b blocked"),
         ])
     }
 
@@ -164,22 +158,19 @@ struct GuardrailRunnerSequentialGoldens {
         }
         let runner = GuardrailRunner()
 
-        do {
+        await #expect(throws: GuardrailError.outputTripwireTriggered(
+            guardrailName: "length_watch",
+            agentName: "golden-agent",
+            message: "too long",
+            outputInfo: .dictionary(["len": .int(7)])
+        )) {
             _ = try await runner.runOutputGuardrails([guardrail], output: "toolong", agent: agent, context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .outputTripwireTriggered(
-                guardrailName: "length_watch",
-                agentName: "golden-agent",
-                message: "too long",
-                outputInfo: .dictionary(["len": .int(7)])
-            ))
         }
     }
 
     @Test("Sequential tool input tripwire payload carries tool name and data context")
     func sequentialToolInputTripwirePayload() async throws {
-        let observer = RecordingObserver()
+        let observer = RecordingGuardrailObserver()
         let context = AgentContext(input: "tool request")
         let data = ToolGuardrailData(
             tool: MockTool(name: "lookup"),
@@ -192,21 +183,18 @@ struct GuardrailRunnerSequentialGoldens {
         }
         let runner = GuardrailRunner(observer: observer)
 
-        do {
+        await #expect(throws: GuardrailError.toolInputTripwireTriggered(
+            guardrailName: "arg_watcher",
+            toolName: "lookup",
+            message: "bad args",
+            outputInfo: .dictionary(["field": .string("q")])
+        )) {
             _ = try await runner.runToolInputGuardrails([guardrail], data: data)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .toolInputTripwireTriggered(
-                guardrailName: "arg_watcher",
-                toolName: "lookup",
-                message: "bad args",
-                outputInfo: .dictionary(["field": .string("q")])
-            ))
         }
 
         let events = await observer.events
         #expect(events == [
-            RecordingObserver.Event(name: "arg_watcher", type: .toolInput, message: "bad args")
+            RecordingGuardrailObserver.Event(name: "arg_watcher", type: .toolInput, message: "bad args")
         ])
     }
 
@@ -226,16 +214,13 @@ struct GuardrailRunnerSequentialGoldens {
             configuration: GuardrailRunnerConfiguration(stopOnFirstTripwire: false)
         )
 
-        do {
+        await #expect(throws: GuardrailError.toolOutputTripwireTriggered(
+            guardrailName: "size_check",
+            toolName: "lookup",
+            message: "too big",
+            outputInfo: nil
+        )) {
             _ = try await runner.runToolOutputGuardrails([pass, tripA, tripB], data: data, output: .string("payload"))
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .toolOutputTripwireTriggered(
-                guardrailName: "size_check",
-                toolName: "lookup",
-                message: "too big",
-                outputInfo: nil
-            ))
         }
     }
 
@@ -273,62 +258,37 @@ struct GuardrailRunnerSequentialGoldens {
         }
     }
 
-    @Test("Sequential non-GuardrailError is wrapped as executionFailed for every kind")
-    func sequentialExecutionFailedWrapping() async throws {
-        let boom = InputGuard("in_boom") { _, _ in throw KaboomError() }
-        let runner = GuardrailRunner()
+    @Test("A guardrail's own error is wrapped as executionFailed for every kind", arguments: [
+        GuardrailRunnerConfiguration.default, .parallel,
+    ])
+    func executionFailedWrapping(_ configuration: GuardrailRunnerConfiguration) async throws {
+        let runner = GuardrailRunner(configuration: configuration)
         let agent = MockAgent(configuration: AgentConfiguration(name: "wrap-agent"))
-
-        do {
-            _ = try await runner.runInputGuardrails([boom], input: "x", context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "in_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
-
-        let outBoom = OutputGuard("out_boom") { _, _, _ in throw KaboomError() }
-        do {
-            _ = try await runner.runOutputGuardrails([outBoom], output: "x", agent: agent, context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "out_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
-
-        let toolInBoom = ClosureToolInputGuardrail(name: "tin_boom") { _ in throw KaboomError() }
         let data = ToolGuardrailData(tool: MockTool(name: "lookup"), arguments: [:], agent: agent, context: nil)
-        do {
-            _ = try await runner.runToolInputGuardrails([toolInBoom], data: data)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "tin_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
 
-        let toolOutBoom = ClosureToolOutputGuardrail(name: "tout_boom") { _, _ in throw KaboomError() }
+        await expectExecutionFailed("in_boom") {
+            _ = try await runner.runInputGuardrails([InputGuard("in_boom") { _, _ in throw KaboomError() }], input: "x", context: nil)
+        }
+        await expectExecutionFailed("out_boom") {
+            _ = try await runner.runOutputGuardrails([OutputGuard("out_boom") { _, _, _ in throw KaboomError() }], output: "x", agent: agent, context: nil)
+        }
+        await expectExecutionFailed("tin_boom") {
+            _ = try await runner.runToolInputGuardrails([ClosureToolInputGuardrail(name: "tin_boom") { _ in throw KaboomError() }], data: data)
+        }
+        await expectExecutionFailed("tout_boom") {
+            _ = try await runner.runToolOutputGuardrails([ClosureToolOutputGuardrail(name: "tout_boom") { _, _ in throw KaboomError() }], data: data, output: .string("x"))
+        }
+    }
+
+    private func expectExecutionFailed(_ expectedName: String, _ body: () async throws -> Void) async {
         do {
-            _ = try await runner.runToolOutputGuardrails([toolOutBoom], data: data, output: .string("x"))
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "tout_boom")
+            try await body()
+            Issue.record("Expected GuardrailError from \(expectedName)")
+        } catch let GuardrailError.executionFailed(name, underlying) {
+            #expect(name == expectedName)
             #expect(underlying.contains("KaboomError"))
+        } catch {
+            Issue.record("Unexpected error: \(error)")
         }
     }
 }
@@ -349,27 +309,19 @@ struct GuardrailRunnerParallelGoldens {
         let agent = MockAgent(configuration: AgentConfiguration(name: "par-agent"))
         let runner = GuardrailRunner(configuration: .parallel)
 
-        do {
-            _ = try await runner.runOutputGuardrails(
-                [slowPass, fastTrip],
-                output: "x",
-                agent: agent,
-                context: nil
-            )
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .outputTripwireTriggered(
-                guardrailName: "fast_trip",
-                agentName: "par-agent",
-                message: "fast blocked",
-                outputInfo: .dictionary(["which": .string("fast")])
-            ))
+        await #expect(throws: GuardrailError.outputTripwireTriggered(
+            guardrailName: "fast_trip",
+            agentName: "par-agent",
+            message: "fast blocked",
+            outputInfo: .dictionary(["which": .string("fast")])
+        )) {
+            _ = try await runner.runOutputGuardrails([slowPass, fastTrip], output: "x", agent: agent, context: nil)
         }
     }
 
     @Test("Parallel run-all preserves index-order results and first-by-index error precedence")
     func parallelRunAllIndexOrderPrecedence() async throws {
-        let observer = RecordingObserver()
+        let observer = RecordingGuardrailObserver()
         let slowPass = InputGuard("slow_pass") { _, _ in
             try? await Task.sleep(for: .milliseconds(60))
             return .passed(message: "slow ok")
@@ -389,21 +341,18 @@ struct GuardrailRunnerParallelGoldens {
             observer: observer
         )
 
-        do {
+        await #expect(throws: GuardrailError.inputTripwireTriggered(
+            guardrailName: "late_trip",
+            message: "late blocked",
+            outputInfo: nil
+        )) {
             _ = try await runner.runInputGuardrails([slowPass, fastPass, lateTrip, earlyTrip], input: "x", context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .inputTripwireTriggered(
-                guardrailName: "late_trip",
-                message: "late blocked",
-                outputInfo: nil
-            ))
         }
 
         let events = await observer.events
         #expect(events == [
-            RecordingObserver.Event(name: "late_trip", type: .input, message: "late blocked"),
-            RecordingObserver.Event(name: "early_trip", type: .input, message: "early blocked"),
+            RecordingGuardrailObserver.Event(name: "late_trip", type: .input, message: "late blocked"),
+            RecordingGuardrailObserver.Event(name: "early_trip", type: .input, message: "early blocked"),
         ])
     }
 
@@ -442,7 +391,7 @@ struct GuardrailRunnerParallelGoldens {
 
     @Test("Parallel tool input stop-on-first emits single event and exact tool payload")
     func parallelToolInputStopOnFirst() async throws {
-        let observer = RecordingObserver()
+        let observer = RecordingGuardrailObserver()
         let data = ToolGuardrailData(
             tool: MockTool(name: "search"),
             arguments: [:],
@@ -454,20 +403,17 @@ struct GuardrailRunnerParallelGoldens {
         }
         let runner = GuardrailRunner(configuration: .parallel, observer: observer)
 
-        do {
+        await #expect(throws: GuardrailError.toolInputTripwireTriggered(
+            guardrailName: "deny_all",
+            toolName: "search",
+            message: "denied",
+            outputInfo: nil
+        )) {
             _ = try await runner.runToolInputGuardrails([blocker], data: data)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            #expect(error == .toolInputTripwireTriggered(
-                guardrailName: "deny_all",
-                toolName: "search",
-                message: "denied",
-                outputInfo: nil
-            ))
         }
 
         let events = await observer.events
-        #expect(events == [RecordingObserver.Event(name: "deny_all", type: .toolInput, message: "denied")])
+        #expect(events == [RecordingGuardrailObserver.Event(name: "deny_all", type: .toolInput, message: "denied")])
     }
 
     @Test("Parallel mid-flight cancellation lets spawned guardrails finish and returns ordered results")
@@ -496,61 +442,6 @@ struct GuardrailRunnerParallelGoldens {
 
         let results = try await task.value
         #expect(results.map(\.guardrailName) == ["slow_waiter", "quick_pass"])
-    }
-
-    @Test("Parallel non-GuardrailError is wrapped as executionFailed for every kind")
-    func parallelExecutionFailedWrapping() async throws {
-        let runner = GuardrailRunner(configuration: .parallel)
-        let agent = MockAgent(configuration: AgentConfiguration(name: "par-wrap"))
-        let data = ToolGuardrailData(tool: MockTool(name: "lookup"), arguments: [:], agent: agent, context: nil)
-
-        do {
-            _ = try await runner.runInputGuardrails([InputGuard("pin_boom") { _, _ in throw KaboomError() }], input: "x", context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "pin_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
-
-        do {
-            _ = try await runner.runOutputGuardrails([OutputGuard("pout_boom") { _, _, _ in throw KaboomError() }], output: "x", agent: agent, context: nil)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "pout_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
-
-        do {
-            _ = try await runner.runToolInputGuardrails([ClosureToolInputGuardrail(name: "ptin_boom") { _ in throw KaboomError() }], data: data)
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "ptin_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
-
-        do {
-            _ = try await runner.runToolOutputGuardrails([ClosureToolOutputGuardrail(name: "ptout_boom") { _, _ in throw KaboomError() }], data: data, output: .string("x"))
-            Issue.record("Expected GuardrailError")
-        } catch let error as GuardrailError {
-            guard case let .executionFailed(name, underlying) = error else {
-                Issue.record("Unexpected case: \(error)")
-                return
-            }
-            #expect(name == "ptout_boom")
-            #expect(underlying.contains("KaboomError"))
-        }
     }
 
     @Test("Empty guardrail arrays return empty results in both styles for every kind")

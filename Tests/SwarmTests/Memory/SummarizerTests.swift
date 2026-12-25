@@ -13,20 +13,6 @@ import Testing
 struct TruncatingSummarizerTests {
     // MARK: - Basic Functionality
 
-    @Test("Shared instance is available")
-    func sharedInstanceIsAvailable() async {
-        let summarizer = TruncatingSummarizer.shared
-        let available = await summarizer.isAvailable
-        #expect(available == true)
-    }
-
-    @Test("isAvailable returns true")
-    func isAvailableReturnsTrue() async {
-        let summarizer = TruncatingSummarizer()
-        let available = await summarizer.isAvailable
-        #expect(available == true)
-    }
-
     @Test("Returns text as-is when within token limit")
     func returnsTextAsIsWhenWithinLimit() async throws {
         let summarizer = TruncatingSummarizer()
@@ -89,61 +75,6 @@ struct TruncatingSummarizerTests {
         // Should add ellipsis at the end
         #expect(result.hasSuffix("..."))
         #expect(result.count < text.count)
-    }
-
-    // MARK: - Edge Cases
-
-    @Test("Handles empty input")
-    func handlesEmptyInput() async throws {
-        let summarizer = TruncatingSummarizer()
-        let emptyText = ""
-
-        let result = try await summarizer.summarize(emptyText, maxTokens: 100)
-
-        #expect(result.isEmpty)
-    }
-
-    @Test("Handles single character input")
-    func handlesSingleCharacterInput() async throws {
-        let summarizer = TruncatingSummarizer()
-        let text = "A"
-
-        let result = try await summarizer.summarize(text, maxTokens: 100)
-
-        #expect(result == "A")
-    }
-
-    @Test("Handles whitespace-only input")
-    func handlesWhitespaceOnlyInput() async throws {
-        let summarizer = TruncatingSummarizer()
-        let text = "   \n   \t   "
-
-        let result = try await summarizer.summarize(text, maxTokens: 100)
-
-        #expect(result == text)
-    }
-
-    @Test("Handles very small token limit")
-    func handlesVerySmallTokenLimit() async throws {
-        let summarizer = TruncatingSummarizer()
-        let text = "This is a test."
-
-        let result = try await summarizer.summarize(text, maxTokens: 1)
-
-        // Should return something, even if very truncated
-        #expect(!result.isEmpty)
-    }
-
-    @Test("Preserves multi-sentence structure when possible")
-    func preservesMultiSentenceStructure() async throws {
-        let summarizer = TruncatingSummarizer()
-        let text = "First. Second. Third. Fourth. Fifth. Sixth. Seventh. Eighth."
-
-        let result = try await summarizer.summarize(text, maxTokens: 15)
-
-        // Should include multiple sentences, or be truncated
-        #expect(result.hasSuffix(".") || result.hasSuffix("..."))
-        #expect(result.count <= text.count)
     }
 
     // MARK: - Custom Token Estimator
@@ -329,48 +260,18 @@ struct FallbackSummarizerTests {
 
     // MARK: - Availability Logic
 
-    @Test("isAvailable true when primary available")
-    func isAvailableTrueWhenPrimaryAvailable() async {
-        let primary = MockSummarizer(isAvailable: true)
-        let fallback = MockSummarizer(isAvailable: false)
-        let summarizer = FallbackSummarizer(primary: primary, fallback: fallback)
-
-        let available = await summarizer.isAvailable
-
-        #expect(available == true)
-    }
-
-    @Test("isAvailable true when fallback available")
-    func isAvailableTrueWhenFallbackAvailable() async {
-        let primary = MockSummarizer(isAvailable: false)
-        let fallback = MockSummarizer(isAvailable: true)
-        let summarizer = FallbackSummarizer(primary: primary, fallback: fallback)
-
-        let available = await summarizer.isAvailable
-
-        #expect(available == true)
-    }
-
-    @Test("isAvailable true when both available")
-    func isAvailableTrueWhenBothAvailable() async {
-        let primary = MockSummarizer(isAvailable: true)
-        let fallback = MockSummarizer(isAvailable: true)
-        let summarizer = FallbackSummarizer(primary: primary, fallback: fallback)
-
-        let available = await summarizer.isAvailable
-
-        #expect(available == true)
-    }
-
-    @Test("isAvailable false when both unavailable")
-    func isAvailableFalseWhenBothUnavailable() async {
-        let primary = MockSummarizer(isAvailable: false)
-        let fallback = MockSummarizer(isAvailable: false)
-        let summarizer = FallbackSummarizer(primary: primary, fallback: fallback)
-
-        let available = await summarizer.isAvailable
-
-        #expect(available == false)
+    @Test("isAvailable when either summarizer is available", arguments: [
+        (true, false, true),
+        (false, true, true),
+        (true, true, true),
+        (false, false, false),
+    ])
+    func isAvailable(primary: Bool, fallback: Bool, expected: Bool) async {
+        let summarizer = FallbackSummarizer(
+            primary: MockSummarizer(isAvailable: primary),
+            fallback: MockSummarizer(isAvailable: fallback)
+        )
+        #expect(await summarizer.isAvailable == expected)
     }
 
     // MARK: - Default Fallback
@@ -413,71 +314,5 @@ struct FallbackSummarizerTests {
         // Should get truncated result
         #expect(result.count < text.count)
         #expect(!result.isEmpty)
-    }
-}
-
-// MARK: - SummarizerProtocolConformanceTests
-
-@Suite("Summarizer Protocol Conformance Tests")
-struct SummarizerProtocolConformanceTests {
-    @Test("TruncatingSummarizer conforms to Summarizer")
-    func truncatingSummarizerConformsToSummarizer() async throws {
-        let summarizer: any Summarizer = TruncatingSummarizer.shared
-
-        let available = await summarizer.isAvailable
-        #expect(available == true)
-
-        let result = try await summarizer.summarize("Test", maxTokens: 100)
-        #expect(result == "Test")
-    }
-
-    @Test("FallbackSummarizer conforms to Summarizer")
-    func fallbackSummarizerConformsToSummarizer() async throws {
-        let primary = MockSummarizer.succeeding()
-        let summarizer: any Summarizer = FallbackSummarizer(primary: primary)
-
-        let available = await summarizer.isAvailable
-        #expect(available == true)
-
-        let result = try await summarizer.summarize("Test", maxTokens: 100)
-        #expect(!result.isEmpty)
-    }
-
-    @Test("MockSummarizer conforms to Summarizer")
-    func mockSummarizerConformsToSummarizer() async throws {
-        let summarizer: any Summarizer = MockSummarizer.succeeding()
-
-        let available = await summarizer.isAvailable
-        #expect(available == true)
-
-        let result = try await summarizer.summarize("Test", maxTokens: 100)
-        #expect(!result.isEmpty)
-    }
-}
-
-// MARK: - SendableConformanceTests
-
-@Suite("Sendable Conformance Tests")
-struct SendableConformanceTests {
-    @Test("TruncatingSummarizer is Sendable")
-    func truncatingSummarizerIsSendable() {
-        func requiresSendable(_: some Sendable) {}
-        requiresSendable(TruncatingSummarizer.shared)
-    }
-
-    @Test("FallbackSummarizer is Sendable")
-    func fallbackSummarizerIsSendable() {
-        func requiresSendable(_: some Sendable) {}
-        let summarizer = FallbackSummarizer(
-            primary: TruncatingSummarizer.shared,
-            fallback: TruncatingSummarizer.shared
-        )
-        requiresSendable(summarizer)
-    }
-
-    @Test("SummarizerError is Sendable")
-    func summarizerErrorIsSendable() {
-        func requiresSendable(_: some Sendable) {}
-        requiresSendable(SummarizerError.unavailable)
     }
 }

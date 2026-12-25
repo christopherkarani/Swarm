@@ -18,10 +18,6 @@ import Foundation
 /// - Short-lived conversations
 /// - Applications that don't require persistence
 ///
-/// ## Thread Safety
-/// As an actor, `InMemorySession` provides automatic thread-safe access
-/// to all session data through Swift's actor isolation.
-///
 /// ## Example Usage
 /// ```swift
 /// // Create with auto-generated session ID
@@ -65,29 +61,12 @@ public actor InMemorySession: Session {
         self.sessionId = sessionId
     }
 
-    /// Retrieves the item count with proper error propagation.
-    ///
-    /// For in-memory sessions, this operation cannot fail, so it simply
-    /// returns the current item count.
-    ///
-    /// - Returns: The number of items in the session.
     public func getItemCount() async throws -> Int {
         items.count
     }
 
     // MARK: - Session Protocol Methods
 
-    /// Retrieves conversation history from the session.
-    ///
-    /// Items are returned in chronological order (oldest first).
-    /// When a limit is specified, returns the most recent N items
-    /// while still maintaining chronological order.
-    ///
-    /// - Parameter limit: Maximum number of items to retrieve.
-    ///   - `nil`: Returns all items
-    ///   - Positive value: Returns the last N items in chronological order
-    ///   - Zero or negative: Returns an empty array
-    /// - Returns: Array of messages in chronological order.
     public func getItems(limit: Int?) async throws -> [MemoryMessage] {
         guard let limit else {
             return items
@@ -102,21 +81,10 @@ public actor InMemorySession: Session {
         return Array(items[startIndex...])
     }
 
-    /// Adds items to the conversation history.
-    ///
-    /// Items are appended in the order they appear in the array,
-    /// maintaining the conversation's chronological sequence.
-    ///
-    /// - Parameter newItems: Messages to add to the session.
     public func addItems(_ newItems: [MemoryMessage]) async throws {
         items.append(contentsOf: newItems)
     }
 
-    /// Removes and returns the most recent item from the session.
-    ///
-    /// Follows LIFO (Last-In-First-Out) semantics.
-    ///
-    /// - Returns: The removed message, or `nil` if the session is empty.
     public func popItem() async throws -> MemoryMessage? {
         guard !items.isEmpty else {
             return nil
@@ -124,17 +92,12 @@ public actor InMemorySession: Session {
         return items.removeLast()
     }
 
-    /// Clears all items from this session.
-    ///
-    /// The session ID remains unchanged, allowing the session to be
-    /// reused for new conversations.
     public func clearSession() async throws {
         items.removeAll()
     }
 
     // MARK: Private
 
-    /// Internal storage for messages.
     private var items: [MemoryMessage] = []
 }
 

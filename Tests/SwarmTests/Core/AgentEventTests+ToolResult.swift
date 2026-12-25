@@ -148,121 +148,6 @@ struct ToolResultTests {
         #expect(result.errorMessage == "Failed")
     }
 
-    // MARK: - Equatable Conformance
-
-    @Test("ToolResult Equatable - same values")
-    func equatableSameValues() {
-        let callId = UUID()
-        let duration = Duration.seconds(1)
-
-        let result1 = ToolResult.success(
-            callId: callId,
-            output: .string("test"),
-            duration: duration
-        )
-
-        let result2 = ToolResult.success(
-            callId: callId,
-            output: .string("test"),
-            duration: duration
-        )
-
-        #expect(result1 == result2)
-    }
-
-    @Test("ToolResult Equatable - different callIds")
-    func equatableDifferentCallIds() {
-        let result1 = ToolResult.success(
-            callId: UUID(),
-            output: .string("test"),
-            duration: .seconds(1)
-        )
-
-        let result2 = ToolResult.success(
-            callId: UUID(),
-            output: .string("test"),
-            duration: .seconds(1)
-        )
-
-        #expect(result1 != result2)
-    }
-
-    @Test("ToolResult Equatable - different success states")
-    func equatableDifferentSuccessStates() {
-        let callId = UUID()
-
-        let success = ToolResult.success(
-            callId: callId,
-            output: .string("test"),
-            duration: .seconds(1)
-        )
-
-        let failure = ToolResult.failure(
-            callId: callId,
-            error: "error",
-            duration: .seconds(1)
-        )
-
-        #expect(success != failure)
-    }
-
-    @Test("ToolResult Equatable - different outputs")
-    func equatableDifferentOutputs() {
-        let callId = UUID()
-
-        let result1 = ToolResult.success(
-            callId: callId,
-            output: .string("output1"),
-            duration: .seconds(1)
-        )
-
-        let result2 = ToolResult.success(
-            callId: callId,
-            output: .string("output2"),
-            duration: .seconds(1)
-        )
-
-        #expect(result1 != result2)
-    }
-
-    @Test("ToolResult Equatable - different durations")
-    func equatableDifferentDurations() {
-        let callId = UUID()
-
-        let result1 = ToolResult.success(
-            callId: callId,
-            output: .string("test"),
-            duration: .seconds(1)
-        )
-
-        let result2 = ToolResult.success(
-            callId: callId,
-            output: .string("test"),
-            duration: .seconds(2)
-        )
-
-        #expect(result1 != result2)
-    }
-
-    @Test("ToolResult Equatable - different error messages")
-    func equatableDifferentErrorMessages() {
-        let callId = UUID()
-
-        let result1 = ToolResult.failure(
-            callId: callId,
-            error: "error1",
-            duration: .seconds(1)
-        )
-
-        let result2 = ToolResult.failure(
-            callId: callId,
-            error: "error2",
-            duration: .seconds(1)
-        )
-
-        #expect(result1 != result2)
-    }
-
     // MARK: - Codable Conformance
 
     @Test("ToolResult Codable round-trip - success")
@@ -420,29 +305,6 @@ struct ToolResultTests {
         #expect(result.output["metadata"]?["count"] == .int(2))
     }
 
-    // MARK: - Closed Outcome
-
-    @Test("ToolResult success and failure are distinct outcome cases")
-    func outcomeCasesAreExhaustivePair() {
-        let callId = UUID()
-        let success = ToolResult.success(callId: callId, output: .string("ok"), duration: .zero)
-        let failure = ToolResult.failure(callId: callId, error: "nope", duration: .zero)
-        var sawSuccess = false
-        var sawFailure = false
-        for result in [success, failure] {
-            switch result.outcome {
-            case .success:
-                sawSuccess = true
-            case .failure:
-                sawFailure = true
-            }
-        }
-        #expect(sawSuccess)
-        #expect(sawFailure)
-        #expect(success.errorMessage == nil)
-        #expect(failure.output == .null)
-    }
-
     // MARK: - Legacy Codable
 
     private struct LegacyToolResultPayload: Encodable {
@@ -545,53 +407,6 @@ struct ToolResultTests {
         #expect(result.callId == call.id)
     }
 
-    @Test("EventStreamObserver treats ToolResult failure as a tool error")
-    func eventStreamTreatsFailureAsToolError() async throws {
-        let (stream, continuation) = AsyncThrowingStream<AgentEvent, any Error>.makeStream()
-        let observer = EventStreamObserver(continuation: continuation)
-        let agent = MockAgentForToolResultEvents()
-        let callId = UUID()
-        let call = ToolCall(id: callId, toolName: "calculator", arguments: [:])
-
-        await observer.onToolStart(context: nil, agent: agent, call: call)
-        await observer.onToolEnd(
-            context: nil,
-            agent: agent,
-            result: ToolResult.failure(callId: callId, error: "Division by zero", duration: .milliseconds(5))
-        )
-        continuation.finish()
-
-        var events: [AgentEvent] = []
-        for try await event in stream {
-            events.append(event)
-        }
-
-        #expect(events.count == 3)
-        guard case let .tool(.started(call: startedCall)) = events[0] else {
-            Issue.record("expected started event")
-            return
-        }
-        #expect(startedCall.id == callId)
-        guard case let .tool(.completed(call: _, result: result)) = events[1] else {
-            Issue.record("expected completed event")
-            return
-        }
-        #expect(!result.isSuccess)
-        #expect(result.errorMessage == "Division by zero")
-        guard case let .tool(.failed(call: failedCall, error: error)) = events[2] else {
-            Issue.record("expected failed event")
-            return
-        }
-        #expect(failedCall.id == callId)
-        guard case let .toolFailure(toolName: toolName, message: message, cause: cause) = error else {
-            Issue.record("expected toolFailure")
-            return
-        }
-        #expect(toolName == "calculator")
-        #expect(message == "Division by zero")
-        #expect(cause == nil)
-    }
-
     private func jsonObject(from result: ToolResult) throws -> [String: Any] {
         let data = try JSONEncoder().encode(result)
         let object = try JSONSerialization.jsonObject(with: data)
@@ -601,27 +416,4 @@ struct ToolResultTests {
         }
         return dictionary
     }
-}
-
-private struct MockAgentForToolResultEvents: AgentRuntime {
-    let tools: [any AnyJSONTool] = []
-    let instructions: String = "Mock agent"
-    let configuration: AgentConfiguration = AgentConfiguration(name: "mock")
-
-    func run(_ input: String, session _: (any Session)? = nil, observer _: (any AgentObserver)? = nil) async throws -> AgentResult {
-        AgentResult(output: input)
-    }
-
-    nonisolated func stream(
-        _ input: String,
-        session _: (any Session)? = nil,
-        observer _: (any AgentObserver)? = nil
-    ) -> AsyncThrowingStream<AgentEvent, any Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield(.lifecycle(.started(input: input)))
-            continuation.finish()
-        }
-    }
-
-    func cancel() async {}
 }

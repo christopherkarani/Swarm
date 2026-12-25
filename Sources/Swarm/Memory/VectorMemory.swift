@@ -170,7 +170,6 @@ public actor VectorMemory: Memory {
             let queryEmbedding = try await embeddingProvider.embed(query)
             let results = search(queryEmbedding: queryEmbedding)
 
-            // Format results within token limit
             return formatResultsForContext(results, tokenLimit: tokenLimit)
         } catch {
             Log.memory.error("Failed to embed query: \(error.localizedDescription)")
@@ -302,14 +301,12 @@ public actor VectorMemory: Memory {
 
     // MARK: - State
 
-    /// Stored messages with their embeddings.
     private var embeddedMessages: [EmbeddedMessage] = []
 
     /// Increments when memory is cleared so suspended embedding work cannot
     /// reinsert stale messages after `clear()` returns.
     private var generation: Int = 0
 
-    /// Token estimator for context retrieval.
     private let tokenEstimator: any TokenEstimator
 
     #if canImport(Accelerate)
@@ -319,7 +316,6 @@ public actor VectorMemory: Memory {
             var norm1: Float = 0
             var norm2: Float = 0
 
-            // Use vDSP for vectorized operations
             vDSP_dotpr(embedding1, 1, embedding2, 1, &dotProduct, vDSP_Length(embedding1.count))
             vDSP_dotpr(embedding1, 1, embedding1, 1, &norm1, vDSP_Length(embedding1.count))
             vDSP_dotpr(embedding2, 1, embedding2, 1, &norm2, vDSP_Length(embedding2.count))

@@ -127,8 +127,6 @@ struct AgentTurnKernelTests {
         )
     }
 
-    // MARK: - Steps (REQ-004 boundary)
-
     private let toolCallResponse = InferenceResponse(
         content: nil,
         toolCalls: [

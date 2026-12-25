@@ -1,9 +1,5 @@
 #if SWARM_INTEGRATIONS
-// HiveRuntimeEnqueueTests.swift
-// HiveSwarm
-//
-// Regression tests for the shared run/resume/applyExternalWrites enqueue path
-// (P2-1 dedupe). Self-contained on HiveCore: no Swarm imports.
+// Self-contained on HiveCore: no Swarm imports.
 
 import Foundation
 @testable import HiveCore

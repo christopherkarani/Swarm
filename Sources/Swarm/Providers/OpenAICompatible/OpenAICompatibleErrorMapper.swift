@@ -9,8 +9,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Maps OpenAI-compatible HTTP failures onto ``AgentError`` so
-/// ``InferenceRetryability`` matches Chunk J's table:
+/// Maps OpenAI-compatible HTTP failures onto ``AgentError`` for ``InferenceRetryability``:
 /// 429 / 5xx / network are retryable; 400 / 401 / 403 are not.
 enum OpenAICompatibleErrorMapper: Sendable {
     static func map(

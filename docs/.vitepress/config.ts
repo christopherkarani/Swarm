@@ -21,14 +21,6 @@ export default defineConfig({
   lastUpdated: true,
   cleanUrls: true,
 
-  markdown: {
-    // Register `svg` as an alias for `xml` so ` ```svg ` fences highlight cleanly
-    // instead of falling back to `txt` and emitting build-time warnings.
-    languageAlias: {
-      svg: 'xml',
-    },
-  },
-
   // Exclude internal planning docs, historical reports, and archival generated
   // references that are retained in the repository but are not website docs.
   srcExclude: [

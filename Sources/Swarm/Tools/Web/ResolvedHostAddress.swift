@@ -234,9 +234,6 @@ internal enum ResolvedHostAddress: Sendable, Equatable {
                 var address = pointer.pointee.sin_addr
                 return withUnsafeBytes(of: &address) { Array($0) }
             }
-            guard bytes.count == 4 else {
-                return nil
-            }
             return .ipv4(bytes[0], bytes[1], bytes[2], bytes[3])
         case Int32(AF_INET6):
             let bytes = socketAddress.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { pointer in

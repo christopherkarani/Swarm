@@ -1,9 +1,4 @@
 // WaxChat — on-device chat AI using Swarm + Foundation Models + websearch + Wax memory.
-//
-// Usage:
-//   swift run WaxChat              # live Foundation Models when available
-//   swift run WaxChat --demo       # scripted provider (always deterministic)
-//   swift run WaxChat --help
 
 import Foundation
 import Swarm

@@ -61,11 +61,6 @@ let result = try await Workflow()
 `Workflow` is the last-answer chain. `Job` is for shared notes and helpers
 that each get a different brief.
 
-| Need | Use |
-| --- | --- |
-| Last agent's answer becomes the next agent's input | `Workflow` |
-| Shared notes, different briefs, N decided after a step | `Job` |
-
 ```swift
 let sections = try await Job().run("Write an essay about rivers") { session in
     await session.ingest(JobRecord(kind: "note", text: "alpha: source"))
@@ -80,7 +75,6 @@ let sections = try await Job().run("Write an essay about rivers") { session in
 ```
 
 `JobStore` holds records. `JobSession.window` does the search and truncation.
-
 
 ## Voice Is a Coordinator, Not an Agent
 

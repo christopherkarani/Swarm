@@ -43,8 +43,6 @@ public struct ToolGuardrailData: Sendable {
     /// The orchestration context, if available.
     public let context: AgentContext?
 
-    // MARK: - Initialization
-
     /// Creates tool guardrail data.
     ///
     /// - Parameters:
@@ -163,12 +161,8 @@ public protocol ToolOutputGuardrail: Sendable {
 /// }
 /// ```
 public struct ClosureToolInputGuardrail: ToolInputGuardrail {
-    // MARK: Public
-
     /// The unique name of this guardrail.
     public let name: String
-
-    // MARK: - Initialization
 
     /// Creates a closure-based tool input guardrail.
     ///
@@ -183,8 +177,6 @@ public struct ClosureToolInputGuardrail: ToolInputGuardrail {
         self.handler = handler
     }
 
-    // MARK: - ToolInputGuardrail
-
     /// Validates tool input using the provided closure.
     ///
     /// - Parameter data: The tool execution data to validate.
@@ -194,9 +186,6 @@ public struct ClosureToolInputGuardrail: ToolInputGuardrail {
         try await handler(data)
     }
 
-    // MARK: Private
-
-    /// The validation handler.
     private let handler: @Sendable (ToolGuardrailData) async throws -> GuardrailResult
 }
 
@@ -220,12 +209,8 @@ public struct ClosureToolInputGuardrail: ToolInputGuardrail {
 /// }
 /// ```
 public struct ClosureToolOutputGuardrail: ToolOutputGuardrail {
-    // MARK: Public
-
     /// The unique name of this guardrail.
     public let name: String
-
-    // MARK: - Initialization
 
     /// Creates a closure-based tool output guardrail.
     ///
@@ -240,8 +225,6 @@ public struct ClosureToolOutputGuardrail: ToolOutputGuardrail {
         self.handler = handler
     }
 
-    // MARK: - ToolOutputGuardrail
-
     /// Validates tool output using the provided closure.
     ///
     /// - Parameters:
@@ -253,9 +236,6 @@ public struct ClosureToolOutputGuardrail: ToolOutputGuardrail {
         try await handler(data, output)
     }
 
-    // MARK: Private
-
-    /// The validation handler.
     private let handler: @Sendable (ToolGuardrailData, SendableValue) async throws -> GuardrailResult
 }
 

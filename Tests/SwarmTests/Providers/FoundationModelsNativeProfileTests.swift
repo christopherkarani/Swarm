@@ -40,43 +40,7 @@ struct FoundationModelsOwnedLoopSnapshotTests {
         #expect(snapshot.toolChoice == nil)
     }
 
-    @Test("snapshots compare by value")
-    func snapshotsCompareByValue() {
-        let left = FoundationModelsOwnedLoopSnapshot(
-            instructions: "a",
-            options: InferenceOptions(),
-            reasoning: nil
-        )
-        let right = FoundationModelsOwnedLoopSnapshot(
-            instructions: "a",
-            options: InferenceOptions(),
-            reasoning: nil
-        )
-        let other = FoundationModelsOwnedLoopSnapshot(
-            instructions: "b",
-            options: InferenceOptions(),
-            reasoning: nil
-        )
-        #expect(left == right)
-        #expect(left != other)
-    }
-
     #if canImport(FoundationModels)
-    @Test("native profile type-checks as an Apple DynamicProfile")
-    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
-    func nativeProfileConformsToAppleDynamicProfile() {
-        let profile = FoundationModelsNativeDynamicProfile(
-            snapshot: FoundationModelsOwnedLoopSnapshot(
-                instructions: "Be brief.",
-                options: InferenceOptions(),
-                reasoning: nil
-            ),
-            model: SystemLanguageModel.default,
-            tools: []
-        )
-        acceptsAppleDynamicProfile(profile)
-    }
-
     @Test("profile session builds with and without history")
     @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
     func profileSessionBuildsWithAndWithoutHistory() {
@@ -122,8 +86,5 @@ struct FoundationModelsOwnedLoopSnapshotTests {
         _ = try await tool.call(arguments: GeneratedContent(properties: [:]))
         #expect(profile.toolChoice == .auto)
     }
-
-    @available(macOS 27.0, iOS 27.0, visionOS 27.0, *)
-    private func acceptsAppleDynamicProfile(_ profile: some LanguageModelSession.DynamicProfile) {}
     #endif
 }

@@ -1,9 +1,4 @@
 #if SWARM_DURABLE
-// GraphAgent.swift
-// HiveSwarm
-//
-// Bridge adapter that exposes a Hive-native agent graph as a Swarm `AgentRuntime`.
-
 import Foundation
 import HiveCore
 
@@ -673,8 +668,6 @@ extension GraphAgent: ConversationBranchingRuntime {
     }
 }
 
-// MARK: - CancellationController
-
 /// Actor that safely tracks and cancels in-flight Hive run handles.
 ///
 /// Runs are keyed by `HiveRunAttemptID` (not reusable `HiveRunID`) so two
@@ -708,6 +701,4 @@ private actor CancellationController {
 /// `Sources/Swarm/Internal/KeyedRunRegistry.swift`.
 typealias TrackedRunRegistry = KeyedRunRegistry
 
-// HiveChatRole typed constants are defined in ChatGraph.swift (internal)
-// and shared across the HiveSwarm module.
 #endif
