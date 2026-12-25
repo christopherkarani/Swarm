@@ -162,24 +162,69 @@ enum MCPWireCodec {
         }
     }
 
-    static func jsonRPCPayload(fromSSE data: Data) throws -> Data {
-        guard let text = String(data: data, encoding: .utf8) else {
-            throw MCPError.parseError("SSE payload was not valid UTF-8")
+    /// Finds the response to the request `id` in a Server-Sent Events body.
+    ///
+    /// A server may send notifications and its own requests before the
+    /// response, each as its own event. Those are skipped.
+    static func response(
+        to id: String,
+        fromSSE data: Data,
+        decoder: JSONDecoder
+    ) throws -> MCPResponse {
+        for payload in sseEventPayloads(in: data) {
+            if let response = try? decoder.decode(MCPResponse.self, from: payload), response.id == id {
+                return response
+            }
         }
+        throw MCPError.parseError("SSE stream did not contain a JSON-RPC response to the request")
+    }
 
-        var payloadLines: [String] = []
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("data:") {
-                payloadLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+    /// Splits a Server-Sent Events body into the `data` of each event.
+    ///
+    /// Works on bytes: only CRLF, LF, and CR end a line, while `Character`
+    /// also counts U+2028 and U+0085, which JSON strings may hold unescaped.
+    static func sseEventPayloads(in data: Data) -> [Data] {
+        let lineFeed = UInt8(ascii: "\n")
+        let carriageReturn = UInt8(ascii: "\r")
+        let dataField = Data("data".utf8)
+        let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+
+        var payloads: [Data] = []
+        var eventData: Data?
+
+        func consume(line: Data) {
+            if line.isEmpty {
+                if let payload = eventData {
+                    payloads.append(payload)
+                }
+                eventData = nil
+                return
+            }
+            // A comment starts with a colon, so its field name is empty.
+            let name = line.prefix { $0 != UInt8(ascii: ":") }
+            guard name == dataField else { return }
+            var value = line.dropFirst(name.count + 1)
+            if value.first == UInt8(ascii: " ") {
+                value = value.dropFirst()
+            }
+            if eventData == nil {
+                eventData = Data(value)
+            } else {
+                eventData?.append(lineFeed)
+                eventData?.append(value)
             }
         }
 
-        let joined = payloadLines.filter { !$0.isEmpty }.joined(separator: "\n")
-        guard !joined.isEmpty, let payload = joined.data(using: .utf8) else {
-            throw MCPError.parseError("SSE stream did not contain a JSON-RPC data event")
+        var rest = data.starts(with: byteOrderMark) ? data.dropFirst(byteOrderMark.count) : data
+        while let end = rest.firstIndex(where: { $0 == lineFeed || $0 == carriageReturn }) {
+            consume(line: rest[rest.startIndex ..< end])
+            let isCRLF = rest[end] == carriageReturn && rest[(end + 1)...].first == lineFeed
+            rest = rest[(end + (isCRLF ? 2 : 1))...]
         }
-        return payload
+        consume(line: rest)
+        // Some servers leave out the blank line after the last event.
+        consume(line: Data())
+        return payloads
     }
 
     static func initializeParameters() -> [String: SendableValue] {

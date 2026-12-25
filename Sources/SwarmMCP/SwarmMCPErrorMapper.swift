@@ -10,7 +10,11 @@ enum SwarmMCPCallToolOutcome {
 }
 
 enum SwarmMCPErrorMapper {
-    static func mapCallToolError(_ error: Error, toolName: String) -> SwarmMCPCallToolOutcome {
+    static func mapCallToolError(
+        _ error: Error,
+        toolName: String,
+        wrappedFailures: WrappedToolFailures
+    ) -> SwarmMCPCallToolOutcome {
         if let mcpError = error as? MCP.MCPError {
             return .protocolError(mcpError)
         }
@@ -35,6 +39,10 @@ enum SwarmMCPErrorMapper {
         }
 
         if let guardrailError = error as? GuardrailError {
+            // A guardrail that crashed carries the text of the error it threw.
+            if case .executionFailed = guardrailError {
+                return opaqueFailure(error, toolName: toolName)
+            }
             return .failure(
                 callToolErrorResult(
                     code: "guardrail_blocked",
@@ -46,7 +54,7 @@ enum SwarmMCPErrorMapper {
         }
 
         if let agentError = error as? AgentError {
-            return mapAgentError(agentError, toolName: toolName)
+            return mapAgentError(agentError, toolName: toolName, wrappedFailures: wrappedFailures)
         }
 
         return opaqueFailure(error, toolName: toolName)
@@ -163,7 +171,8 @@ enum SwarmMCPErrorMapper {
 
     private static func mapAgentError(
         _ error: AgentError,
-        toolName: String
+        toolName: String,
+        wrappedFailures: WrappedToolFailures
     ) -> SwarmMCPCallToolOutcome {
         switch error {
         case let .toolNotFound(name):
@@ -192,9 +201,15 @@ enum SwarmMCPErrorMapper {
                 )
             )
         case let .toolFailure(_, message, cause):
-            // A tool-authored message is meant for the caller; a bare cause is
-            // internal detail and stays server-side.
-            guard let message else {
+            // A tool-authored message is meant for the caller; a bare cause and
+            // the text the framework copied from a caught error are internal
+            // detail and stay server-side.
+            let isWrapped = wrappedFailures.contains(error)
+            if isWrapped, let inner = cause as? AgentError, case .toolFailure = inner {
+                // A nested agent wraps its tool's own failure once more.
+                return mapAgentError(inner, toolName: toolName, wrappedFailures: wrappedFailures)
+            }
+            guard let message, !isWrapped else {
                 return opaqueFailure(cause ?? error, toolName: toolName)
             }
             return .failure(

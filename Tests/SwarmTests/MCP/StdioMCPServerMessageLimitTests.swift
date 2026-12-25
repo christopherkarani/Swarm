@@ -16,8 +16,7 @@ struct StdioMCPServerMessageLimitTests {
         }
     }
 
-    // Live stdio spawns hang on Linux CI runners; see StdioMCPServerSecurityTests.
-    #if os(macOS)
+    #if os(macOS) || os(Linux)
     @Test("Output without a newline beyond the limit fails the connection")
     func oversizedUnterminatedOutputFailsConnection() async throws {
         let server = try StdioMCPServer(

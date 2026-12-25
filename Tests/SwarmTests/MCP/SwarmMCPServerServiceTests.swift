@@ -231,6 +231,105 @@ struct SwarmMCPServerServiceTests {
         #expect(texts.first?.contains(correlationID) == true)
     }
 
+    @Test("Ordinary errors from registry tools stay server-side", arguments: [false, true])
+    func registryToolErrorDetailsStayServerSide(throughNestedAgent: Bool) async throws {
+        struct InternalFailure: LocalizedError {
+            var errorDescription: String? { "open failed at /Users/alice/private/app.db" }
+        }
+        let texts = try await failureTexts(from: InternalFailure(), throughNestedAgent: throughNestedAgent)
+        #expect(texts.count == 2)
+        for text in texts {
+            #expect(!text.contains("alice"))
+            #expect(text.contains("Reference: "))
+        }
+    }
+
+    @Test("Messages that registry tools write for the caller are sent", arguments: [false, true])
+    func registryToolAuthoredMessageIsSent(throughNestedAgent: Bool) async throws {
+        struct InternalFailure: LocalizedError {
+            var errorDescription: String? { "open failed at /Users/alice/private/app.db" }
+        }
+        let authored = AgentError.toolFailure(
+            toolName: "lookup",
+            message: "The city is unknown.",
+            cause: InternalFailure()
+        )
+        let texts = try await failureTexts(from: authored, throughNestedAgent: throughNestedAgent)
+        #expect(texts.first == "The city is unknown.")
+        for text in texts {
+            #expect(text.contains("The city is unknown."))
+            #expect(!text.contains("alice"))
+        }
+    }
+
+    @Test("Wrapped failures are recognized inside a workflow with a timeout")
+    func wrappedFailuresSurviveWorkflowTimeout() async throws {
+        let failures = WrappedToolFailures()
+        let wrapped = await WrappedToolFailures.$current.withValue(failures) {
+            let result = try? await Workflow().timeout(.seconds(30)).executeWithTimeout {
+                _ = ToolFailureCause.wrapped(toolName: "lookup", error: CancellationError())
+                return AgentResult(output: "")
+            }
+            return result != nil
+        }
+        #expect(wrapped)
+        #expect(failures.contains(ToolFailureCause.wrapped(toolName: "lookup", error: CancellationError())))
+    }
+
+    @Test("Text of an error thrown inside a guardrail stays server-side")
+    func crashedGuardrailDetailsStayServerSide() async throws {
+        let catalog = SwarmMCPToolCatalogStub(
+            schemas: [ToolSchema(name: "lookup", description: "lookup", parameters: [])]
+        )
+        let executor = SwarmMCPToolExecutorStub { _, _ in
+            throw GuardrailError.executionFailed(guardrailName: "policy", underlyingError: "token=abc123")
+        }
+        let harness = try await SwarmMCPTestHarness.make(catalog: catalog, executor: executor)
+        defer {
+            Task { await harness.shutdown() }
+        }
+
+        let result = try await harness.client.callTool(name: "lookup", arguments: nil)
+        #expect(result.isError == true)
+        for text in allTexts(from: result.content) {
+            #expect(!text.contains("abc123"))
+        }
+    }
+
+    /// Calls a registry tool that throws `error` and returns every text the client got.
+    private func failureTexts(from error: any Error, throughNestedAgent: Bool) async throws -> [String] {
+        var tool: any AnyJSONTool = MockErrorTool(name: "lookup", error: error)
+        if throughNestedAgent {
+            let provider = MockInferenceProvider()
+            await provider.setToolCallResponses([
+                InferenceResponse(
+                    content: nil,
+                    toolCalls: [.init(id: "call_1", name: "lookup", arguments: [:])],
+                    finishReason: .toolCall,
+                    usage: nil
+                ),
+            ])
+            tool = try Agent(
+                tools: [tool],
+                instructions: "Look things up.",
+                configuration: .default.stopOnToolError(true),
+                inferenceProvider: provider
+            ).asTool(name: "lookup")
+        }
+        let adapter = SwarmMCPToolRegistryAdapter(registry: try ToolRegistry(tools: [tool]))
+        let harness = try await SwarmMCPTestHarness.make(catalog: adapter, executor: adapter)
+        defer {
+            Task { await harness.shutdown() }
+        }
+
+        let result = try await harness.client.callTool(
+            name: "lookup",
+            arguments: throughNestedAgent ? ["input": "Paris"] : nil
+        )
+        #expect(result.isError == true)
+        return allTexts(from: result.content)
+    }
+
     @Test("Approval-required path is deterministic with actionable metadata")
     func approvalRequiredMapping() async throws {
         let catalog = SwarmMCPToolCatalogStub(
@@ -468,6 +567,19 @@ private func textContent(from content: [MCP.Tool.Content]) -> String? {
         return nil
     }
     return text
+}
+
+private func allTexts(from content: [MCP.Tool.Content]) -> [String] {
+    content.compactMap { item in
+        switch item {
+        case let .text(text, _, _):
+            text
+        case let .resource(resource, _, _):
+            resource.text
+        default:
+            nil
+        }
+    }
 }
 
 private func metadataObject(from content: [MCP.Tool.Content]) throws -> [String: Value] {
