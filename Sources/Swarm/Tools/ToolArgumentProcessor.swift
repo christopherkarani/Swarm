@@ -244,6 +244,11 @@ enum ToolArgumentProcessor {
             switch value {
             case .bool:
                 return value
+            // Some models write flags as numbers.
+            case .int(0):
+                return .bool(false)
+            case .int(1):
+                return .bool(true)
             case let .string(s):
                 switch s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
                 case "true":

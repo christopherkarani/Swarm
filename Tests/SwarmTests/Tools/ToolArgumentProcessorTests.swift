@@ -19,6 +19,18 @@ struct ToolArgumentProcessorTests {
         }
     }
 
+    @Test("A flag written as 0 or 1 is accepted, other numbers are not")
+    func acceptsNumericFlags() throws {
+        let flag = [ToolParameter(name: "flag", description: "Switch", type: .bool)]
+        for (number, expected) in [(0, false), (1, true)] {
+            let arguments = try ToolArgumentProcessor.normalize(toolName: "list", parameters: flag, arguments: ["flag": .int(number)])
+            #expect(arguments == ["flag": .bool(expected)])
+        }
+        #expect(throws: AgentError.self) {
+            try ToolArgumentProcessor.normalize(toolName: "list", parameters: flag, arguments: ["flag": .int(2)])
+        }
+    }
+
     @Test("A whole number written as a decimal is accepted")
     func acceptsWholeDecimals() throws {
         let arguments = try ToolArgumentProcessor.normalize(
