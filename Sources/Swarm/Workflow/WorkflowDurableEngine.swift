@@ -367,7 +367,8 @@ struct WorkflowDurableEngine: Sendable {
     private static func awaitOutcome(
         of handle: HiveRunHandle<WorkflowDurableSchema>
     ) async throws -> HiveRunOutcome<WorkflowDurableSchema> {
-        try await withTaskCancellationHandler {
+        handle.discardEvents()
+        return try await withTaskCancellationHandler {
             try await handle.outcome.value
         } onCancel: {
             handle.outcome.cancel()
