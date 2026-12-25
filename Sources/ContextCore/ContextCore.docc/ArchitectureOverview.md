@@ -54,5 +54,7 @@ Linux. The vector stores use MetalANNS where it can be imported and the
 portable ``BruteForceVectorIndex`` elsewhere; the default embedding provider
 is CoreML MiniLM on Apple and deterministic ``HashEmbeddingProvider``
 pseudo-vectors elsewhere. MiniLM download and ZIP deflate extraction need
-CoreML and the Compression framework, so `ensureModelAvailable()` only
-delivers real embeddings on Apple platforms.
+CoreML and the Compression framework, so
+``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``
+only delivers real embeddings on Apple platforms. It needs a source URL and
+SHA-256 from you, because no default model is published yet.

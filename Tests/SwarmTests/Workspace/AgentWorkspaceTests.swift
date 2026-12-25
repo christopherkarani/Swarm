@@ -181,6 +181,41 @@ struct AgentWorkspaceTests {
         #expect(context.contains("violet-signal marker"))
     }
 
+    @Test("A workspace agent run without a session reads no text of an earlier session")
+    func workspaceAgentKeepsSessionTextOutOfSessionlessRuns() async throws {
+        let workspaceRoot = try makeWorkspaceRoot()
+        defer { try? FileManager.default.removeItem(at: workspaceRoot) }
+
+        let workspace = try AgentWorkspace(
+            bundleRoot: workspaceRoot,
+            writableRoot: workspaceRoot.appendingPathComponent("Writable", isDirectory: true),
+            indexCacheRoot: workspaceRoot.appendingPathComponent("Cache", isDirectory: true)
+        )
+        let session = InMemorySession(sessionId: "workspace-private")
+        try await session.addItems([
+            .user("The amber-session marker is private."),
+            .assistant("Noted."),
+            .user("A newer question."),
+            .assistant("A newer answer."),
+        ])
+        let provider = MockInferenceProvider(responses: ["first", "second"])
+        let agent = try Agent.onDevice(
+            "Local agent instructions.",
+            workspace: workspace,
+            configuration: AgentConfiguration(name: "workspace-private", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
+            inferenceProvider: provider
+        )
+
+        _ = try await agent.run("What about the marker?", session: session)
+        _ = try await agent.run("What about the marker?")
+
+        let prompts = await provider.generateMessageCalls.map { $0.messages.map(\.content).joined(separator: "\n") }
+        try #require(prompts.count == 2)
+        #expect(prompts[0].contains("amber-session marker"))
+        #expect(!prompts[1].contains("amber-session marker"))
+    }
+
     #if SWARM_INTEGRATIONS && canImport(ContextCore)
     @Test("Workspace agents isolate default memory when switching sessions")
     func workspaceAgentsIsolateDefaultMemoryWhenSwitchingSessions() async throws {

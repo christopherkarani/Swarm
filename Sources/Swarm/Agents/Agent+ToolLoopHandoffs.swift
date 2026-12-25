@@ -196,7 +196,7 @@ extension AgentTurnRunner {
                 do {
                     let startTime = startTime
                     let agent = agent
-                    let observer = request.observer
+                    let observer = request.observer?.forNestedRun()
                     result = try await agent.executeWithinRemainingTimeout(startTime: startTime) {
                         let handoffSession = try await Self.makeNestedHandoffSession(
                             from: handoffContext,

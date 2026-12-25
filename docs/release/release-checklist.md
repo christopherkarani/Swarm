@@ -41,8 +41,12 @@ Publish a `Swarm` GitHub tag that downstream users can resolve and build without
       `EmbeddingModelCatalog.expectedSHA256` with that lowercase hex digest.
    5. Tag / ship the constant update so clients verify the published asset.
 
-   Until that asset exists, `ensureModelAvailable()` fails loudly (404 or hash
-   mismatch). The placeholder SHA-256 in source is not a real digest.
+   Until then, the placeholder SHA-256 in source makes `ensureModelAvailable()`
+   throw without a download unless the caller passes their own source URL and
+   digest. When you publish the asset, also update the notes that say no default
+   model is published (`docs/guide/getting-started.md`,
+   `docs/reference/front-facing-api.md`, `docs/reference/api-catalog.md`, and the
+   DocC comments that mention it).
 
 ## Pre-Tag Gate
 

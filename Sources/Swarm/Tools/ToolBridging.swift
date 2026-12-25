@@ -40,10 +40,10 @@ public struct AnyJSONToolAdapter<T: Tool>: AnyJSONTool, Sendable {
         do {
             return try SendableValue(encoding: output)
         } catch {
-            throw AgentError.toolFailure(
+            throw ToolFailureCause.wrapped(
                 toolName: name,
                 message: "Failed to encode \(String(describing: T.Output.self)) into JSONValue: \(error.localizedDescription)",
-                cause: error
+                error: error
             )
         }
     }

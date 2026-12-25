@@ -332,6 +332,21 @@ struct ProviderOwnedToolLoopTests {
         }
     }
 
+    @Test("Owned-loop adapter gets every tool, because it can't load hidden ones")
+    func ownedLoopGetsEveryTool() async throws {
+        let names = (0 ..< 14).map { String(format: "tool_%02d", $0) }
+        let provider = ExecutorHonoringCompletingProvider(toolName: "tool_13")
+        let agent = try Agent(
+            tools: names.map { MockTool(name: $0) },
+            instructions: "Test",
+            configuration: AgentConfiguration(name: "owned", defaultTracingEnabled: false),
+            inferenceProvider: provider
+        )
+
+        _ = try await agent.run("go")
+        #expect(await provider.offeredToolNames == names)
+    }
+
     @Test("Owned-loop executor stops the loop so Agent can hand off")
     func ownedLoopExecutorStopsForHandoff() async throws {
         let targetProvider = MockInferenceProvider(responses: ["from target"])
@@ -532,6 +547,7 @@ private actor ExecutorHonoringCompletingProvider: InferenceProvider, MessagesFro
     let toolName: String
     let arguments: [String: SendableValue]
     private(set) var inferenceCallCount = 0
+    private(set) var offeredToolNames: [String] = []
 
     init(toolName: String, arguments: [String: SendableValue] = [:]) {
         self.toolName = toolName
@@ -561,11 +577,12 @@ private actor ExecutorHonoringCompletingProvider: InferenceProvider, MessagesFro
 
     func generateWithToolCalls(
         messages _: [InferenceMessage],
-        tools _: [ToolSchema],
+        tools: [ToolSchema],
         options _: InferenceOptions,
         toolExecutor: ToolCallExecutor?
     ) async throws -> InferenceResponse {
         inferenceCallCount += 1
+        offeredToolNames = tools.map(\.name)
         guard let toolExecutor else {
             throw AgentError.providerOwnedToolLoopRequiresExecutor
         }

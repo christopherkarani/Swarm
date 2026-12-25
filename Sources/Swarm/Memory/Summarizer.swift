@@ -95,6 +95,8 @@ public struct TruncatingSummarizer: Summarizer, Sendable {
     }
 
     public func summarize(_ text: String, maxTokens: Int) async throws -> String {
+        // `prefix(_:)` traps on a negative length.
+        let maxTokens = max(0, maxTokens)
         let currentTokens = tokenEstimator.estimateTokens(for: text)
 
         // If already within limit, return as-is

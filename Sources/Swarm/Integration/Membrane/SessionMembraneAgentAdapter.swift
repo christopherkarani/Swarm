@@ -10,6 +10,9 @@ import MembraneCore
 /// The session still receives budget, stores, and snapshot; those arguments are not decorative.
 actor SessionMembraneAgentAdapter: MembraneAgentAdapter {
     private let session: Membrane.MembraneSession
+    /// Tools and profile of the latest plan.
+    private var availableTools: [ToolSchema] = []
+    private var profile: ContextProfile = .balanced
 
     init(session: Membrane.MembraneSession) {
         self.session = session
@@ -18,8 +21,10 @@ actor SessionMembraneAgentAdapter: MembraneAgentAdapter {
     func plan(
         prompt: String,
         toolSchemas: [ToolSchema],
-        profile _: ContextProfile
+        profile: ContextProfile
     ) async throws -> MembranePlannedBoundary {
+        availableTools = MembraneInternalTools.sortedSchemas(toolSchemas)
+        self.profile = profile
         let prepared = try await session.prepare(
             ContextRequest(
                 basePrompt: prompt,
@@ -33,7 +38,13 @@ actor SessionMembraneAgentAdapter: MembraneAgentAdapter {
         let selectedToolNames = Set(prepared.selectedToolNames)
         var selectedSchemas = toolSchemas.filter { selectedToolNames.contains($0.name) }
         if prepared.mode == "jit" {
-            selectedSchemas.append(contentsOf: MembraneInternalTools.schemaSet())
+            selectedSchemas.append(contentsOf: MembraneInternalTools.schemaSet(
+                hiddenTools: availableTools.filter { !selectedToolNames.contains($0.name) },
+                profile: profile
+            ))
+        } else if prepared.snapshot?.pointerIDs.isEmpty == false {
+            // Pointers are created in every mode, so the model needs the tool that opens them.
+            selectedSchemas.append(MembraneInternalTools.resolvePointerSchema)
         }
 
         return MembranePlannedBoundary(
@@ -63,10 +74,34 @@ actor SessionMembraneAgentAdapter: MembraneAgentAdapter {
         name: String,
         arguments: [String: SendableValue]
     ) async throws -> String? {
-        try await session.handleInternalToolCall(
+        var arguments = arguments
+        var unknown: [String] = []
+        switch name {
+        case MembraneInternalToolName.loadToolSchema:
+            if let toolName = arguments["tool_name"]?.stringValue, !toolName.isEmpty {
+                unknown = MembraneInternalTools.partition([toolName], in: availableTools).unknown
+                if !unknown.isEmpty {
+                    arguments["tool_name"] = nil
+                }
+            }
+        case MembraneInternalToolName.addTools:
+            let names = MembraneInternalTools.partition(
+                MembraneInternalTools.parseToolNames(arguments["tool_names"]),
+                in: availableTools
+            )
+            unknown = names.unknown
+            arguments["tool_names"] = .array(names.known.map(SendableValue.string))
+        default:
+            break
+        }
+
+        let reply = try await session.handleInternalToolCall(
             name: name,
             arguments: stringify(arguments: arguments)
         )
+        guard !unknown.isEmpty else { return reply }
+        let unknownReply = MembraneInternalTools.unknownToolReply(for: unknown, in: availableTools, profile: profile)
+        return [reply, unknownReply].compactMap(\.self).joined(separator: "\n")
     }
 
     func restore(checkpointData: Data?) async throws {

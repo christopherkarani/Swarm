@@ -33,6 +33,19 @@ struct ToolCallingErrorTests {
     }
 }
 
+@Suite("AgentError — rateLimitExceeded")
+struct RateLimitExceededErrorTests {
+    @Test("Recovery suggestion names the delay only when it is a usable number", arguments: [
+        (2.9, "Wait 2 seconds before retrying the request."),
+        (.infinity, "Wait a moment before retrying the request."),
+        (.nan, "Wait a moment before retrying the request."),
+        (1e30, "Wait a moment before retrying the request."),
+    ] as [(TimeInterval, String)])
+    func recoverySuggestion(retryAfter: TimeInterval, expected: String) {
+        #expect(AgentError.rateLimitExceeded(retryAfter: retryAfter).recoverySuggestion == expected)
+    }
+}
+
 @Suite("AgentError — authenticationFailed")
 struct AuthenticationFailedErrorTests {
     @Test("authenticationFailed has correct error description")

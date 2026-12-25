@@ -436,6 +436,12 @@ public actor StdioMCPServer: MCPServerConnection {
             throw MCPError.internalError("Failed to launch MCP stdio server '\(command)': \(error.localizedDescription)")
         }
 
+        #if canImport(Darwin)
+            // A write after the child closed its stdin then fails with EPIPE
+            // instead of raising SIGPIPE, which would end the host process.
+            _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #endif
+
         process = child
         stdinHandle = stdin.fileHandleForWriting
         stdoutHandle = stdout.fileHandleForReading
@@ -461,28 +467,38 @@ public actor StdioMCPServer: MCPServerConnection {
         #endif
     }
 
-    private func makeDataStream(from handle: FileHandle) -> AsyncStream<Data> {
+    /// Streams the bytes of `handle` as they arrive, until end of file or until
+    /// the consumer stops.
+    func makeDataStream(from handle: FileHandle) -> AsyncStream<Data> {
         AsyncStream { continuation in
             #if os(Linux)
             // FileHandle.readabilityHandler does not reliably deliver pipe
             // bytes on Linux. A blocking read on a detached thread is the
             // portable path; without it initialize() waits forever and the
             // actor-isolated write/timeout cannot make progress.
+            //
+            // The thread reads its own descriptor, because close() may close
+            // the handle's while the thread still waits on it.
+            let descriptor = fcntl(handle.fileDescriptor, F_DUPFD_CLOEXEC, 0)
+            guard descriptor >= 0 else {
+                continuation.finish()
+                return
+            }
+            let stop = Pipe()
+            continuation.onTermination = { _ in
+                try? stop.fileHandleForWriting.write(contentsOf: Data([0]))
+            }
             Thread.detachNewThread {
-                while true {
-                    let data: Data
-                    do {
-                        data = try handle.read(upToCount: 4096) ?? Data()
-                    } catch {
-                        continuation.finish()
-                        break
-                    }
-                    if data.isEmpty {
-                        continuation.finish()
-                        break
-                    }
+                while let data = Self.readAvailable(
+                    from: descriptor,
+                    stop: stop.fileHandleForReading.fileDescriptor
+                ) {
                     continuation.yield(data)
                 }
+                _ = Glibc.close(descriptor)
+                continuation.finish()
+                // Both ends of `stop` stay open while the stream can write to it.
+                withExtendedLifetime(stop) {}
             }
             #else
             handle.readabilityHandler = { fileHandle in
@@ -494,12 +510,41 @@ public actor StdioMCPServer: MCPServerConnection {
                     continuation.yield(data)
                 }
             }
-            #endif
             continuation.onTermination = { _ in
                 handle.readabilityHandler = nil
             }
+            #endif
         }
     }
+
+    #if os(Linux)
+        /// Waits for bytes and returns the ones that are there, however few.
+        ///
+        /// `FileHandle.read(upToCount:)` waits for the full count or end of
+        /// file instead, so a short reply would never arrive.
+        ///
+        /// - Returns: The bytes, or `nil` at end of file, on a read error, or
+        ///   once `stop` is readable.
+        private static func readAvailable(from descriptor: Int32, stop: Int32) -> Data? {
+            var descriptors = [
+                pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: stop, events: Int16(POLLIN), revents: 0),
+            ]
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                if poll(&descriptors, nfds_t(descriptors.count), -1) < 0 {
+                    guard errno == EINTR else { return nil }
+                    continue
+                }
+                guard descriptors[1].revents == 0 else { return nil }
+                let count = read(descriptor, &buffer, buffer.count)
+                if count < 0, errno == EINTR || errno == EAGAIN {
+                    continue
+                }
+                return count > 0 ? Data(buffer[..<count]) : nil
+            }
+        }
+    #endif
 
     private func consumeStdout(_ chunk: Data) {
         guard connectionFailure == nil else { return }
@@ -594,7 +639,22 @@ public actor StdioMCPServer: MCPServerConnection {
     }
 
     private func performSend(_ request: MCPRequest) async throws -> MCPResponse {
+        try await withTaskCancellationHandler {
+            try await awaitResponse(to: request)
+        } onCancel: {
+            // Runs on the actor after `awaitResponse` registered the
+            // continuation, or finds nothing and `awaitResponse` sees the
+            // cancellation itself.
+            Task { await self.cancelPending(id: request.id, error: CancellationError()) }
+        }
+    }
+
+    private func awaitResponse(to request: MCPRequest) async throws -> MCPResponse {
         try await withCheckedThrowingContinuation { continuation in
+            if Task.isCancelled {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             if let connectionFailure {
                 continuation.resume(throwing: connectionFailure)
                 return
@@ -615,7 +675,7 @@ public actor StdioMCPServer: MCPServerConnection {
         }
     }
 
-    private func cancelPending(id: String, error: MCPError) {
+    private func cancelPending(id: String, error: any Error) {
         if let continuation = pending.removeValue(forKey: id) {
             continuation.resume(throwing: error)
         }
@@ -632,10 +692,46 @@ public actor StdioMCPServer: MCPServerConnection {
         var payload = data
         payload.append(UInt8(ascii: "\n"))
         do {
-            stdinHandle.write(payload)
+            try Self.withoutBrokenPipeSignal {
+                try stdinHandle.write(contentsOf: payload)
+            }
         } catch {
             throw MCPError.internalError("Failed to write to MCP stdio server '\(name)': \(error.localizedDescription)")
         }
+    }
+
+    /// Runs `write` so that a closed pipe fails with an error instead of
+    /// ending the process with SIGPIPE.
+    ///
+    /// Linux has no per-pipe switch like Darwin's `F_SETNOSIGPIPE`. The write
+    /// raises the signal on the calling thread, so it is blocked there and the
+    /// one the write raised is taken back. Other threads and the process-wide
+    /// signal handler stay as the host app set them.
+    private static func withoutBrokenPipeSignal(_ write: () throws -> Void) rethrows {
+        #if os(Linux)
+            var brokenPipe = sigset_t()
+            sigemptyset(&brokenPipe)
+            sigaddset(&brokenPipe, SIGPIPE)
+
+            var pendingBefore = sigset_t()
+            sigpending(&pendingBefore)
+            // A signal that already waits belongs to the host app.
+            guard sigismember(&pendingBefore, SIGPIPE) == 0 else {
+                try write()
+                return
+            }
+
+            var previousMask = sigset_t()
+            pthread_sigmask(SIG_BLOCK, &brokenPipe, &previousMask)
+            defer {
+                var immediately = timespec()
+                while sigtimedwait(&brokenPipe, nil, &immediately) == -1, errno == EINTR {}
+                pthread_sigmask(SIG_SETMASK, &previousMask, nil)
+            }
+            try write()
+        #else
+            try write()
+        #endif
     }
 
     private func invokeTool(

@@ -15,7 +15,7 @@ import Foundation
 /// HTTPMCPServer speaks the streamable HTTP transport: JSON-RPC over POST
 /// with `Accept: application/json, text/event-stream`, `MCP-Protocol-Version`,
 /// and `MCP-Session-Id` when the server assigns one. Responses may be a
-/// JSON body or an SSE `data:` event. The client negotiates protocol version
+/// JSON body or an SSE stream that also holds other messages. The client negotiates protocol version
 /// on initialize and fails loudly on unsupported servers.
 ///
 /// ## Example Usage
@@ -529,8 +529,11 @@ public actor HTTPMCPServer: MCPServerConnection {
             throw MCPError(code: statusCode, message: errorMessage)
         }
 
-        let payload = try decodeHTTPBody(data, response: httpResponse)
-        return try decoder.decode(MCPResponse.self, from: payload)
+        let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type") ?? ""
+        if contentType.lowercased().contains("text/event-stream") {
+            return try MCPWireCodec.response(to: mcpRequest.id, fromSSE: data, decoder: decoder)
+        }
+        return try decoder.decode(MCPResponse.self, from: data)
     }
 
     /// Performs a single HTTP notification request to the MCP server.
@@ -627,14 +630,6 @@ public actor HTTPMCPServer: MCPServerConnection {
         if let session = response.value(forHTTPHeaderField: "MCP-Session-Id"), !session.isEmpty {
             cachedSessionID = session
         }
-    }
-
-    private func decodeHTTPBody(_ data: Data, response: HTTPURLResponse) throws -> Data {
-        let contentType = response.value(forHTTPHeaderField: "Content-Type") ?? ""
-        if contentType.lowercased().contains("text/event-stream") {
-            return try MCPWireCodec.jsonRPCPayload(fromSSE: data)
-        }
-        return data
     }
 }
 

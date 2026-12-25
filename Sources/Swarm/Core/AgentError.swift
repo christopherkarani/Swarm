@@ -909,8 +909,9 @@ extension AgentError: LocalizedError {
         case .authenticationFailed:
             "Check that your API key is set, valid, and has access to the requested model."
         case .rateLimitExceeded(let retryAfter):
-            if let seconds = retryAfter {
-                "Wait \(Int(seconds)) seconds before retrying the request."
+            // `Int(_:)` traps on non-finite and out-of-range values.
+            if let retryAfter, let seconds = Int(exactly: retryAfter.rounded(.towardZero)) {
+                "Wait \(seconds) seconds before retrying the request."
             } else {
                 "Wait a moment before retrying the request."
             }

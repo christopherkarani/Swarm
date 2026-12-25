@@ -114,7 +114,7 @@ public struct SemanticCompactorTool: AnyJSONTool, Sendable {
             prompt = text
         }
 
-        let maxTokens = maxLength / 4
+        let maxTokens = max(1, maxLength / 4)
 
         do {
             return try await summarizer.summarize(prompt, maxTokens: maxTokens)
@@ -130,10 +130,17 @@ public struct SemanticCompactorTool: AnyJSONTool, Sendable {
                 reason: "Missing required parameter 'text'"
             )
         }
+        let maxLength = arguments["maxLength"]?.intValue ?? 500
+        guard maxLength > 0 else {
+            throw AgentError.invalidToolArguments(
+                toolName: name,
+                reason: "Parameter 'maxLength' must be greater than 0"
+            )
+        }
         var copy = self
         copy.text = text
         copy.strategy = arguments["strategy"]?.stringValue ?? "summary"
-        copy.maxLength = arguments["maxLength"]?.intValue ?? 500
+        copy.maxLength = maxLength
         return .string(try await copy.execute())
     }
 }

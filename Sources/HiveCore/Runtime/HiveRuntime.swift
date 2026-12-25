@@ -73,39 +73,43 @@ public actor HiveRuntime<Schema: HiveSchema> {
 
         let previous = threadQueues[threadID]
         let outcome = Task { [weak self] in
-            if let previous {
-                await previous.value
-            }
-            guard let self else { throw CancellationError() }
-            switch kind {
-            case .run(let input):
-                return try await self.runAttempt(
-                    threadID: threadID,
-                    input: input,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
-            case .resume(let interruptID, let payload):
-                return try await self.resumeAttempt(
-                    threadID: threadID,
-                    interruptID: interruptID,
-                    payload: payload,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
-            case .externalWrites(let writes):
-                return try await self.applyExternalWritesAttempt(
-                    threadID: threadID,
-                    writes: writes,
-                    options: options,
-                    runID: runID,
-                    attemptID: attemptID,
-                    streamController: streamController
-                )
+            try await withTaskCancellationHandler {
+                if let previous {
+                    await previous.value
+                }
+                guard let self else { throw CancellationError() }
+                switch kind {
+                case .run(let input):
+                    return try await self.runAttempt(
+                        threadID: threadID,
+                        input: input,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                case .resume(let interruptID, let payload):
+                    return try await self.resumeAttempt(
+                        threadID: threadID,
+                        interruptID: interruptID,
+                        payload: payload,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                case .externalWrites(let writes):
+                    return try await self.applyExternalWritesAttempt(
+                        threadID: threadID,
+                        writes: writes,
+                        options: options,
+                        runID: runID,
+                        attemptID: attemptID,
+                        streamController: streamController
+                    )
+                }
+            } onCancel: {
+                streamController.liftBackpressure()
             }
         }
 

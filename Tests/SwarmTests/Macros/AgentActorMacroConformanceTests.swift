@@ -33,6 +33,22 @@ actor MacroEchoAgent {
     }
 }
 
+@AgentActor("""
+    Rule one: say "hi".
+      Rule two.\tTabbed \
+    and joined.
+
+    Rule three: C:\\temp.
+    """)
+actor MacroMultilineAgent {
+    func process(_ input: String) async throws -> String { input }
+}
+
+@AgentActor(instructions: #"Raw \n stays, "quotes" too.\#nNext line."#)
+actor MacroRawStringAgent {
+    func process(_ input: String) async throws -> String { input }
+}
+
 @Suite("AgentActor macro conformance")
 struct AgentActorMacroConformanceTests {
     @Test("Conforms to AgentRuntime and supports session/observer signatures")
@@ -49,6 +65,14 @@ struct AgentActorMacroConformanceTests {
         #expect(items.first?.content == "hi")
         #expect(items.last?.role == .assistant)
         #expect(items.last?.content == "Echo: hi")
+    }
+
+    @Test("Keeps multi-line, escaped, and raw instructions exactly as written")
+    func keepsWholeInstructions() {
+        let multiline = "Rule one: say \"hi\".\n  Rule two.\tTabbed and joined.\n\nRule three: C:\\temp."
+        #expect(MacroMultilineAgent().instructions == multiline)
+        #expect(MacroMultilineAgent.Builder().build().instructions == multiline)
+        #expect(MacroRawStringAgent().instructions == "Raw \\n stays, \"quotes\" too.\nNext line.")
     }
 
     @Test("Streams via AgentRuntime signature")

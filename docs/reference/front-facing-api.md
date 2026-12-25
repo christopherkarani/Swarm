@@ -22,7 +22,7 @@ web helpers, and includes `Durable`:
 | `Agent.makeDefaultMemory()` | `SlidingWindowMemory` | `ContextCoreMemory` (in process). Pass `waxStoreURL:` for `DefaultAgentMemory` (ContextCore + Wax) |
 | `DurableWorkflow` execute / resume | Warns at checkpoint factories; throws `durableRuntimeUnavailable` | Full Hive durable engine (also with `Durable` alone) |
 | Membrane / web helpers | Unavailable or no-op; `WebSearchTool` warns at init and throws on execute | Linked and active |
-| Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until `SemanticEmbeddingAvailability.ensureModelAvailable()` (or a bundled/cached MiniLM)
+| Default semantic embeddings | n/a (lean uses `SlidingWindowMemory`) | `DefaultAgentMemory.isSemanticMemoryAvailable` is `false` until you supply a model: `SemanticEmbeddingAvailability.ensureModelAvailable(configuration:)` with your own source URL and SHA-256, or a bundled MiniLM. No default model is published yet |
 
 HiveCore, Membrane, and ContextCore are native in-tree `Sources/` targets
 (internal modules, not separate products), linked only with Integrations.
@@ -40,8 +40,8 @@ uses portable CPU scoring/compression engines, the brute-force vector index,
 hash embeddings, and passthrough/in-memory Membrane backends, while Apple
 builds accelerate with Metal/CoreML/Accelerate and MetalANNS. On Apple,
 `DefaultAgentMemory` (ContextCore + Wax) uses fallback pseudo-embeddings when
-MiniLM is not cached or bundled, logs a once-per-process warning naming
-`SemanticEmbeddingAvailability.ensureModelAvailable()`, and exposes
+MiniLM is not cached or bundled, logs a once-per-process warning that explains
+how to supply a model (no default one is published yet), and exposes
 `DefaultAgentMemory.isSemanticMemoryAvailable`. See README Install.
 
 ## 1) Entry point and global configuration
@@ -633,7 +633,8 @@ execution each approval covers one matching call. Concurrent resumes of one chec
 or another process sharing the store) execute once; the loser throws
 `WorkflowResumeConflict`. The resumed step replays from its start, but tool
 calls the step already executed return their journaled result instead of running
-again, and their memory writes are not repeated. A replay that keeps diverging
+again, and their memory writes are not repeated. That also holds when a resume
+fails, is cancelled, or times out and the pause is approved again. A replay that keeps diverging
 from the approved call throws `WorkflowApprovalReplayDiverged` after
 `WorkflowApprovalReplayDiverged.maxAttempts` approve-resumes. No edited-arguments
 resume, no approval timeout. Pauses surface on the `AgentEvent` stream as
@@ -867,7 +868,8 @@ public static func makeDefaultMemory(waxStoreURL: URL? = nil) throws -> any Memo
 // Integrations on  → ContextCoreMemory, or DefaultAgentMemory at waxStoreURL
 // Integrations off → SlidingWindowMemory
 // Query DefaultAgentMemory.isSemanticMemoryAvailable when using that memory.
-// Call SemanticEmbeddingAvailability.ensureModelAvailable() to download MiniLM.
+// No default embedding model is published yet. Pass your own source URL and SHA-256 to
+// SemanticEmbeddingAvailability.ensureModelAvailable(configuration:); without them it throws.
 // downloadsEmbeddingModelAutomatically (default false) logs and continues on failure.
 ```
 

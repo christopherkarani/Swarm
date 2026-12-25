@@ -170,6 +170,56 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
 - MCP tool and resource lists that span several pages are read completely.
 - `agent.asTool()` gives an agent with spaces or punctuation in its name a valid
   tool name.
+- `CalculatorTool` returns a readable error for input such as `1 / 0` or `(2 + 3`
+  instead of crashing. `SemanticCompactorTool` rejects a `maxLength` below 1, and
+  `TruncatingSummarizer` treats a negative budget as zero.
+- `SendableValue.decode()` works on a single string, number, bool or null. It used to
+  stop the process.
+- The numbers 0 and 1 in a tool call stay numbers. They used to become `false` and
+  `true`, so number parameters rejected them.
+- A typed tool can return an enum, `URL`, `Date`, `Int64`, `nil` or `SendableValue`.
+  Such a tool used to run and then be reported as failed.
+- A `Retry-After` that is infinite or longer than a year is ignored, and
+  `recoverySuggestion` no longer crashes on one.
+- A stdio MCP server that closed its input makes the request fail instead of ending
+  the host app. Cancelling a request to a server that never answers returns at once,
+  and on Linux short replies arrive instead of timing out.
+- `HTTPMCPServer` reads event streams that hold several messages and picks the
+  response with the request's id.
+- `SwarmMCPServerService` no longer sends the text of ordinary errors thrown by
+  registry tools or guardrails to remote clients. They get a generic message with a
+  reference ID, and the details stay in the server log.
+- A streamed run that hands off has one `.started` and one terminal event. Text that
+  an output guardrail blocked no longer reaches the stream, and `Conversation`
+  stores the reply once.
+- A run without a session no longer reads an earlier session's messages from a
+  workspace agent's memory in the same process.
+- OpenAI requests without tools leave out `parallel_tool_calls`, which OpenAI rejects,
+  and `runStructured` on an agent with tools asks for JSON.
+- `@AgentActor` keeps multi-line, escaped and raw instructions whole. Interpolated or
+  non-literal instructions are a compile error; they used to be dropped silently.
+- `FailoverProvider` no longer moves to the next provider after a tool ran, so the
+  tool doesn't run twice.
+- A Foundation Models profile's history policy keeps the tool calls and results of the
+  turn in progress.
+- With `Integrations`, the model can always open a shortened tool result, sees the
+  names of tools that are not loaded yet, and always sees handoffs. Sessions and
+  memory keep the full result.
+- `SemanticEmbeddingAvailability.ensureModelAvailable()` fails at once with setup
+  advice while no default embedding model is published, and the docs say so.
+- `WaxMemory` reloads long messages in full, also from existing stores.
+- Agent runs honor `persistFetchedArtifacts` and the other `WebSearchTool` settings
+  when the model leaves those arguments out.
+- A web store that another process has open fails after 5 seconds with an error that
+  names it, instead of blocking forever. Agents that make their first web call at the
+  same time share one store.
+- Long durable workflows no longer hang after about 8,000 internal events, and a
+  blocked run can be cancelled.
+- An approved tool call doesn't run again when the resume fails in a later step, is
+  cancelled or times out. A call that was interrupted is reported to the model with an
+  unknown outcome, and running it again takes a new approval.
+- SwiftData memory and sessions can hold the same message in several conversations.
+  Saving it in one used to remove it from the other.
 
 ## [0.6.6] - 2026-09-26
 

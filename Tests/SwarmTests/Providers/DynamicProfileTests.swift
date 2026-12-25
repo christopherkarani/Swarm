@@ -173,6 +173,34 @@ struct DynamicProfileTests {
         #expect(applied.instructions == "Agent rules.")
     }
 
+    @Test("The history policy never drops the turn that is still running", arguments: [
+        (ProfileHistoryPolicy.dropToolTranscript, ["old", "reply", "new"]),
+        (.keepLast(count: 0), ["new"]),
+        (.keepLast(count: 1), ["new"]),
+        (.dropToolTranscriptAndKeepLast(count: 2), ["reply", "new"]),
+    ])
+    func historyPolicyKeepsCurrentTurn(policy: ProfileHistoryPolicy, history: [String]) {
+        let currentTurn: [InferenceMessage] = [
+            .assistant("", toolCalls: [.init(id: "2", name: "search", arguments: [:])]),
+            .tool(name: "search", content: "new data", toolCallID: "2"),
+        ]
+        let applied = DynamicProfileResolution.apply(
+            AgentProfile(id: "review", instructions: "", history: policy),
+            messages: [
+                .user("old"),
+                .assistant("", toolCalls: [.init(id: "1", name: "search", arguments: [:])]),
+                .tool(name: "search", content: "old data", toolCallID: "1"),
+                .assistant("reply"),
+                .user("new"),
+            ] + currentTurn,
+            tools: [],
+            options: .default,
+            baseInstructions: nil
+        )
+        #expect(applied.messages.dropLast(2).map(\.content) == history)
+        #expect(Array(applied.messages.suffix(2)) == currentTurn)
+    }
+
     @Test("Without a profile or provider instructions, messages stay as they are")
     func noProfileKeepsMessages() {
         let messages: [InferenceMessage] = [.user("hi"), .assistant("hello"), .user("bye")]
