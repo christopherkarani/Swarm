@@ -125,6 +125,22 @@ struct FoundationModelsStructuredSchemaMappingTests {
         )
     }
 
+    @Test("additionalProperties 0 is a number, not false")
+    func additionalPropertiesNumberIsUnsupported() {
+        let schema = """
+        {
+          "type": "object",
+          "properties": { "name": { "type": "string" } },
+          "additionalProperties": 0
+        }
+        """
+        #expect(
+            FoundationModelsStructuredSchemaMapping.evaluate(
+                StructuredOutputRequest(format: .jsonSchema(name: "Open", schemaJSON: schema))
+            ) == .unsupported(.unsupportedKeyword("additionalProperties", path: "$"))
+        )
+    }
+
     @Test("additionalProperties schema is unsupported")
     func additionalPropertiesSchemaIsUnsupported() {
         let schema = """

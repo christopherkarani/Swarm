@@ -285,6 +285,11 @@ public extension SendableValue {
             return
         }
 
+        if let sendableValue = value as? SendableValue {
+            self = sendableValue
+            return
+        }
+
         // Handle arrays of SendableValue
         if let arrayValue = value as? [SendableValue] {
             self = .array(arrayValue)
@@ -303,7 +308,7 @@ public extension SendableValue {
 
         do {
             let data = try encoder.encode(value)
-            let jsonObject = try JSONSerialization.jsonObject(with: data)
+            let jsonObject = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
             self = try Self.fromJSONObject(jsonObject)
         } catch {
             throw ConversionError.encodingFailed(String(describing: error))
@@ -353,9 +358,9 @@ public extension SendableValue {
         }
 
         // For complex types, use JSON decoding as an intermediate format
-        let jsonObject = _convertToJSONObject()
+        // `JSONEncoder` throws on values JSON can't hold, where `JSONSerialization` stops the process.
         do {
-            let data = try JSONSerialization.data(withJSONObject: jsonObject)
+            let data = try JSONEncoder().encode(self)
             let decoder = JSONDecoder()
             return try decoder.decode(T.self, from: data)
         } catch {
@@ -382,11 +387,13 @@ public extension SendableValue {
         switch object {
         case is NSNull:
             return .null
-        case let bool as Bool:
-            return .bool(bool)
+        case let number as NSNumber where number.isJSONBoolean:
+            return .bool(number.boolValue)
         case let int as Int:
             return .int(int)
-        case let double as Double:
+        case let number as NSNumber:
+            // `as Double` fails for integers a Double can't hold exactly.
+            let double = number.doubleValue
             // Check if it's actually an integer stored as double.
             // Use the JavaScript safe integer range (2^53) to avoid precision loss
             // when converting Double to Int near Int.min/Int.max boundaries.
@@ -432,6 +439,22 @@ public extension SendableValue {
             }
             return result
         }
+    }
+}
+
+// MARK: - JSON Booleans
+
+extension NSNumber {
+    /// Whether this is a JSON `true` or `false` rather than a number.
+    ///
+    /// `as? Bool` can't tell them apart: it also succeeds for the numbers 0 and 1.
+    var isJSONBoolean: Bool {
+        #if canImport(Darwin)
+            CFGetTypeID(self) == CFBooleanGetTypeID()
+        #else
+            // swift-corelibs-foundation reports "c" for booleans only; `Int8` is "i" there.
+            String(cString: objCType) == "c"
+        #endif
     }
 }
 

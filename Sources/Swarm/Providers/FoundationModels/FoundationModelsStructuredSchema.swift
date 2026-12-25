@@ -442,8 +442,8 @@ private struct Parser {
 
     private func rejectOpenAdditionalProperties(in node: [String: Any], path: String) throws {
         guard let additional = node["additionalProperties"] else { return }
-        if let flag = additional as? Bool {
-            if flag {
+        if let flag = additional as? NSNumber, flag.isJSONBoolean {
+            if flag.boolValue {
                 throw FoundationModelsStructuredSchemaMapping.Reason.additionalProperties(path: path)
             }
             return
