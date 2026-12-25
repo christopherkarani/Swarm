@@ -117,6 +117,42 @@ struct AgentMemoryHooksTests {
         #expect(!staticContents.contains(where: { $0.contains("alpha-session-marker") }))
     }
 
+    @Test("A run without a session gets nothing from the tracked layer of a wrapper", arguments: [true, false])
+    func runWithoutSessionDoesNotReadTrackedLayer(usesCustomWrapper: Bool) async throws {
+        let tracked = ConversationMemory()
+        let staticLayer = ConversationMemory()
+        await staticLayer.add(.user("static-layer-marker"))
+        let memory: any Memory = usesCustomWrapper
+            ? TrackingWrapperMemory(tracked: tracked, other: staticLayer)
+            : CompositeMemory([staticLayer, tracked], trackedSessionMemory: tracked)
+        let provider = MockInferenceProvider(responses: ["first", "second", "third"])
+        let agent = try Agent(
+            "You are helpful.",
+            configuration: AgentConfiguration(name: "tracked-sessionless", defaultTracingEnabled: false)
+                .sessionHistoryLimit(2),
+            memory: memory,
+            inferenceProvider: provider
+        )
+        let session = InMemorySession(sessionId: "tracked-session")
+        try await session.addItems([
+            .user("alpha-session-marker"), .assistant("noted"), .user("recent"), .assistant("recent"),
+        ])
+
+        _ = try await agent.run("with a session", session: session)
+        _ = try await agent.run("alpha-session-marker?")
+        _ = try await agent.run("with a session again", session: session)
+
+        let prompts = await provider.generateMessageCalls.map { call in
+            call.messages.dropLast().map(\.content).joined(separator: "\n")
+        }
+        try #require(prompts.count == 3)
+        #expect(prompts[0].contains("alpha-session-marker"))
+        #expect(!prompts[1].contains("alpha-session-marker"))
+        #expect(prompts[1].contains("static-layer-marker"))
+        // The session gets its older turns back.
+        #expect(prompts[2].contains("alpha-session-marker"))
+    }
+
     @Test("Agent uses prompt descriptor fields from resolved hooks")
     func agentUsesPromptDescriptorFromHooks() async throws {
         let memory = TitledMemory(context: "titled-context-marker")
@@ -204,4 +240,39 @@ private actor TitledMemory: Memory {
 
     func allMessages() async -> [MemoryMessage] { [] }
     func clear() async {}
+}
+
+/// An app's own wrapper that names one of its layers as the tracked one.
+private actor TrackingWrapperMemory: Memory {
+    nonisolated let trackedSessionMemory: (any Memory)?
+    private let tracked: ConversationMemory
+    private let other: ConversationMemory
+
+    init(tracked: ConversationMemory, other: ConversationMemory) {
+        self.tracked = tracked
+        self.other = other
+        trackedSessionMemory = tracked
+    }
+
+    var count: Int { get async { await tracked.count + other.count } }
+    var isEmpty: Bool { get async { await count == 0 } }
+
+    func add(_ message: MemoryMessage) async {
+        await tracked.add(message)
+    }
+
+    func context(for query: String, tokenLimit: Int) async -> String {
+        let first = await tracked.context(for: query, tokenLimit: tokenLimit)
+        let second = await other.context(for: query, tokenLimit: tokenLimit)
+        return first + "\n" + second
+    }
+
+    func allMessages() async -> [MemoryMessage] {
+        await tracked.allMessages() + other.allMessages()
+    }
+
+    func clear() async {
+        await tracked.clear()
+        await other.clear()
+    }
 }

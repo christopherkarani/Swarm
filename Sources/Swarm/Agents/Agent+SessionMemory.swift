@@ -71,7 +71,9 @@ extension Agent {
     /// - With a session, the agent's default memory holds only items that are
     ///   too old for the prompt window, and it is left out until there are some.
     /// - A layer that a memory names in ``Memory/trackedSessionMemory`` is
-    ///   cleared when the session changes, then receives the older items.
+    ///   cleared when the session changes, then receives the older items. A run
+    ///   without a session clears it too, or leaves the memory out while a
+    ///   session run is using that layer.
     /// - Any other memory belongs to the app. Swarm copies older items into it
     ///   only when it starts out empty, and then only for that one session.
     ///   Other runs leave it out rather than read that text.
@@ -88,18 +90,20 @@ extension Agent {
         let usesDefaultMemory = dependencies.memorySource == .fallbackDefault
 
         guard let session else {
-            guard usesDefaultMemory else {
+            // Session text sits in the tracked layer when a memory has one. The
+            // default memory is its own tracked layer.
+            guard let trackedMemory = dependencies.trackedSessionMemory else {
                 let holdsSessionText = await tracker.sessionCopied(into: memory) != nil
                 return AttachedRunMemory(
                     dependencies: holdsSessionText ? dependencies.withoutMemory() : dependencies,
                     trackedMemoryKey: nil
                 )
             }
-            switch await tracker.claimWithoutSession(memoryObjectIdentifier(memory)) {
+            switch await tracker.claimWithoutSession(memoryObjectIdentifier(trackedMemory)) {
             case .ready:
                 return AttachedRunMemory(dependencies: dependencies, trackedMemoryKey: nil)
             case .holdsSessionText:
-                await memory.clear()
+                await trackedMemory.clear()
                 return AttachedRunMemory(dependencies: dependencies, trackedMemoryKey: nil)
             case .inUseBySession:
                 return AttachedRunMemory(dependencies: dependencies.withoutMemory(), trackedMemoryKey: nil)

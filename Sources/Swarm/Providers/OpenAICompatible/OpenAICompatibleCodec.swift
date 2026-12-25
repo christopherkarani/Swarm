@@ -96,7 +96,17 @@ enum OpenAICompatibleCodec: Sendable {
         structuredOutput: StructuredOutputRequest?,
         capabilities: InferenceProviderCapabilities = []
     ) throws -> OpenAICompatibleWire.Request {
-        OpenAICompatibleWire.Request(
+        let responseFormat = try responseFormatWire(
+            configuration: configuration,
+            tools: tools,
+            structuredOutput: structuredOutput
+        )
+        var messages = messages
+        if let structuredOutput, responseFormat == nil {
+            // Nothing else in the request asks for JSON.
+            messages = addingInstruction(for: structuredOutput, to: messages)
+        }
+        return OpenAICompatibleWire.Request(
             model: configuration.model,
             messages: encodeMessages(messages, capabilities: capabilities),
             temperature: options.temperature,
@@ -107,16 +117,13 @@ enum OpenAICompatibleCodec: Sendable {
             presencePenalty: options.presencePenalty,
             frequencyPenalty: options.frequencyPenalty,
             seed: options.seed,
-            parallelToolCalls: options.parallelToolCalls,
+            // OpenAI rejects this field on a request without tools.
+            parallelToolCalls: tools.isEmpty ? nil : options.parallelToolCalls,
             tools: tools.isEmpty ? nil : tools.map(encodeTool),
             toolChoice: tools.isEmpty ? nil : options.toolChoice.map(encodeToolChoice),
             stream: stream ? true : nil,
             streamOptions: stream ? OpenAICompatibleWire.StreamOptions(includeUsage: true) : nil,
-            responseFormat: try responseFormatWire(
-                configuration: configuration,
-                tools: tools,
-                structuredOutput: structuredOutput
-            ),
+            responseFormat: responseFormat,
             reasoningEffort: reasoningEffortWire(options.reasoning)
         )
     }
@@ -155,6 +162,21 @@ enum OpenAICompatibleCodec: Sendable {
             return nil
         }
         return try encodeResponseFormat(structuredOutput)
+    }
+
+    /// Puts the structured output instruction in the system message.
+    ///
+    /// In a tool loop the last message can be a tool result, and some hosts
+    /// reject a user message right after one.
+    private static func addingInstruction(
+        for request: StructuredOutputRequest,
+        to messages: [InferenceMessage]
+    ) -> [InferenceMessage] {
+        guard let first = messages.first, first.role == .system else {
+            return [.system(StructuredOutputPromptBuilder.instruction(for: request))] + messages
+        }
+        let system = StructuredOutputPromptBuilder.appendInstruction(to: first.content, request: request)
+        return [.system(system)] + messages.dropFirst()
     }
 
     static func encodeMessages(

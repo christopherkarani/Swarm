@@ -14,11 +14,19 @@ import Foundation
 /// behind one, to keep order) are held until the outermost run ends. They are
 /// released just before `.lifecycle(.completed)`, or dropped before
 /// `.lifecycle(.failed)` so a tripped output guardrail never leaks the text.
+///
+/// Only the streamed run itself reports `.lifecycle(.started)` and the terminal
+/// event. A handoff target gets the copy from
+/// ``AgentObserver/forNestedRun()``, which drops those two: a target's
+/// `.completed` carries output that the outer run's guardrails haven't judged.
+/// The tokens of a nested agent that has its own output guardrails are held
+/// until that agent's run succeeds.
 internal struct EventStreamObserver: AgentObserver {
     /// The continuation to yield events to.
     private let continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     private let toolCallStore = ToolCallStore()
-    private let tokenGate: OutputTokenGate?
+    private let tokenGate: OutputTokenGate
+    private var isNested = false
 
     /// Creates a new event stream hook.
     /// - Parameters:
@@ -29,21 +37,32 @@ internal struct EventStreamObserver: AgentObserver {
         holdsOutputTokens: Bool = false
     ) {
         self.continuation = continuation
-        tokenGate = holdsOutputTokens ? OutputTokenGate() : nil
+        tokenGate = OutputTokenGate(holdsOutermostRun: holdsOutputTokens)
+    }
+
+    /// The observer to hand to a run that happens inside the streamed run.
+    fileprivate var nested: EventStreamObserver {
+        var copy = self
+        copy.isNested = true
+        return copy
     }
 
     // MARK: - AgentObserver Implementation
 
-    func onAgentStart(context _: AgentContext?, agent _: any AgentRuntime, input: String) async {
-        await tokenGate?.runStarted()
+    func onAgentStart(context _: AgentContext?, agent: any AgentRuntime, input: String) async {
+        guard !isNested else {
+            await tokenGate.nestedRunStarted(isGuarded: !agent.outputGuardrails.isEmpty)
+            return
+        }
+        await tokenGate.outermostRunStarted()
         await emit(.lifecycle(.started(input: input)))
     }
 
-    func onAgentEnd(context _: AgentContext?, agent _: any AgentRuntime, result: AgentResult) async {
-        await endRun(with: .lifecycle(.completed(result: result)), succeeded: true)
+    func onAgentEnd(context _: AgentContext?, agent: any AgentRuntime, result: AgentResult) async {
+        await endRun(of: agent, with: .lifecycle(.completed(result: result)), succeeded: true)
     }
 
-    func onError(context _: AgentContext?, agent _: any AgentRuntime, error: Error) async {
+    func onError(context _: AgentContext?, agent: any AgentRuntime, error: Error) async {
         let agentError = error as? AgentError ?? .internalError(reason: error.localizedDescription)
         let event = AgentEvent.lifecycle(.failed(error: agentError))
         // `ToolRegistry` also reports tool failures here, and the run may
@@ -52,7 +71,7 @@ internal struct EventStreamObserver: AgentObserver {
             await emit(event)
             return
         }
-        await endRun(with: event, succeeded: false)
+        await endRun(of: agent, with: event, succeeded: false)
     }
 
     func onToolStart(context _: AgentContext?, agent _: any AgentRuntime, call: ToolCall) async {
@@ -148,22 +167,36 @@ internal struct EventStreamObserver: AgentObserver {
     }
 
     private func emit(_ event: AgentEvent) async {
-        guard let tokenGate else {
-            continuation.yield(event)
-            return
-        }
         for released in await tokenGate.submit(event) {
             continuation.yield(released)
         }
     }
 
-    private func endRun(with terminal: AgentEvent, succeeded: Bool) async {
-        guard let tokenGate else {
-            continuation.yield(terminal)
-            return
+    private func endRun(of agent: any AgentRuntime, with terminal: AgentEvent, succeeded: Bool) async {
+        let released = if isNested {
+            await tokenGate.nestedRunEnded(isGuarded: !agent.outputGuardrails.isEmpty, succeeded: succeeded)
+        } else {
+            await tokenGate.outermostRunEnded(with: terminal, succeeded: succeeded)
         }
-        for released in await tokenGate.runEnded(with: terminal, succeeded: succeeded) {
-            continuation.yield(released)
+        for event in released {
+            continuation.yield(event)
+        }
+    }
+}
+
+extension AgentObserver {
+    /// The observer to pass to a run nested in the one this observer reports on.
+    ///
+    /// Stream observers leave out the nested run's `.started` and terminal
+    /// events. Every other observer is returned unchanged.
+    func forNestedRun() -> any AgentObserver {
+        switch self {
+        case let stream as EventStreamObserver:
+            stream.nested
+        case let composite as CompositeObserver:
+            CompositeObserver(observers: composite.observers.map { $0.forNestedRun() })
+        default:
+            self
         }
     }
 }
@@ -185,21 +218,38 @@ private actor ToolCallStore {
 
 // MARK: - OutputTokenGate
 
-/// Holds token events until the outermost run's output guardrails have passed.
+/// Holds token events until the output guardrails that judge them have passed.
 ///
-/// Handoff targets report through the same observer, so nested `onAgentStart`
-/// / `onAgentEnd` pairs are counted and only the outermost end releases.
+/// The outermost run and the runs nested in it share one gate. Tokens are held
+/// while a run with output guardrails is open, so text that any of those
+/// guardrails can still block isn't released early.
 private actor OutputTokenGate {
-    private var depth = 0
+    private let holdsOutermostRun: Bool
+    private var outermostRunIsOpen = false
+    private var openGuardedNestedRuns = 0
     private var held: [AgentEvent] = []
 
-    func runStarted() {
-        depth += 1
+    private var holdsTokens: Bool {
+        holdsOutermostRun || openGuardedNestedRuns > 0
+    }
+
+    init(holdsOutermostRun: Bool) {
+        self.holdsOutermostRun = holdsOutermostRun
+    }
+
+    func outermostRunStarted() {
+        outermostRunIsOpen = true
+    }
+
+    func nestedRunStarted(isGuarded: Bool) {
+        if isGuarded {
+            openGuardedNestedRuns += 1
+        }
     }
 
     /// Returns the events to yield now; the rest stay queued in order.
     func submit(_ event: AgentEvent) -> [AgentEvent] {
-        if case .output(.token) = event {
+        if holdsTokens, Self.isToken(event) {
             held.append(event)
             return []
         }
@@ -210,25 +260,44 @@ private actor OutputTokenGate {
         return [event]
     }
 
-    /// Ends one run. The outermost end releases the queue followed by
-    /// `terminal`; held tokens are released only when the run succeeded.
+    /// Ends a nested run. A guarded run that failed takes the held tokens with
+    /// it, because its guardrails may have blocked them.
+    func nestedRunEnded(isGuarded: Bool, succeeded: Bool) -> [AgentEvent] {
+        guard isGuarded, openGuardedNestedRuns > 0 else {
+            return []
+        }
+        openGuardedNestedRuns -= 1
+        if !succeeded {
+            held.removeAll(where: Self.isToken)
+        }
+        return holdsTokens ? [] : releaseHeld()
+    }
+
+    /// Ends the outermost run: releases the queue followed by `terminal`. Held
+    /// tokens are released only when the run succeeded and no guarded nested
+    /// run was left without a verdict.
     ///
     /// An end with no open run (a runtime outside `Agent` may end without a
     /// start) is unmatched: `terminal` queues behind held events and nothing
     /// is released, so it cannot bypass the outermost run's guardrails.
-    func runEnded(with terminal: AgentEvent, succeeded: Bool) -> [AgentEvent] {
-        guard depth > 0 else {
+    func outermostRunEnded(with terminal: AgentEvent, succeeded: Bool) -> [AgentEvent] {
+        guard outermostRunIsOpen || !holdsOutermostRun else {
             return submit(terminal)
         }
-        depth -= 1
-        guard depth == 0 else {
-            return submit(terminal)
+        outermostRunIsOpen = false
+        if !succeeded || openGuardedNestedRuns > 0 {
+            held.removeAll(where: Self.isToken)
         }
-        let queued = held
-        held = []
-        let released = succeeded ? queued : queued.filter { event in
-            if case .output(.token) = event { false } else { true }
-        }
-        return released + [terminal]
+        openGuardedNestedRuns = 0
+        return releaseHeld() + [terminal]
+    }
+
+    private func releaseHeld() -> [AgentEvent] {
+        defer { held = [] }
+        return held
+    }
+
+    private static func isToken(_ event: AgentEvent) -> Bool {
+        if case .output(.token) = event { true } else { false }
     }
 }

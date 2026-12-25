@@ -506,6 +506,9 @@ public struct OpenAICompatibleProvider: InferenceProvider,
             to: messages,
             request: request
         )
+        // The messages carry the request now, so it must not be sent twice.
+        var options = options
+        options.structuredOutput = nil
         let response = try await generateWithToolCalls(messages: structuredMessages, tools: [], options: options)
         var result = try StructuredOutputParser.parse(
             response.content ?? "",

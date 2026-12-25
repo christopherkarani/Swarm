@@ -3,6 +3,8 @@
 //
 // Implementation of the @AgentActor macro for generating `AgentRuntime` conformance.
 
+import SwiftDiagnostics
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -41,9 +43,6 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        // Extract the instructions from macro argument
-        let instructions = extractInstructions(from: node) ?? ""
-
         // Verify this is an actor
         guard declaration.is(ActorDeclSyntax.self) else {
             throw AgentMacroError.onlyApplicableToActor
@@ -51,6 +50,20 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
 
         // Check for existing properties to avoid duplicates
         let existingMembers = getExistingMemberNames(from: declaration)
+
+        // Extract the instructions from macro argument
+        let instructionsArgument = instructionsArgument(of: node)
+        let instructions = instructionsArgument?.as(StringLiteralExprSyntax.self)?.representedLiteralValue
+        if let instructionsArgument, instructions == nil,
+           !hasInit(in: declaration) || shouldGenerateBuilder(from: node) {
+            // The generated defaults would silently get empty instructions.
+            context.diagnose(Diagnostic(
+                node: instructionsArgument,
+                message: MacroExpansionErrorMessage(
+                    "@AgentActor instructions must be a string literal without interpolation"
+                )
+            ))
+        }
 
         var members: [DeclSyntax] = []
 
@@ -127,7 +140,7 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
             members.append("""
                 public init(
                     tools: [any AnyJSONTool] = [],
-                    instructions: String = \(literal: instructions),
+                    instructions: String = \(literal: instructions ?? ""),
                     configuration: AgentConfiguration = .default,
                     memory: (any Memory)? = nil,
                     inferenceProvider: (any InferenceProvider)? = nil,
@@ -303,7 +316,7 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
             } else {
                 typeName = "Agent"
             }
-            members.append(generateBuilderClass(typeName: typeName, defaultInstructions: instructions))
+            members.append(generateBuilderClass(typeName: typeName, defaultInstructions: instructions ?? ""))
         }
 
         return members
@@ -328,31 +341,15 @@ public struct AgentMacro: MemberMacro, ExtensionMacro {
 
     // MARK: - Helper Methods
 
-    /// Extracts the instructions string from the macro attribute.
-    /// Supports both labeled and unlabeled argument formats for backward compatibility.
-    private static func extractInstructions(from node: AttributeSyntax) -> String? {
+    /// The instructions argument of the macro attribute, labeled or first and unlabeled.
+    private static func instructionsArgument(of node: AttributeSyntax) -> ExprSyntax? {
         guard let arguments = node.arguments?.as(LabeledExprListSyntax.self) else {
             return nil
         }
-        
-        // Try to find labeled "instructions" argument first
-        for argument in arguments {
-            if argument.label?.text == "instructions",
-               let stringLiteral = argument.expression.as(StringLiteralExprSyntax.self),
-               let segment = stringLiteral.segments.first?.as(StringSegmentSyntax.self) {
-                return segment.content.text
-            }
+        if let labeled = arguments.first(where: { $0.label?.text == "instructions" }) {
+            return labeled.expression
         }
-        
-        // Fallback to unlabeled first argument for backward compatibility
-        if let firstArg = arguments.first,
-           firstArg.label == nil,
-           let stringLiteral = firstArg.expression.as(StringLiteralExprSyntax.self),
-           let segment = stringLiteral.segments.first?.as(StringSegmentSyntax.self) {
-            return segment.content.text
-        }
-        
-        return nil
+        return arguments.first { $0.label == nil }?.expression
     }
 
     /// Gets names of existing members in the declaration.

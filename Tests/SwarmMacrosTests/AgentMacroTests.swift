@@ -3,8 +3,11 @@
 //
 // Tests for the @AgentActor macro expansion.
 
+import SwiftDiagnostics
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxBuilder
+import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import XCTest
@@ -16,6 +19,19 @@ import XCTest
         [
         "AgentActor": AgentMacro.self
         ]
+    }
+
+    /// Expands `@AgentActor` and returns its diagnostics as "column: message".
+    private func agentMacroDiagnostics(argument: String, members: String = "") throws -> [String] {
+        let source = Parser.parse(source: "@AgentActor(\(argument))\nactor MyAgent { \(members) }")
+        let actor = try XCTUnwrap(source.statements.first?.item.as(ActorDeclSyntax.self))
+        let attribute = try XCTUnwrap(actor.attributes.first?.as(AttributeSyntax.self))
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "Test", fullFilePath: "test.swift")]
+        )
+        _ = try AgentMacro.expansion(of: attribute, providingMembersOf: actor, conformingTo: [], in: context)
+        let converter = SourceLocationConverter(fileName: "test.swift", tree: source)
+        return context.diagnostics.map { "\($0.location(converter: converter).column): \($0.message)" }
     }
 #endif
 
@@ -640,6 +656,32 @@ extension AgentMacroTests {
                     DiagnosticSpec(message: "@AgentActor can only be applied to actors", line: 1, column: 1)
                 ],
                 macros: agentMacros()
+            )
+        #else
+            throw XCTSkip("macros are only supported when running tests for the host platform")
+        #endif
+    }
+
+    func testInstructionsThatAreNotPlainLiteralsAreDiagnosed() throws {
+        #if canImport(SwarmMacros)
+            for (argument, column) in [
+                (#""Answer in \(language)""#, 13),
+                ("Prompts.base", 13),
+                ("instructions: Prompts.base", 27),
+            ] {
+                XCTAssertEqual(
+                    try agentMacroDiagnostics(argument: argument),
+                    ["\(column): @AgentActor instructions must be a string literal without interpolation"]
+                )
+            }
+            XCTAssertEqual(try agentMacroDiagnostics(argument: "\"Plain\""), [])
+            // An actor that supplies its own instructions loses nothing.
+            XCTAssertEqual(
+                try agentMacroDiagnostics(
+                    argument: "instructions: Prompts.base, generateBuilder: false",
+                    members: "init() {}"
+                ),
+                []
             )
         #else
             throw XCTSkip("macros are only supported when running tests for the host platform")
