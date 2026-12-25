@@ -26,8 +26,6 @@ import Foundation
 /// }
 /// ```
 public struct TracingHelper: Sendable {
-    // MARK: Public
-
     /// The underlying tracer (may be nil for no-op behavior)
     public let tracer: (any Tracer)?
 
@@ -56,8 +54,6 @@ public struct TracingHelper: Sendable {
     // MARK: - Lifecycle Events
 
     /// Trace agent execution start
-    ///
-    /// - Parameter input: The input being processed
     public func traceStart(input: String) async {
         guard let tracer else { return }
         // Only log input length, not the content — input may contain credentials or PII.
@@ -118,8 +114,6 @@ public struct TracingHelper: Sendable {
     }
 
     /// Trace agent execution error
-    ///
-    /// - Parameter error: The error that occurred
     public func traceError(_ error: Error) async {
         guard let tracer else { return }
         let duration = ContinuousClock.now - startTime

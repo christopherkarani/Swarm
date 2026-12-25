@@ -13,26 +13,6 @@ import Foundation
 /// by converting MCP tool schemas into native Tool implementations that can be
 /// used with agents, registries, and orchestrators.
 ///
-/// ## Usage
-///
-/// ```swift
-/// // Create a bridge for an MCP server
-/// let bridge = MCPToolBridge(server: mcpServer)
-///
-/// // Convert all MCP tools to Swarm tools
-/// let tools = try await bridge.bridgeTools()
-///
-/// // Register with an agent
-/// for tool in tools {
-///     await agent.register(tool)
-/// }
-/// ```
-///
-/// ## Thread Safety
-///
-/// MCPToolBridge is an actor, providing thread-safe access to the underlying
-/// MCP server. All operations are isolated and can be safely called from
-/// multiple async contexts.
 public actor MCPToolBridge {
     // MARK: Public
 
@@ -89,37 +69,6 @@ public actor MCPToolBridge {
 /// MCPBridgedTool wraps an MCP tool schema and routes all execution
 /// calls to the underlying MCP server. This enables MCP tools to be used
 /// seamlessly within the Swarm framework.
-///
-/// ## Thread Safety
-///
-/// MCPBridgedTool is `Sendable` and can be safely shared across async contexts.
-/// The underlying MCP server must also be `Sendable` (as required by the
-/// `MCPServerConnection` protocol).
-///
-/// ### Actor Isolation Contract
-///
-/// This struct stores an existential reference (`any MCPServerConnection`) to an actor-isolated
-/// server. While Swift's type system allows this because `MCPServerConnection` requires `Sendable`
-/// conformance, the following guarantees apply:
-///
-/// - **Execution Serialization**: All calls to `execute()` are automatically serialized
-///   by the server's actor isolation, even when invoked concurrently from multiple contexts.
-/// - **No Data Races**: The `schema` property is immutable and `Sendable`. The `server`
-///   reference is safe because actor methods are inherently thread-safe.
-/// - **Concurrent Safety**: Multiple `MCPBridgedTool` instances referencing the same server
-///   can safely execute in parallel; the actor ensures request serialization.
-///
-/// Example of safe concurrent usage:
-/// ```swift
-/// let tools = try await bridge.bridgeTools()
-/// await withTaskGroup(of: SendableValue.self) { group in
-///     for tool in tools {
-///         group.addTask {
-///             try await tool.execute(arguments: ["query": .string("test")])
-///         }
-///     }
-/// }
-/// ```
 struct MCPBridgedTool: AnyJSONTool, Sendable {
     /// The tool schema from the MCP server.
     let schema: ToolSchema

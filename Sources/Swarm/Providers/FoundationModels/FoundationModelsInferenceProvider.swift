@@ -2,9 +2,6 @@
 // Swarm Framework
 //
 // First-class Apple Foundation Models inference provider.
-//
-// This is Swarm's only built-in inference backend. Tool calling uses Apple's
-// native `FoundationModels.Tool` protocol and guided generation.
 
 import Foundation
 
@@ -20,9 +17,6 @@ public struct FoundationModelsProviderConfiguration: Sendable, Equatable {
     public var prewarmOnInit: Bool
 
     /// OS 27 owned-loop reasoning overlay. Capture ignores this today.
-    ///
-    /// Mapped onto Apple `ContextOptions.ReasoningLevel` — this property is
-    /// not named `ContextOptions`.
     public var reasoningLevel: FoundationModelsReasoningLevel?
 
     /// Creates a configuration.

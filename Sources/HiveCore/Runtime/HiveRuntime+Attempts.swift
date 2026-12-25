@@ -132,19 +132,12 @@ extension HiveRuntime {
         }
     }
 
-    /// Shared run-loop extracted from `runAttempt` and `resumeAttempt`.
-    ///
     /// Executes supersteps in a `while true` loop until the graph finishes, is interrupted,
     /// runs out of steps, or is cancelled. Handles `RuntimeCancellation` internally (returns
     /// `.cancelled`); all other errors propagate to the caller.
     ///
     /// - Parameters:
     ///   - initialState: Thread state with frontier already populated.
-    ///   - threadID: The thread ID used for `threadStates[threadID] = state`.
-    ///   - options: Run options (maxSteps, checkpoint policy, streaming mode, etc.).
-    ///   - attemptID: Current attempt ID passed through to `executeStep`.
-    ///   - emitter: Event emitter for lifecycle events.
-    ///   - streamController: Stream controller to finish on terminal outcomes.
     ///   - firstStepResume: If non-nil, passed to `executeStep` only on the first iteration
     ///     (used by `resumeAttempt` to deliver the resume payload).
     ///   - clearInterruptionAfterFirstStep: If `true`, clears `nextState.interruption` after
@@ -228,20 +221,18 @@ extension HiveRuntime {
                 threadStates[threadID] = nextState
                 stepsExecutedThisAttempt += 1
 
-                if !stepOutcome.writtenGlobalChannels.isEmpty {
-                    for channelID in stepOutcome.writtenGlobalChannels {
-                        let payloadHash = try payloadHash(for: channelID, in: state.global)
-                        emitter.emit(
-                            kind: .writeApplied(channelID: channelID, payloadHash: payloadHash),
-                            stepIndex: state.stepIndex - 1,
-                            taskOrdinal: nil,
-                            metadata: try writeAppliedMetadata(
-                                for: channelID,
-                                in: state.global,
-                                debugPayloads: options.debugPayloads
-                            )
+                for channelID in stepOutcome.writtenGlobalChannels {
+                    let payloadHash = try payloadHash(for: channelID, in: state.global)
+                    emitter.emit(
+                        kind: .writeApplied(channelID: channelID, payloadHash: payloadHash),
+                        stepIndex: state.stepIndex - 1,
+                        taskOrdinal: nil,
+                        metadata: try writeAppliedMetadata(
+                            for: channelID,
+                            in: state.global,
+                            debugPayloads: options.debugPayloads
                         )
-                    }
+                    )
                 }
 
                 if stepOutcome.dropped.droppedDebugEvents > 0 {
@@ -381,20 +372,18 @@ extension HiveRuntime {
             state = nextState
             threadStates[threadID] = nextState
 
-            if !writtenChannels.isEmpty {
-                for channelID in writtenChannels {
-                    let payloadHash = try payloadHash(for: channelID, in: state.global)
-                    emitter.emit(
-                        kind: .writeApplied(channelID: channelID, payloadHash: payloadHash),
-                        stepIndex: stepIndex,
-                        taskOrdinal: nil,
-                        metadata: try writeAppliedMetadata(
-                            for: channelID,
-                            in: state.global,
-                            debugPayloads: options.debugPayloads
-                        )
+            for channelID in writtenChannels {
+                let payloadHash = try payloadHash(for: channelID, in: state.global)
+                emitter.emit(
+                    kind: .writeApplied(channelID: channelID, payloadHash: payloadHash),
+                    stepIndex: stepIndex,
+                    taskOrdinal: nil,
+                    metadata: try writeAppliedMetadata(
+                        for: channelID,
+                        in: state.global,
+                        debugPayloads: options.debugPayloads
                     )
-                }
+                )
             }
 
             if let checkpointToSave {

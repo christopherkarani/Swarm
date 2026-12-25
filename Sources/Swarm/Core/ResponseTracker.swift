@@ -42,72 +42,7 @@ struct SessionMetadata: Sendable, Equatable {
 /// `ResponseTracker` maintains a bounded history of agent responses per session,
 /// enabling conversation continuation across multiple interactions. The tracker
 /// automatically manages memory by trimming oldest responses when limits are exceeded.
-///
-/// ## Bounded Storage
-///
-/// History is automatically trimmed to prevent unbounded memory growth.
-/// When the limit is exceeded, oldest responses are removed first (FIFO).
-/// The default limit is 100 responses per session, configurable at initialization.
-///
-/// ## Session Isolation
-///
-/// Each session maintains its own independent history. Sessions are identified
-/// by string IDs, allowing flexible session management strategies.
-///
-/// ## Thread Safety
-///
-/// `ResponseTracker` is implemented as an actor, ensuring thread-safe access
-/// to response history from concurrent contexts.
-///
-/// ## Example
-///
-/// ```swift
-/// let tracker = ResponseTracker()
-///
-/// // Record responses for a session
-/// await tracker.recordResponse(response1, sessionId: "user_123")
-/// await tracker.recordResponse(response2, sessionId: "user_123")
-///
-/// // Get latest response ID for continuation
-/// if let latestId = await tracker.getLatestResponseId(for: "user_123") {
-///     print("Latest response: \(latestId)")
-/// }
-///
-/// // Retrieve specific response
-/// if let response = await tracker.getResponse(responseId: latestId, sessionId: "user_123") {
-///     print("Output: \(response.output)")
-/// }
-///
-/// // Get recent history
-/// let history = await tracker.getHistory(for: "user_123", limit: 10)
-/// for response in history {
-///     print("\(response.agentName): \(response.output)")
-/// }
-///
-/// // Clear when done
-/// await tracker.clearHistory(for: "user_123")
-/// ```
-///
-/// ## Memory Management
-///
-/// ```swift
-/// // Custom history size for memory-constrained environments
-/// let compactTracker = ResponseTracker(maxHistorySize: 20)
-///
-/// // Record many responses - oldest are automatically removed
-/// for i in 0..<50 {
-///     await compactTracker.recordResponse(responses[i], sessionId: "session")
-/// }
-///
-/// // Only the most recent 20 responses are retained
-/// let count = await compactTracker.getCount(for: "session")
-/// print(count)  // 20
-/// ```
 actor ResponseTracker {
-    // MARK: Public
-
-    // MARK: - Public Properties
-
     /// Maximum number of responses to track per session.
     ///
     /// When the history exceeds this limit, the oldest responses
@@ -134,22 +69,6 @@ actor ResponseTracker {
     ///   - maxSessions: Maximum number of sessions to track simultaneously.
     ///     When exceeded, least recently used sessions are evicted.
     ///     Set to `nil` for unlimited sessions. Default: 1000
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// // Default tracker with 100 responses/session, 1000 sessions
-    /// let defaultTracker = ResponseTracker()
-    ///
-    /// // Compact tracker for memory-constrained environments
-    /// let compactTracker = ResponseTracker(maxHistorySize: 20, maxSessions: 100)
-    ///
-    /// // Large tracker for detailed history needs
-    /// let largeTracker = ResponseTracker(maxHistorySize: 500, maxSessions: 5000)
-    ///
-    /// // Unlimited sessions (use with caution in production)
-    /// let unlimitedTracker = ResponseTracker(maxSessions: nil)
-    /// ```
     ///   - now: Clock used for time-window decisions (e.g. session cleanup).
     ///     Defaults to the module's shared wall clock. Tests inject a fake
     ///     clock so window boundaries flip without `Task.sleep`.
@@ -183,22 +102,6 @@ actor ResponseTracker {
     /// - Parameters:
     ///   - response: The response to record.
     ///   - sessionId: The session identifier for grouping responses.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// let tracker = ResponseTracker(maxHistorySize: 3)
-    ///
-    /// // Record responses
-    /// await tracker.recordResponse(response1, sessionId: "chat")
-    /// await tracker.recordResponse(response2, sessionId: "chat")
-    /// await tracker.recordResponse(response3, sessionId: "chat")
-    /// await tracker.recordResponse(response4, sessionId: "chat")
-    ///
-    /// // Only responses 2, 3, 4 remain (response1 was trimmed)
-    /// let count = await tracker.getCount(for: "chat")
-    /// print(count)  // 3
-    /// ```
     func recordResponse(_ response: AgentResponse, sessionId: String) {
         guard !sessionId.isEmpty else { return }
         guard !response.responseId.isEmpty else { return }
@@ -240,19 +143,6 @@ actor ResponseTracker {
     /// - Parameter sessionId: The session identifier.
     /// - Returns: The response ID of the most recent response, or `nil` if
     ///   no responses exist for the session.
-    ///
-    /// ## Example
-    ///
-    /// ```swift
-    /// // Check if session has prior context
-    /// if let previousResponseId = await tracker.getLatestResponseId(for: "user_123") {
-    ///     // Continue conversation with reference to previous response
-    ///     let request = AgentRequest(
-    ///         prompt: "What else can you tell me?",
-    ///         previousResponseId: previousResponseId
-    ///     )
-    /// }
-    /// ```
     func getLatestResponseId(for sessionId: String) -> String? {
         responseHistory[sessionId]?.last?.responseId
     }
@@ -553,8 +443,6 @@ actor ResponseTracker {
     }
 
     // MARK: Private
-
-    // MARK: - Private Properties
 
     /// Clock used for time-window decisions (session cleanup). Injectable for tests.
     private let now: @Sendable () -> Date

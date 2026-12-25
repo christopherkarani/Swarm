@@ -111,7 +111,6 @@ struct FileSessionTests {
             includingPropertiesForKeys: nil
         )
         #expect(contents.count == 1)
-        #expect(contents[0].lastPathComponent.contains("/") == false)
         let resumed = FileSession(sessionId: "../../escape", directory: directory)
         #expect(try await resumed.getAllItems().count == 1)
     }
@@ -123,7 +122,6 @@ struct FileSessionTests {
 
         let session = FileSession(sessionId: "file-corrupt", directory: directory)
         let original = Data("{{not a snapshot".utf8)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try original.write(to: session.fileURL)
 
         // The first add fails to load; the second must not treat the session

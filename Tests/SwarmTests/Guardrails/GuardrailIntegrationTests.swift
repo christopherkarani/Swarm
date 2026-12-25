@@ -58,25 +58,6 @@ private actor MockGuardrailAgent: AgentRuntime {
     private let responseHandler: @Sendable (String) async throws -> String
 }
 
-private actor RecordingGuardrailObserver: AgentObserver {
-    struct Event: Sendable, Equatable {
-        let name: String
-        let type: GuardrailType
-        let message: String?
-    }
-
-    private(set) var events: [Event] = []
-
-    func onGuardrailTriggered(
-        context _: AgentContext?,
-        guardrailName: String,
-        guardrailType: GuardrailType,
-        result: GuardrailResult
-    ) async {
-        events.append(Event(name: guardrailName, type: guardrailType, message: result.message))
-    }
-}
-
 // MARK: - GuardrailIntegrationTests
 
 @Suite("Guardrail Integration Tests")

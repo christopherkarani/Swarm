@@ -5,8 +5,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - PersistentMemoryTests
-
 @Suite("PersistentMemory Tests")
 struct PersistentMemoryTests {
     @Test("InMemoryBackend stores and retrieves messages")
@@ -112,8 +110,6 @@ struct PersistentMemoryTests {
         #expect(recent[1].content == "Message 3")
     }
 }
-
-// MARK: - InMemoryBackendTests
 
 @Suite("InMemoryBackend Tests")
 struct InMemoryBackendTests {

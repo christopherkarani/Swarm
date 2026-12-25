@@ -1,14 +1,7 @@
-// InlineToolMacro.swift
-// SwarmMacros
-//
-// Implementation of the #Tool freestanding expression macro for inline tool creation.
-
 import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
-
-// MARK: - InlineToolMacro
 
 /// The `#Tool` freestanding expression macro creates an inline Tool-conforming value
 /// from a closure with labeled parameters.
@@ -28,7 +21,6 @@ public struct InlineToolMacro: ExpressionMacro {
         of node: some FreestandingMacroExpansionSyntax,
         in context: some MacroExpansionContext
     ) throws -> ExprSyntax {
-        // ---- Extract name (1st argument) ----
         let arguments = Array(node.arguments)
         guard arguments.count >= 1,
               let nameLiteral = arguments[0].expression.as(StringLiteralExprSyntax.self),
@@ -39,7 +31,6 @@ public struct InlineToolMacro: ExpressionMacro {
 
         let toolName = nameSegment.content.text
 
-        // ---- Extract description (2nd argument) ----
         guard arguments.count >= 2,
               let descLiteral = arguments[1].expression.as(StringLiteralExprSyntax.self),
               let descSegment = descLiteral.segments.first?.as(StringSegmentSyntax.self)
@@ -49,18 +40,15 @@ public struct InlineToolMacro: ExpressionMacro {
 
         let toolDescription = descSegment.content.text
 
-        // ---- Extract trailing closure ----
         guard let trailingClosure = node.trailingClosure else {
             throw InlineToolMacroError.missingClosure
         }
 
-        // ---- Parse closure parameters ----
         let (closureParams, diagnostics) = extractClosureParams(from: trailingClosure)
         if !diagnostics.isEmpty {
             throw DiagnosticsError(diagnostics: diagnostics)
         }
 
-        // ---- Build generated struct names ----
         let capitalizedName = toolName.prefix(1).uppercased() + toolName.dropFirst()
         let inputStructName = "_\(capitalizedName)Input"
         let toolStructName = "_InlineTool_\(toolName)"
@@ -86,12 +74,10 @@ public struct InlineToolMacro: ExpressionMacro {
             .map { "            \($0)" }
             .joined(separator: "\n")
 
-        // ---- Build Input struct members (8-space indent inside the struct) ----
         let inputMembers = closureParams
             .map { "        let \($0.name): \($0.swiftType)" }
             .joined(separator: "\n")
 
-        // ---- Build ToolParameter array ----
         let parametersArray: String
         if closureParams.isEmpty {
             parametersArray = "[]"
@@ -103,7 +89,6 @@ public struct InlineToolMacro: ExpressionMacro {
             parametersArray = "[\n\(entries)\n        ]"
         }
 
-        // ---- Assemble Input struct body ----
         // For an empty struct, produce `{}`. For non-empty, produce `{\n    members\n    }`.
         let inputBody: String
         if inputMembers.isEmpty {
@@ -112,7 +97,6 @@ public struct InlineToolMacro: ExpressionMacro {
             inputBody = "\n\(inputMembers)\n    "
         }
 
-        // ---- Assemble the IIFE expression ----
         let generated: ExprSyntax = """
         {
             struct \(raw: inputStructName): Codable, Sendable {\(raw: inputBody)}

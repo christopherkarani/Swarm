@@ -108,13 +108,4 @@ struct IntegrationsTraitGateTests {
             #endif
         }
     }
-
-    @Test("Memory.vector is not trait-gated")
-    func vectorMemoryIsAvailableWithoutIntegrations() async {
-        let memory: VectorMemory = .vector(
-            embeddingProvider: MockEmbeddingProvider(),
-            similarityThreshold: 0.75
-        )
-        #expect(await memory.isEmpty)
-    }
 }

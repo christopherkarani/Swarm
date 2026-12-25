@@ -6,7 +6,6 @@ import Foundation
 /// Thin imperative shell over ``PortableCompute``; same API shape and validation
 /// behavior as the Metal-backed `ScoringEngine`.
 public actor CPUScoringEngine: RelevanceScoringEngine {
-    /// Creates a CPU scoring engine.
     public init() {}
 
     /// Scores candidate chunks against a query vector, sorted by descending score.
@@ -27,7 +26,6 @@ public actor CPUScoringEngine: RelevanceScoringEngine {
         return unsorted.sorted(by: { $0.score > $1.score })
     }
 
-    /// Scores candidate chunks without sorting, preserving input order.
     public func scoreChunksUnsorted(
         query: [Float],
         chunks: [MemoryChunk],
@@ -69,7 +67,6 @@ public actor CPUScoringEngine: RelevanceScoringEngine {
         PortableCompute.topKIndices(scores: scores, k: k)
     }
 
-    /// Computes exponential recency weights with half-life decay.
     public func computeRecencyWeights(
         timestamps: [Date],
         halfLife: TimeInterval,
@@ -85,15 +82,12 @@ public actor CPUScoringEngine: RelevanceScoringEngine {
 
 /// Portable CPU attention centrality and eviction scoring engine.
 public actor CPUAttentionEngine: AttentionScoringEngine {
-    /// Creates a CPU attention engine.
     public init() {}
 
-    /// Computes centrality for each embedding within a candidate set.
     public func computeCentrality(embeddings: [[Float]]) async throws -> [Float] {
         try PortableCompute.centrality(embeddings: embeddings)
     }
 
-    /// Produces eviction scores sorted ascending (lowest — keep — first).
     public func scoreWindowForEviction(
         taskQuery: [Float],
         windowChunks: [MemoryChunk],
@@ -133,7 +127,6 @@ public actor CPUCompressionEngine: CompressionEngineProtocol {
     private let tokenCounter: any TokenCounter
     private var compressionDelegate: (any CompressionDelegate)?
 
-    /// Creates a CPU compression engine.
     public init(
         embeddingProvider: any EmbeddingProvider,
         tokenCounter: any TokenCounter,
@@ -144,7 +137,6 @@ public actor CPUCompressionEngine: CompressionEngineProtocol {
         self.compressionDelegate = compressionDelegate
     }
 
-    /// Ranks sentences in a chunk by similarity to the chunk embedding, descending.
     public func rankSentences(
         in chunk: String,
         chunkEmbedding: [Float]
@@ -168,7 +160,6 @@ public actor CPUCompressionEngine: CompressionEngineProtocol {
             .sorted(by: { $0.importance > $1.importance })
     }
 
-    /// Compresses a memory chunk to a target token budget.
     public func compress(chunk: MemoryChunk, targetTokens: Int) async throws -> MemoryChunk {
         let currentTokens = tokenCounter.count(chunk.content)
         if currentTokens <= targetTokens {
@@ -221,7 +212,6 @@ public actor CPUCompressionEngine: CompressionEngineProtocol {
         compressionDelegate = delegate
     }
 
-    /// Embeds text with this engine's embedding provider.
     public func embedForCompression(_ text: String) async throws -> [Float] {
         try await embeddingProvider.embed(text)
     }
@@ -268,7 +258,6 @@ public actor CPUConsolidationEngine: ConsolidationEngineProtocol {
         try PortableCompute.pairwiseSimilarityMatrix(embeddings: embeddings)
     }
 
-    /// Runs a full consolidation pass for the active session.
     public func consolidate(
         session _: UUID,
         episodicStore: any ConsolidationEpisodicStore,

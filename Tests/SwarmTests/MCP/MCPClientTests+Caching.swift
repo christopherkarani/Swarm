@@ -7,8 +7,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - MCPClientResourceCachingTests
-
 @Suite("MCPClient Resource Caching Tests")
 struct MCPClientResourceCachingTests {
     @Test("getAllResources caches resources with TTL")
@@ -227,21 +225,14 @@ struct MCPClientResourceCachingTests {
     @Test("closeAll clears resource cache")
     func closeAllClearsResourceCache() async throws {
         let client = MCPClient()
-
-        let server = MockMCPServer(
+        try await client.addServer(MockMCPServer(
             name: "server",
             resources: [MCPResource(uri: "file:///doc1.txt", name: "doc1.txt")]
-        )
+        ))
+        #expect(try await client.getAllResources().count == 1)
 
-        try await client.addServer(server)
-
-        // Populate cache
-        _ = try await client.getAllResources()
-
-        // Close all
         try await client.closeAll()
 
-        // Verify state is cleared
-        #expect(await client.connectedServers.isEmpty)
+        #expect(try await client.getAllResources().isEmpty)
     }
 }

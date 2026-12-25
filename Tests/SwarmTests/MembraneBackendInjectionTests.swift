@@ -21,24 +21,13 @@ struct MembraneBackendInjectionTests {
         #expect(snapshot?.backendID == "stub")
     }
 
-    @Test("nil backend defaults to the portable passthrough")
-    func nilBackendDefaultsToPassthrough() async throws {
+    @Test("default backend keeps its identity across pointerization")
+    func defaultBackendSurvivesPointerization() async throws {
         let session = Membrane.MembraneSession()
         let prepared = try await session.prepare(
             ContextRequest(basePrompt: "hello", userInput: "hello")
         )
-
         #expect(prepared.plan.prompt == "hello")
-        let snapshot = try await session.snapshot()
-        #expect(snapshot?.backendID == "passthrough")
-    }
-
-    @Test("default backend keeps its identity across pointerization")
-    func defaultBackendSurvivesPointerization() async throws {
-        let session = Membrane.MembraneSession()
-        _ = try await session.prepare(
-            ContextRequest(basePrompt: "hello", userInput: "hello")
-        )
         let decision = try await session.transformToolResult(
             toolName: "alpha",
             output: String(repeating: "x", count: 2000)

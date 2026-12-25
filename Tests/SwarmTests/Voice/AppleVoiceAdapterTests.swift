@@ -79,18 +79,4 @@ struct VoiceAppleAdapterTests {
         }
         #endif
     }
-
-    @Test("appleOnDevice is not declared on VoiceSession.swift")
-    func factoryLivesOnAppleExtension() throws {
-        let sessionSource = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("Sources/Swarm/Voice/VoiceSession.swift"),
-            encoding: .utf8
-        )
-        #expect(!sessionSource.contains("appleOnDevice"))
-    }
 }

@@ -11,8 +11,7 @@ import Foundation
 ///
 /// `MCPServerConnection` is the interface Swarm uses to talk to a remote MCP
 /// process or HTTP endpoint. Implementations include ``HTTPMCPServer`` and
-/// ``StdioMCPServer``. The historical name `MCPServer` was easy to confuse
-/// with an actual server; it remains available as a deprecated typealias.
+/// ``StdioMCPServer``.
 ///
 /// The protocol follows a lifecycle pattern where connections must be
 /// initialized before use and properly closed when no longer needed.
@@ -104,13 +103,6 @@ public protocol MCPServerConnection: Sendable {
     ///
     /// Use this property to check what features the server supports before
     /// calling related methods:
-    ///
-    /// ```swift
-    /// let caps = await server.capabilities
-    /// if caps.tools {
-    ///     let tools = try await server.listTools()
-    /// }
-    /// ```
     var capabilities: MCPCapabilities { get async }
 
     // MARK: - Lifecycle Methods
@@ -130,13 +122,6 @@ public protocol MCPServerConnection: Sendable {
     /// - Calling other methods before `initialize()` may result in undefined behavior.
     /// - After calling `close()`, you must create a new server instance rather than
     ///   re-initializing the existing one.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let server = try HTTPMCPServer(url: url, name: "my-server")
-    /// let capabilities = try await server.initialize()
-    /// print("Tools supported: \(capabilities.tools)")
-    /// ```
     func initialize() async throws -> MCPCapabilities
 
     /// Closes the connection to the MCP server.
@@ -150,14 +135,6 @@ public protocol MCPServerConnection: Sendable {
     /// - After calling `close()`, no other methods should be called on this server.
     /// - It is safe to call `close()` multiple times; subsequent calls should be no-ops.
     /// - Failing to call `close()` may leak resources or leave connections open.
-    ///
-    /// ## Example
-    /// ```swift
-    /// defer {
-    ///     try? await server.close()
-    /// }
-    /// // Use server...
-    /// ```
     func close() async throws
 
     // MARK: - Tool Methods
@@ -170,17 +147,6 @@ public protocol MCPServerConnection: Sendable {
     /// - Returns: An array of tool schemas describing available tools.
     /// - Throws: `MCPError.methodNotFound` if the server does not support tools.
     ///           `MCPError.internalError` if an error occurs while listing tools.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let tools = try await server.listTools()
-    /// for tool in tools {
-    ///     print("\(tool.name): \(tool.description)")
-    ///     for param in tool.parameters {
-    ///         print("  - \(param.name) (\(param.type)): \(param.description)")
-    ///     }
-    /// }
-    /// ```
     func listTools() async throws -> [ToolSchema]
 
     /// Calls a tool on the MCP server with the specified arguments.
@@ -204,23 +170,6 @@ public protocol MCPServerConnection: Sendable {
     /// - Throws: `MCPError.methodNotFound` if the tool does not exist.
     ///           `MCPError.invalidParams` if the arguments are invalid or missing.
     ///           `MCPError.internalError` if the tool execution fails.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let result = try await server.callTool(
-    ///     name: "search",
-    ///     arguments: [
-    ///         "query": .string("swift concurrency"),
-    ///         "limit": .int(10)
-    ///     ]
-    /// )
-    ///
-    /// if let items = result.arrayValue {
-    ///     for item in items {
-    ///         print(item)
-    ///     }
-    /// }
-    /// ```
     func callTool(name: String, arguments: [String: SendableValue]) async throws -> SendableValue
 
     // MARK: - Resource Methods
@@ -233,17 +182,6 @@ public protocol MCPServerConnection: Sendable {
     /// - Returns: An array of resource metadata objects.
     /// - Throws: `MCPError.methodNotFound` if the server does not support resources.
     ///           `MCPError.internalError` if an error occurs while listing resources.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let resources = try await server.listResources()
-    /// for resource in resources {
-    ///     print("\(resource.name) (\(resource.uri))")
-    ///     if let description = resource.description {
-    ///         print("  \(description)")
-    ///     }
-    /// }
-    /// ```
     func listResources() async throws -> [MCPResource]
 
     /// Reads the content of a resource from the MCP server.
@@ -258,18 +196,6 @@ public protocol MCPServerConnection: Sendable {
     /// - Throws: `MCPError.methodNotFound` if the resource does not exist.
     ///           `MCPError.invalidParams` if the URI is malformed.
     ///           `MCPError.internalError` if reading the resource fails.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let content = try await server.readResource(uri: "file:///config.json")
-    ///
-    /// if let text = content.text {
-    ///     print("Config contents: \(text)")
-    /// } else if let blob = content.blob {
-    ///     // Decode Base64 binary data
-    ///     let data = Data(base64Encoded: blob)
-    /// }
-    /// ```
     func readResource(uri: String) async throws -> MCPResourceContent
 }
 

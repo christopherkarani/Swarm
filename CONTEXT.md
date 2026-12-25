@@ -5,7 +5,7 @@ On-device and Linux agents: one Agent runs a conversation against an InferencePr
 ## Language
 
 **Agent**:
-A configured actor that takes a user turn and produces an AgentResult — tools, memory, guardrails, and handoffs included.
+A configured value that takes a user turn and produces an AgentResult — tools, memory, guardrails, and handoffs included.
 _Avoid_: assistant, bot, runtime (say AgentRuntime only for the protocol)
 
 **InferenceProvider**:

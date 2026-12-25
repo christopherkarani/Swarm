@@ -1,11 +1,4 @@
 // VoiceAgent — turn-based VoiceSession demo.
-//
-// --demo injects a transcript via VoiceSession.respond(to:). It does not
-// open the microphone.
-//
-// Usage:
-//   swift run VoiceAgent --demo "Hello there."
-//   swift run VoiceAgent --help
 
 import Foundation
 import Swarm

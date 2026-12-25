@@ -12,34 +12,6 @@ import Foundation
 /// This struct represents a JSON-RPC 2.0 compliant request that can be sent
 /// to an MCP server. Every request includes the protocol version, a unique
 /// identifier, the method to invoke, and optional parameters.
-///
-/// ## JSON-RPC 2.0 Compliance
-/// - `jsonrpc` is always "2.0"
-/// - `id` uniquely identifies the request for correlating responses
-/// - `method` specifies the remote procedure to call
-/// - `params` contains optional structured arguments
-///
-/// ## Example Usage
-/// ```swift
-/// // Simple request without parameters
-/// let request = try MCPRequest(method: "tools/list")
-///
-/// // Request with parameters
-/// let callRequest = try MCPRequest(
-///     method: "tools/call",
-///     params: [
-///         "name": .string("calculator"),
-///         "arguments": .dictionary(["expression": .string("2 + 2")])
-///     ]
-/// )
-///
-/// // Request with custom ID
-/// let customRequest = try MCPRequest(
-///     id: "request-001",
-///     method: "resources/read",
-///     params: ["uri": .string("file:///example.txt")]
-/// )
-/// ```
 package struct MCPRequest: Sendable, Codable, Equatable {
     // MARK: Package
 
@@ -166,24 +138,6 @@ package struct MCPRequest: Sendable, Codable, Equatable {
 /// This struct represents a JSON-RPC 2.0 compliant response received from
 /// an MCP server. A response contains either a result (on success) or an
 /// error (on failure), but never both.
-///
-/// ## JSON-RPC 2.0 Compliance
-/// - `jsonrpc` is always "2.0"
-/// - `id` matches the request that triggered this response
-/// - `result` is present on success, absent on error
-/// - `error` is present on failure, absent on success
-///
-/// ## Example Usage
-/// ```swift
-/// // Decoding a response
-/// let response = try JSONDecoder().decode(MCPResponse.self, from: data)
-///
-/// if let error = response.error {
-///     print("Error: \(error.message)")
-/// } else if let result = response.result {
-///     print("Success: \(result)")
-/// }
-/// ```
 package struct MCPResponse: Sendable, Codable, Equatable {
     // MARK: Package
 
@@ -292,8 +246,6 @@ package struct MCPResponse: Sendable, Codable, Equatable {
             )
         }
 
-        // Use private initializer that bypasses the throwing check
-        // since we've already validated above
         self.jsonrpc = jsonrpc
         self.id = id
         self.result = result

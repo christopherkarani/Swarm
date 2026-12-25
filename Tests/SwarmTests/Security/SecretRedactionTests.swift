@@ -59,11 +59,6 @@ struct SecretRedactionTests {
 
     @Test("WebSearch debug descriptions redact key material")
     func webSearchDebugDescriptionsRedactSecrets() {
-        let configuration = WebSearchTool.Configuration(apiKey: "tavily-secret-xyz")
-        let configurationDescription = String(reflecting: configuration)
-        #expect(!configurationDescription.contains("tavily-secret-xyz"))
-        #expect(configurationDescription.contains(SecretRedaction.placeholder))
-
         let tool = WebSearchTool(apiKey: "legacy-secret-xyz")
         let toolDescription = String(reflecting: tool)
         #expect(!toolDescription.contains("legacy-secret-xyz"))

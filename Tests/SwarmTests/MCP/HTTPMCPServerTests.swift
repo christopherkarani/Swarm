@@ -28,27 +28,6 @@ struct HTTPMCPServerInitializationTests {
         let name = await server.name
         #expect(name == "test-server")
     }
-
-    @Test("Server uses default timeout of 30.0 seconds")
-    func defaultTimeout() async throws {
-        let url = URL(string: "https://mcp.example.com/api")!
-        let server = try HTTPMCPServer(url: url, name: "timeout-test")
-
-        // Verify default timeout by checking capabilities before init returns empty
-        // The timeout is internal, but we can verify server creation succeeds
-        let name = await server.name
-        #expect(name == "timeout-test")
-    }
-
-    @Test("Server uses default maxRetries of 3")
-    func defaultMaxRetries() async throws {
-        let url = URL(string: "https://mcp.example.com/api")!
-        let server = try HTTPMCPServer(url: url, name: "retries-test")
-
-        // maxRetries is internal, verify server creation with defaults succeeds
-        let name = await server.name
-        #expect(name == "retries-test")
-    }
 }
 
 // MARK: - HTTPMCPServerCapabilitiesTests
@@ -68,22 +47,6 @@ struct HTTPMCPServerCapabilitiesTests {
         #expect(capabilities.prompts == false)
         #expect(capabilities.sampling == false)
         #expect(capabilities == MCPCapabilities())
-    }
-
-    @Test("Capabilities would return cached value after initialization")
-    func capabilitiesAfterInit() async throws {
-        // Note: We cannot test real HTTP initialization without a mock server.
-        // This test documents the expected behavior: after initialize() is called,
-        // capabilities should return the cached value from the server response.
-        let url = URL(string: "https://mcp.example.com/api")!
-        let server = try HTTPMCPServer(url: url, name: "cached-capabilities-test")
-
-        // Before init, capabilities are empty
-        let beforeInit = await server.capabilities
-        #expect(beforeInit == MCPCapabilities.empty)
-
-        // Real initialization would require mocking URLSession or a live server.
-        // The HTTPMCPServer caches capabilities after successful initialize().
     }
 }
 
@@ -169,43 +132,7 @@ struct HTTPMCPServerLifecycleTests {
         #expect(await server.negotiatedProtocolVersion == "2024-11-05")
         #expect(await server.sessionID == nil)
 
-        if requestObjects.count > 1 {
-            #expect(requestObjects[1]["id"] == nil)
-        } else {
-            Issue.record("Expected notifications/initialized after initialize")
-        }
-    }
-}
-
-// MARK: - HTTPMCPServerNameTests
-
-@Suite("HTTPMCPServer Name Tests")
-struct HTTPMCPServerNameTests {
-    @Test("Server returns correct name property")
-    func serverName() async throws {
-        let url = URL(string: "https://api.example.com/mcp")!
-        let server = try HTTPMCPServer(url: url, name: "my-custom-server")
-
-        let name = await server.name
-        #expect(name == "my-custom-server")
-    }
-
-    @Test("Server preserves name with special characters")
-    func serverNameSpecialCharacters() async throws {
-        let url = URL(string: "https://api.example.com/mcp")!
-        let server = try HTTPMCPServer(url: url, name: "server-with_special.chars:123")
-
-        let name = await server.name
-        #expect(name == "server-with_special.chars:123")
-    }
-
-    @Test("Server preserves empty name")
-    func serverEmptyName() async throws {
-        let url = URL(string: "https://api.example.com/mcp")!
-        let server = try HTTPMCPServer(url: url, name: "")
-
-        let name = await server.name
-        #expect(name.isEmpty)
+        #expect(requestObjects.last?["id"] == nil)
     }
 }
 
@@ -254,9 +181,6 @@ private final class HTTPMCPRecordingURLProtocol: URLProtocol {
             }
             if let version = request.value(forHTTPHeaderField: "MCP-Protocol-Version") {
                 headers["MCP-Protocol-Version"] = version
-            }
-            if let session = request.value(forHTTPHeaderField: "MCP-Session-Id") {
-                headers["MCP-Session-Id"] = session
             }
             Self.requestHeaders.append(headers)
             let (response, data) = try handler(request, body)

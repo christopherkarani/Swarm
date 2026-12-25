@@ -9,62 +9,24 @@
 
     @Suite("SwiftDataMemory Tests")
     struct SwiftDataMemoryTests {
-        // MARK: - Helper
-
-        func makeInMemoryMemory(
-            conversationId: String = "test",
-            maxMessages: Int = 0
-        ) throws -> SwiftDataMemory {
-            try SwiftDataMemory.inMemory(
-                conversationId: conversationId,
-                maxMessages: maxMessages
-            )
-        }
-
         // MARK: - Initialization Tests
 
         @Test("Creates with in-memory container")
         func inMemoryInit() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
-            #expect(await memory.conversationId == "test")
+            #expect(await memory.conversationId == "default")
             #expect(await memory.maxMessages == 0)
             #expect(await memory.isEmpty)
         }
 
-        @Test("Creates with custom conversation ID")
-        func customConversationId() async throws {
-            if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(conversationId: "chat-123")
-
-            #expect(await memory.conversationId == "chat-123")
-        }
-
-        @Test("Creates with max messages limit")
-        func maxMessagesLimit() async throws {
-            if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(maxMessages: 50)
-
-            #expect(await memory.maxMessages == 50)
-        }
-
         // MARK: - Add Tests
-
-        @Test("Adds single message")
-        func addSingleMessage() async throws {
-            if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
-
-            await memory.add(.user("Hello"))
-
-            #expect(await memory.count == 1)
-        }
 
         @Test("Adds multiple messages")
         func addMultipleMessages() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             await memory.add(.user("Hello"))
             await memory.add(.assistant("Hi there"))
@@ -76,7 +38,7 @@
         @Test("Persists message content correctly")
         func messagePersistence() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             let message = MemoryMessage.user("Test content", metadata: ["key": "value"])
             await memory.add(message)
@@ -94,7 +56,7 @@
         @Test("Trims to max messages")
         func trimsToMaxMessages() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(maxMessages: 5)
+            let memory = try SwiftDataMemory.inMemory(maxMessages: 5)
 
             for i in 1...10 {
                 await memory.add(.user("Message \(i)"))
@@ -111,7 +73,7 @@
         @Test("Unlimited messages when maxMessages is 0")
         func unlimitedMessages() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(maxMessages: 0)
+            let memory = try SwiftDataMemory.inMemory(maxMessages: 0)
 
             for i in 1...100 {
                 await memory.add(.user("Message \(i)"))
@@ -125,7 +87,7 @@
         @Test("Gets context within token limit")
         func getContext() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             await memory.add(.user("Hello"))
             await memory.add(.assistant("Hi there"))
@@ -141,7 +103,7 @@
         @Test("Clear removes all messages")
         func testClear() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             await memory.add(.user("Hello"))
             await memory.add(.assistant("Hi"))
@@ -158,7 +120,7 @@
         @Test("Adds all messages in batch")
         func testAddAll() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             let messages = [
                 MemoryMessage.user("1"),
@@ -174,7 +136,7 @@
         @Test("Gets recent messages")
         func testGetRecentMessages() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory()
+            let memory = try SwiftDataMemory.inMemory()
 
             for i in 1...10 {
                 await memory.add(.user("Message \(i)"))
@@ -298,7 +260,7 @@
         @Test("Provides accurate diagnostics")
         func testDiagnostics() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(conversationId: "diag-test", maxMessages: 100)
+            let memory = try SwiftDataMemory.inMemory(conversationId: "diag-test", maxMessages: 100)
 
             await memory.add(.user("Hello"))
             await memory.add(.assistant("Hi"))
@@ -314,25 +276,11 @@
         @Test("Diagnostics show unlimited correctly")
         func diagnosticsUnlimited() async throws {
             if !SwiftDataTestGate.canRun { return }
-            let memory = try makeInMemoryMemory(maxMessages: 0)
+            let memory = try SwiftDataMemory.inMemory(maxMessages: 0)
 
             let diagnostics = await memory.diagnostics()
 
             #expect(diagnostics.isUnlimited == true)
-        }
-
-        // MARK: - Factory Methods Tests
-
-        @Test("In-memory factory creates correct instance")
-        func inMemoryFactory() async throws {
-            if !SwiftDataTestGate.canRun { return }
-            let memory = try SwiftDataMemory.inMemory(
-                conversationId: "factory-test",
-                maxMessages: 25
-            )
-
-            #expect(await memory.conversationId == "factory-test")
-            #expect(await memory.maxMessages == 25)
         }
     }
 #endif

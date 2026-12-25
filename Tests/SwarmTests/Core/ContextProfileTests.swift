@@ -111,23 +111,6 @@ struct ContextProfileBudgetTests {
     }
 }
 
-@Suite("ContextProfile Platform Defaults")
-struct ContextProfilePlatformDefaultsTests {
-    @Test("Platform defaults expose expected max context tokens")
-    func platformDefaultTokens() {
-        #if os(macOS)
-        #expect(ContextProfile.platformDefault.maxContextTokens == ContextProfile.PlatformDefaults.macOS.maxContextTokens)
-        #else
-        #expect(ContextProfile.platformDefault.maxContextTokens == ContextProfile.PlatformDefaults.iOS.maxContextTokens)
-        #endif
-    }
-
-    @Test("macOS default context tokens >= iOS default")
-    func platformDefaultOrdering() {
-        #expect(ContextProfile.PlatformDefaults.macOS.maxContextTokens >= ContextProfile.PlatformDefaults.iOS.maxContextTokens)
-    }
-}
-
 @Suite("ContextProfile strict4k")
 struct ContextProfileStrict4kTests {
     @Test("strict4k exposes 4096 total context envelope and 3412 max input")

@@ -208,7 +208,7 @@ struct WaxMemoryTests {
     }
 }
 
-private func makeTemporaryWaxURL() throws -> URL {
+func makeTemporaryWaxURL() throws -> URL {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "swarm-wax-memory-tests-\(UUID().uuidString)",
         isDirectory: true

@@ -1,4 +1,3 @@
-#if SWARM_MACROS
 import Foundation
 import Swarm
 import SwarmTesting
@@ -108,4 +107,3 @@ struct UsingSwarmTests {
         #expect(await model.requests.last?.text.contains("I am Ada.") == true)
     }
 }
-#endif

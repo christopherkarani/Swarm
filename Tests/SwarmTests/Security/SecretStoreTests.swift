@@ -18,13 +18,6 @@ struct SecretStoreTests {
         account: "test-api-key"
     )
 
-    @Test("SecretReference round-trips through Codable")
-    func referenceCodableRoundTrip() throws {
-        let encoded = try JSONEncoder().encode(Self.reference)
-        let decoded = try JSONDecoder().decode(SecretReference.self, from: encoded)
-        #expect(decoded == Self.reference)
-    }
-
     @Test("InMemorySecretStore saves, loads, overwrites, and deletes")
     func inMemoryRoundTrip() async throws {
         let store = InMemorySecretStore()

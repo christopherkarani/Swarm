@@ -48,12 +48,6 @@ public enum ToolRegistryError: Error, Sendable {
 /// )
 /// ```
 ///
-/// ## Thread Safety
-///
-/// `ToolRegistry` is an actor, ensuring all operations are thread-safe.
-/// All mutating methods (`register`, `unregister`) and even read-only
-/// methods (`tool(named:)`, `allTools`) must be called with `await`.
-///
 /// - SeeAlso: ``AnyJSONTool``, ``Tool``
 public actor ToolRegistry {
     /// Gets all registered tools.
@@ -206,7 +200,6 @@ public actor ToolRegistry {
         context: AgentContext? = nil,
         observer: (any AgentObserver)? = nil
     ) async throws -> SendableValue {
-        // Check for cancellation before proceeding
         try Task.checkCancellation()
 
         guard let tool = tools[name] else {
@@ -220,19 +213,16 @@ public actor ToolRegistry {
         // Normalize arguments (defaults + coercion) before guardrails/execution.
         let normalizedArguments = try tool.normalizeArguments(arguments)
 
-        // Create a single GuardrailRunner instance for both input and output guardrails
         let runner = GuardrailRunner()
         let data = ToolGuardrailData(tool: tool, arguments: normalizedArguments, agent: agent, context: context)
 
         do {
-            // Run input guardrails
             if !tool.inputGuardrails.isEmpty {
                 _ = try await runner.runToolInputGuardrails(tool.inputGuardrails, data: data)
             }
 
             let result = try await tool.execute(arguments: normalizedArguments)
 
-            // Run output guardrails
             if !tool.outputGuardrails.isEmpty {
                 _ = try await runner.runToolOutputGuardrails(tool.outputGuardrails, data: data, output: result)
             }

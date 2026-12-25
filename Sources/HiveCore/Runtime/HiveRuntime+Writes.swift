@@ -58,9 +58,7 @@ extension HiveRuntime {
         var bytes = Data()
         bytes.append(contentsOf: "HINT1".utf8)
         bytes.append(contentsOf: winningTaskID.rawValue.utf8)
-        let hash = HiveSHA256.hash(data: bytes)
-        let hex = hash.compactMap { String(format: "%02x", $0) }.joined()
-        return HiveInterruptID(hex)
+        return HiveInterruptID(HiveSHA256.hex(data: bytes))
     }
 
     func applyExternalWrites(

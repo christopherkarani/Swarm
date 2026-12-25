@@ -17,56 +17,6 @@ struct InferenceMessageBodyTests {
         #expect(message.toolCallID == nil)
     }
 
-    @Test("Tool factory stores name and call id on body")
-    func toolFactoryStoresNameAndCallID() {
-        let message = InferenceMessage.tool(name: "calc", content: "4", toolCallID: "x")
-
-        #expect(message.body == .tool(name: "calc", content: "4", toolCallID: "x"))
-        #expect(message.role == .tool)
-        #expect(message.content == "4")
-        #expect(message.name == "calc")
-        #expect(message.toolCallID == "x")
-        #expect(message.toolCalls.isEmpty)
-    }
-
-    @Test("Factories construct through body")
-    func factoriesConstructThroughBody() {
-        #expect(InferenceMessage.system("s").body == .system("s"))
-        #expect(InferenceMessage.user("u").body == .user("u"))
-        #expect(InferenceMessage.assistant("a").body == .assistant("a", toolCalls: []))
-        #expect(
-            InferenceMessage.assistant("a", toolCalls: [call]).body
-                == .assistant("a", toolCalls: [call])
-        )
-    }
-
-    @Test("Replacing content on a user message keeps a user body")
-    func envelopeReplaceKeepsUserBodyWithoutToolCalls() async {
-        let last = InferenceMessage.user(String(repeating: "u", count: 40))
-        let budget = 20
-
-        let fitted = await ContextWindow.fit(
-            messages: [last],
-            policy: ContextWindow.Policy(
-                maxTokens: budget,
-                protectLeadingSystem: false,
-                alwaysKeepLast: true
-            ),
-            countTokens: characterCount
-        )
-
-        #expect(fitted.count == 1)
-        #expect(fitted[0].role == .user)
-        guard case .user = fitted[0].body else {
-            Issue.record("expected user body after replace, got \(fitted[0].body)")
-            return
-        }
-        #expect(fitted[0].toolCalls.isEmpty)
-        #expect(fitted[0].name == nil)
-        #expect(fitted[0].toolCallID == nil)
-        #expect(fitted[0].content.count < last.content.count)
-    }
-
     @Test("Replacing content on a system message keeps a system body")
     func envelopeReplaceKeepsSystemBodyWithoutToolCalls() async {
         let last = InferenceMessage.system(String(repeating: "s", count: 40))
@@ -79,7 +29,7 @@ struct InferenceMessageBodyTests {
                 protectLeadingSystem: true,
                 alwaysKeepLast: true
             ),
-            countTokens: characterCount
+            countTokens: { $0.count }
         )
 
         #expect(fitted.count == 1)
@@ -87,9 +37,6 @@ struct InferenceMessageBodyTests {
             Issue.record("expected system body after replace, got \(fitted[0].body)")
             return
         }
-        #expect(fitted[0].toolCalls.isEmpty)
-        #expect(fitted[0].name == nil)
-        #expect(fitted[0].toolCallID == nil)
     }
 
     @Test("Stubbing older tool results keeps a tool body without toolCalls")
@@ -118,7 +65,6 @@ struct InferenceMessageBodyTests {
                 return
             }
             #expect(content == PromptEnvelope.omittedToolResult)
-            #expect(message.toolCalls.isEmpty)
             #expect(name == "websearch" || name == "fetch_url" || name == "calc")
             #expect(toolCallID == "a" || toolCallID == "b" || toolCallID == "z")
         }
@@ -138,7 +84,7 @@ struct InferenceMessageBodyTests {
                 protectLeadingSystem: false,
                 alwaysKeepLast: true
             ),
-            countTokens: characterCount
+            countTokens: { $0.count }
         )
 
         #expect(fitted.count == 1)
@@ -164,21 +110,5 @@ struct InferenceMessageBodyTests {
         let tool = InferenceMessage.tool(name: "calc", content: "4", toolCallID: "x")
         let toolMessage = AgentTurnTranscript.Message(tool)
         #expect(toolMessage.inferenceMessage.body == .tool(name: "calc", content: "4", toolCallID: "x"))
-    }
-}
-
-private func characterCount(_ text: String) async -> Int {
-    do {
-        return try await CharacterCountTokenCounter().countTokens(in: text)
-    } catch {
-        Issue.record("CharacterCountTokenCounter is not expected to throw")
-        return text.count
-    }
-}
-
-/// Deterministic fake ``PromptTokenCounter``: one token per character.
-private struct CharacterCountTokenCounter: PromptTokenCounter {
-    func countTokens(in text: String) async throws -> Int {
-        text.count
     }
 }

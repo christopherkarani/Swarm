@@ -1,10 +1,6 @@
 // ConversationHistoryRendererTests.swift
 // SwarmTests
 //
-// All flatten sites delegate to ConversationHistoryRenderer. The mixed-history
-// goldens below were captured from main (`InferenceMessage.flattenPrompt` and
-// `FoundationModelsPromptFlattening.flatten`) so old-vs-new equivalence is
-// pinned by literal, not by comparing the new code against itself.
 
 import Foundation
 @testable import Swarm
@@ -27,7 +23,6 @@ struct ConversationHistoryRendererTests {
         ]
     }
 
-    /// `flattenPrompt(mixedHistory)` on main.
     private var bracketedMixedGolden: String {
         [
             "[System]: Be brief.",
@@ -40,7 +35,6 @@ struct ConversationHistoryRendererTests {
         ].joined(separator: "\n\n")
     }
 
-    /// `flatten(mixedHistory, tools: [], options: .default)` on main.
     private var plainMixedGolden: String {
         [
             "System: Be brief.",

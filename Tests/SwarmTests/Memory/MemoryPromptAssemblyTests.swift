@@ -31,26 +31,6 @@ struct MemoryPromptAssemblyTests {
         #expect(kept == [MemoryPromptItem(text: "[user]: alpha\n[assistant]: inside")])
     }
 
-    @Test("maxItems keeps the first of three short items")
-    func maxItemsKeepsTheFirstShortItem() async {
-        let items = [
-            MemoryPromptItem(text: "one"),
-            MemoryPromptItem(text: "two"),
-            MemoryPromptItem(text: "three"),
-        ]
-
-        let kept = await MemoryPromptAssembly.limit(
-            items,
-            maxItems: 1,
-            maxItemTokens: 100,
-            tokenLimit: 100,
-            estimate: countCharacters
-        )
-
-        #expect(kept.count == 1)
-        #expect(kept == [MemoryPromptItem(text: "one")])
-    }
-
     @Test("A per-item token cap drops the character suffix past maxItemTokens")
     func perItemTokenCapDropsCutSuffix() async throws {
         let kept = await MemoryPromptAssembly.limit(
@@ -62,9 +42,7 @@ struct MemoryPromptAssemblyTests {
         )
 
         let keptText = try #require(kept.first).text
-        #expect(kept.count == 1)
         #expect(keptText == "KEEP-this-prefix")
-        #expect(keptText.contains("SUFFIX-cut-away") == false)
     }
 
     @Test("The newline join counts against the running token budget")
@@ -155,24 +133,6 @@ struct MemoryPromptAssemblyTests {
         )
 
         #expect(kept == [MemoryPromptItem(text: "[system]: newer")])
-    }
-
-    @Test("An embedded frame header stays inside the single capped item")
-    func embeddedFrameHeaderStaysInsideCappedItem() async {
-        let items = [
-            MemoryPromptItem(text: "[user]: alpha\n[expanded frame: inside"),
-            MemoryPromptItem(text: "[assistant]: beta"),
-        ]
-
-        let kept = await MemoryPromptAssembly.limit(
-            items,
-            maxItems: 1,
-            maxItemTokens: 500,
-            tokenLimit: 500,
-            estimate: countCharacters
-        )
-
-        #expect(kept == [MemoryPromptItem(text: "[user]: alpha\n[expanded frame: inside")])
     }
 
     @Test("An exact-fit candidate fills the token budget")

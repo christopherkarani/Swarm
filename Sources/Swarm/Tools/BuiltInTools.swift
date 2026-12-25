@@ -141,7 +141,6 @@ public struct DateTimeTool: AnyJSONTool, Sendable {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
 
-        // Set timezone if specified
         if let tzId = timezoneId {
             if let tz = TimeZone(identifier: tzId) {
                 formatter.timeZone = tz
@@ -153,7 +152,6 @@ public struct DateTimeTool: AnyJSONTool, Sendable {
             }
         }
 
-        // Handle format
         switch formatString.lowercased() {
         case "full":
             formatter.dateStyle = .full
@@ -173,7 +171,6 @@ public struct DateTimeTool: AnyJSONTool, Sendable {
         case "unix":
             return .double(now.timeIntervalSince1970)
         default:
-            // Custom format string
             formatter.dateFormat = formatString
         }
 
@@ -338,9 +335,6 @@ public struct StringTool: AnyJSONTool, Sendable {
 
 // MARK: - WebSearchTool
 
-/// A tool that performs web searches using the Tavily API.
-///
-/// Requires a Tavily API key.
 public extension WebSearchTool {
     /// Initializer for use as a built-in tool with an environment-provided key.
     static func fromEnvironment() -> WebSearchTool {

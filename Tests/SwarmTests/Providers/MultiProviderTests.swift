@@ -7,9 +7,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - SimpleMockProvider
-
-/// A simple mock provider for testing routing logic.
 actor SimpleMockProvider: InferenceProvider {
     let name: String
     private(set) var generateCalls: [String] = []
@@ -60,8 +57,6 @@ actor SimpleMockProvider: InferenceProvider {
         )
     }
 }
-
-// MARK: - MultiProviderRegistrationTests
 
 @Suite("MultiProvider Registration Tests")
 struct MultiProviderRegistrationTests {
@@ -123,80 +118,31 @@ struct MultiProviderRegistrationTests {
         #expect(await multiProvider.providerCount == 1)
     }
 
-    @Test("register empty prefix throws")
-    func registerEmptyPrefixThrows() async throws {
+    @Test("register empty or whitespace prefix throws", arguments: ["", "   "])
+    func registerEmptyPrefixThrows(prefix: String) async throws {
         let defaultProvider = SimpleMockProvider(name: "default")
         let multiProvider = MultiProvider(defaultProvider: defaultProvider)
 
         await #expect(throws: MultiProviderError.emptyPrefix) {
-            try await multiProvider.register(prefix: "", provider: SimpleMockProvider(name: "test"))
-        }
-    }
-
-    @Test("register whitespace prefix throws")
-    func registerWhitespacePrefixThrows() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        await #expect(throws: MultiProviderError.emptyPrefix) {
-            try await multiProvider.register(prefix: "   ", provider: SimpleMockProvider(name: "test"))
+            try await multiProvider.register(prefix: prefix, provider: SimpleMockProvider(name: "test"))
         }
     }
 }
 
-// MARK: - MultiProviderModelParsingTests
-
 @Suite("MultiProvider Model Parsing Tests")
 struct MultiProviderModelParsingTests {
-    @Test("parses anthropic prefix correctly")
-    func parsesAnthropicPrefix() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        let anthropicProvider = SimpleMockProvider(name: "anthropic")
-        try await multiProvider.register(prefix: "anthropic", provider: anthropicProvider)
-
-        await multiProvider.setModel("anthropic/claude-3")
-        let response = try await multiProvider.generate(prompt: "Test", options: .default)
-
-        #expect(response == "Response from anthropic")
-    }
-
-    @Test("no prefix uses default provider")
-    func noPrefixUsesDefault() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
+    @Test("Model names without a registered provider use the default", arguments: [
+        "gpt-4", "/model", "prefix/", "unknown/model",
+    ])
+    func unregisteredModelUsesDefault(_ model: String) async throws {
+        let multiProvider = MultiProvider(defaultProvider: SimpleMockProvider(name: "default"))
         try await multiProvider.register(prefix: "anthropic", provider: SimpleMockProvider(name: "anthropic"))
 
-        await multiProvider.setModel("gpt-4")
+        await multiProvider.setModel(model)
         let response = try await multiProvider.generate(prompt: "Test", options: .default)
 
         #expect(response == "Response from default")
     }
-
-    @Test("empty prefix in model uses default")
-    func emptyPrefixInModelUsesDefault() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        await multiProvider.setModel("/model")
-        let response = try await multiProvider.generate(prompt: "Test", options: .default)
-
-        #expect(response == "Response from default")
-    }
-
-    @Test("empty model name uses default")
-    func emptyModelNameUsesDefault() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        await multiProvider.setModel("prefix/")
-        let response = try await multiProvider.generate(prompt: "Test", options: .default)
-
-        #expect(response == "Response from default")
-    }
-
     @Test("case insensitive prefix")
     func caseInsensitivePrefix() async throws {
         let defaultProvider = SimpleMockProvider(name: "default")
@@ -226,35 +172,8 @@ struct MultiProviderModelParsingTests {
     }
 }
 
-// MARK: - MultiProviderRoutingTests
-
 @Suite("MultiProvider Routing Tests")
 struct MultiProviderRoutingTests {
-    @Test("routes to registered provider")
-    func routesToRegisteredProvider() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        let openaiProvider = SimpleMockProvider(name: "openai")
-        try await multiProvider.register(prefix: "openai", provider: openaiProvider)
-
-        await multiProvider.setModel("openai/gpt-4")
-        let response = try await multiProvider.generate(prompt: "Test", options: .default)
-
-        #expect(response == "Response from openai")
-    }
-
-    @Test("falls back for unregistered prefix")
-    func fallsBackForUnregisteredPrefix() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        await multiProvider.setModel("unknown/model")
-        let response = try await multiProvider.generate(prompt: "Test", options: .default)
-
-        #expect(response == "Response from default")
-    }
-
     @Test("falls back when no model set")
     func fallsBackWhenNoModelSet() async throws {
         let defaultProvider = SimpleMockProvider(name: "default")
@@ -266,65 +185,24 @@ struct MultiProviderRoutingTests {
     }
 }
 
-// MARK: - MultiProviderModelSelectionTests
-
 @Suite("MultiProvider Model Selection Tests")
 struct MultiProviderModelSelectionTests {
-    @Test("setModel sets current model")
-    func setModelSetsCurrentModel() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        await multiProvider.setModel("anthropic/claude-3")
-
-        let model = await multiProvider.model
-        #expect(model == "anthropic/claude-3")
-    }
-
-    @Test("model property returns nil initially")
-    func modelPropertyReturnsNilInitially() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        let model = await multiProvider.model
-        #expect(model == nil)
-    }
-
     @Test("clearModel clears current model")
     func clearModelClearsCurrentModel() async throws {
         let defaultProvider = SimpleMockProvider(name: "default")
         let multiProvider = MultiProvider(defaultProvider: defaultProvider)
 
+        #expect(await multiProvider.model == nil)
         await multiProvider.setModel("test/model")
-        #expect(await multiProvider.model != nil)
+        #expect(await multiProvider.model == "test/model")
 
         await multiProvider.clearModel()
         #expect(await multiProvider.model == nil)
     }
 }
 
-// MARK: - MultiProviderUtilityTests
-
 @Suite("MultiProvider Utility Tests")
 struct MultiProviderUtilityTests {
-    @Test("hasProvider returns true for registered")
-    func hasProviderReturnsTrueForRegistered() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        try await multiProvider.register(prefix: "test", provider: SimpleMockProvider(name: "test"))
-
-        #expect(await multiProvider.hasProvider(for: "test") == true)
-    }
-
-    @Test("hasProvider returns false for unregistered")
-    func hasProviderReturnsFalseForUnregistered() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        #expect(await multiProvider.hasProvider(for: "unknown") == false)
-    }
-
     @Test("provider(for:) returns registered provider")
     func providerForReturnsRegisteredProvider() async throws {
         let defaultProvider = SimpleMockProvider(name: "default")
@@ -333,8 +211,8 @@ struct MultiProviderUtilityTests {
         let testProvider = SimpleMockProvider(name: "test")
         try await multiProvider.register(prefix: "test", provider: testProvider)
 
-        let retrieved = await multiProvider.provider(for: "test")
-        #expect(retrieved != nil)
+        let retrieved = await multiProvider.provider(for: "test") as? SimpleMockProvider
+        #expect(retrieved === testProvider)
     }
 
     @Test("provider(for:) returns nil for unregistered")
@@ -345,18 +223,7 @@ struct MultiProviderUtilityTests {
         let retrieved = await multiProvider.provider(for: "unknown")
         #expect(retrieved == nil)
     }
-
-    @Test("description contains MultiProvider")
-    func descriptionContainsExpectedInfo() async throws {
-        let defaultProvider = SimpleMockProvider(name: "default")
-        let multiProvider = MultiProvider(defaultProvider: defaultProvider)
-
-        let description = multiProvider.description
-        #expect(description.contains("MultiProvider"))
-    }
 }
-
-// MARK: - MultiProviderErrorTests
 
 @Suite("MultiProviderError Tests")
 struct MultiProviderErrorTests {
@@ -378,8 +245,6 @@ struct MultiProviderErrorTests {
         #expect(error.errorDescription?.contains("bad-format") == true)
     }
 }
-
-// MARK: - MultiProviderInferenceProviderTests
 
 @Suite("MultiProvider InferenceProvider Tests")
 struct MultiProviderInferenceProviderTests {
@@ -417,8 +282,6 @@ struct MultiProviderInferenceProviderTests {
         #expect(response.content == "Tool response from openai")
     }
 }
-
-// MARK: - RecordingStructuredMockProvider
 
 /// Child provider that records native `generateStructured` so MultiProvider
 /// forwarding can be distinguished from the protocol prompt-fallback path.
@@ -470,11 +333,9 @@ actor RecordingStructuredMockProvider: InferenceProvider {
     }
 }
 
-// MARK: - MultiProviderStructuredOutputTests
-
 @Suite("MultiProvider generateStructured forwarding")
 struct MultiProviderStructuredOutputTests {
-    @Test("generateStructured(messages:) forwards to the routed child (AC-005)")
+    @Test("generateStructured(messages:) forwards to the routed child")
     func generateStructuredMessagesForwardsToRoutedChild() async throws {
         let defaultProvider = RecordingStructuredMockProvider(name: "default")
         let child = RecordingStructuredMockProvider(name: "native")
@@ -500,7 +361,7 @@ struct MultiProviderStructuredOutputTests {
         #expect(await defaultProvider.generateCalls.isEmpty)
     }
 
-    @Test("generateStructured(prompt:) forwards to the routed child (AC-005)")
+    @Test("generateStructured(prompt:) forwards to the routed child")
     func generateStructuredPromptForwardsToRoutedChild() async throws {
         let defaultProvider = RecordingStructuredMockProvider(name: "default")
         let child = RecordingStructuredMockProvider(name: "openai")

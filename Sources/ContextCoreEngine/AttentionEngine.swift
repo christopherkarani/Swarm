@@ -32,11 +32,6 @@ public actor AttentionEngine: AttentionScoringEngine {
         self.crossAttentionPipeline = try self.device.makeComputePipelineState(function: crossAttentionFunction)
     }
 
-    /// Computes centrality for each embedding within a candidate set.
-    ///
-    /// - Parameter embeddings: Candidate embeddings.
-    /// - Returns: Centrality score for each embedding.
-    /// - Throws: ``ContextCoreError/dimensionMismatch(expected:got:)`` for inconsistent dimensions.
     public func computeCentrality(
         embeddings: [[Float]]
     ) async throws -> [Float] {
@@ -93,15 +88,6 @@ public actor AttentionEngine: AttentionScoringEngine {
         return output
     }
 
-    /// Produces eviction scores by combining relevance and centrality.
-    ///
-    /// - Parameters:
-    ///   - taskQuery: Query embedding.
-    ///   - windowChunks: Candidate chunks already in the window.
-    ///   - relevanceWeight: Relevance contribution.
-    ///   - centralityWeight: Centrality contribution.
-    /// - Returns: Chunks sorted by ascending eviction score (lowest first).
-    /// - Throws: ``ContextCoreError/dimensionMismatch(expected:got:)`` for inconsistent dimensions.
     public func scoreWindowForEviction(
         taskQuery: [Float],
         windowChunks: [MemoryChunk],

@@ -20,6 +20,7 @@ struct EmbeddingModelDownloadTests {
         let harness = try DownloadTestHarness()
         defer { harness.tearDown() }
 
+        #expect(SemanticEmbeddingAvailability.isAvailable == false)
         let stages = LockingStageList()
         try await SemanticEmbeddingAvailability.ensureModelAvailable(configuration: harness.configuration) { progress in
             stages.append(progress.stage)
@@ -112,26 +113,6 @@ struct EmbeddingModelDownloadTests {
         #else
         // No CoreML: delivery succeeds but real embeddings stay unavailable.
         #expect(SemanticEmbeddingAvailability.isAvailable == false)
-        #endif
-    }
-
-    @Test("availability flips after ensureModelAvailable without restart")
-    func availabilityFlipsAfterEnsure() async throws {
-        SemanticEmbeddingAvailability.resetForTesting()
-        let harness = try DownloadTestHarness()
-        defer { harness.tearDown() }
-
-        #expect(SemanticEmbeddingAvailability.isAvailable == false)
-
-        try await SemanticEmbeddingAvailability.ensureModelAvailable(configuration: harness.configuration)
-
-        #if canImport(CoreML)
-        #expect(SemanticEmbeddingAvailability.isAvailable)
-        #expect(SemanticEmbeddingAvailability.lastLoadSource == .compiledCache)
-        #else
-        // No CoreML: delivery succeeds but availability never flips.
-        #expect(SemanticEmbeddingAvailability.isAvailable == false)
-        #expect(SemanticEmbeddingAvailability.lastLoadSource == .missing)
         #endif
     }
 

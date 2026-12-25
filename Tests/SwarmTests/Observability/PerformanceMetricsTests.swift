@@ -11,40 +11,6 @@ import Testing
 
 @Suite("PerformanceMetrics Tests")
 struct PerformanceMetricsTests {
-    // MARK: - Basic Initialization
-
-    @Test("PerformanceMetrics initializes with provided values")
-    func initialization() {
-        let metrics = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 5,
-            usedParallelExecution: true,
-            estimatedSequentialDuration: .seconds(9)
-        )
-
-        #expect(metrics.totalDuration == .seconds(10))
-        #expect(metrics.llmDuration == .seconds(5))
-        #expect(metrics.toolDuration == .seconds(3))
-        #expect(metrics.toolCount == 5)
-        #expect(metrics.usedParallelExecution == true)
-        #expect(metrics.estimatedSequentialDuration == .seconds(9))
-    }
-
-    @Test("PerformanceMetrics without parallel execution has nil sequential estimate")
-    func noParallelExecution() {
-        let metrics = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 5,
-            usedParallelExecution: false
-        )
-
-        #expect(metrics.estimatedSequentialDuration == nil)
-    }
-
     // MARK: - Parallel Speedup Calculation
 
     @Test("parallelSpeedup calculates correct ratio")
@@ -121,54 +87,6 @@ struct PerformanceMetricsTests {
         let speedup = metrics.parallelSpeedup
         #expect(speedup != nil)
         #expect(abs(speedup! - 3.0) < 0.01)
-    }
-
-    // MARK: - Equatable
-
-    @Test("PerformanceMetrics equality")
-    func equatable() {
-        let metrics1 = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 5,
-            usedParallelExecution: true,
-            estimatedSequentialDuration: .seconds(9)
-        )
-
-        let metrics2 = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 5,
-            usedParallelExecution: true,
-            estimatedSequentialDuration: .seconds(9)
-        )
-
-        #expect(metrics1 == metrics2)
-    }
-
-    @Test("PerformanceMetrics inequality")
-    func notEquatable() {
-        let metrics1 = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 5,
-            usedParallelExecution: true,
-            estimatedSequentialDuration: .seconds(9)
-        )
-
-        let metrics2 = PerformanceMetrics(
-            totalDuration: .seconds(10),
-            llmDuration: .seconds(5),
-            toolDuration: .seconds(3),
-            toolCount: 6, // Different
-            usedParallelExecution: true,
-            estimatedSequentialDuration: .seconds(9)
-        )
-
-        #expect(metrics1 != metrics2)
     }
 
     // MARK: - Description

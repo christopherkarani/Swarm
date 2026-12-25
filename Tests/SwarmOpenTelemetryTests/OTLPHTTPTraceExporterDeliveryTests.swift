@@ -418,7 +418,7 @@ private func makeSpan(name: String) throws -> SpanData {
     return try #require(recorder.spans.first)
 }
 
-private func spanNames(in payload: Data) throws -> [String] {
+func spanNames(in payload: Data) throws -> [String] {
     let json = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
     let resourceSpans = try #require(json["resourceSpans"] as? [[String: Any]])
     var names: [String] = []

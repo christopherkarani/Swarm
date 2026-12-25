@@ -4,14 +4,10 @@
 import Foundation
 import HiveCore
 
-// MARK: - EventSchemaVersion
-
 enum EventSchemaVersion: Sendable {
     static let metadataKey = "hive.eventSchemaVersion"
     static let current = "hsw.v1"
 }
-
-// MARK: - HiveCheckpointQueryCapability
 
 enum HiveCheckpointQueryCapability: Sendable, Equatable {
     case unavailable
@@ -19,16 +15,12 @@ enum HiveCheckpointQueryCapability: Sendable, Equatable {
     case queryable
 }
 
-// MARK: - HiveStateSnapshotSource
-
 enum HiveStateSnapshotSource: Sendable, Equatable {
     case memory
     case checkpoint
     case memoryAndCheckpoint
     case trackerOnly
 }
-
-// MARK: - GraphRuntimeFrontierSummary
 
 struct GraphRuntimeFrontierSummary: Sendable, Equatable {
     struct Entry: Sendable, Equatable {
@@ -58,8 +50,6 @@ struct GraphRuntimeFrontierSummary: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveRuntimeChannelStateSummary
-
 struct HiveRuntimeChannelStateSummary: Sendable, Equatable {
     struct Entry: Sendable, Equatable {
         let channelID: HiveChannelID
@@ -80,8 +70,6 @@ struct HiveRuntimeChannelStateSummary: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveRuntimeInterruptionSummary
-
 struct HiveRuntimeInterruptionSummary<Schema: HiveSchema>: Sendable, Equatable {
     let interruptID: HiveInterruptID
     let payloadHash: String?
@@ -91,8 +79,6 @@ struct HiveRuntimeInterruptionSummary<Schema: HiveSchema>: Sendable, Equatable {
         self.payloadHash = payloadHash
     }
 }
-
-// MARK: - GraphRuntimeStateSnapshot
 
 struct GraphRuntimeStateSnapshot<Schema: HiveSchema>: Sendable, Equatable {
     let threadID: HiveThreadID
@@ -128,8 +114,6 @@ struct GraphRuntimeStateSnapshot<Schema: HiveSchema>: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveCanonicalEventRecord
-
 struct HiveCanonicalEventRecord: Sendable, Codable, Equatable {
     let eventIndex: UInt64
     let stepIndex: Int?
@@ -155,8 +139,6 @@ struct HiveCanonicalEventRecord: Sendable, Codable, Equatable {
     }
 }
 
-// MARK: - HiveCanonicalTranscript
-
 struct HiveCanonicalTranscript: Sendable, Codable, Equatable {
     let schemaVersion: String
     let events: [HiveCanonicalEventRecord]
@@ -166,8 +148,6 @@ struct HiveCanonicalTranscript: Sendable, Codable, Equatable {
         self.events = events
     }
 }
-
-// MARK: - HiveDeterminismDiff
 
 struct HiveDeterminismDiff: Sendable, Equatable {
     let path: String
@@ -181,22 +161,16 @@ struct HiveDeterminismDiff: Sendable, Equatable {
     }
 }
 
-// MARK: - HiveTranscriptCompatibilityError
-
 enum HiveTranscriptCompatibilityError: Error, Sendable, Equatable {
     case missingSchemaVersion(eventIndex: Int)
     case incompatibleSchemaVersion(expected: String, found: String, eventIndex: Int)
 }
-
-// MARK: - HiveCancelCheckpointResolution
 
 enum HiveCancelCheckpointResolution: Sendable, Equatable {
     case notCancelled
     case cancelledWithoutCheckpoint(latestCheckpointID: HiveCheckpointID?)
     case cancelledAfterCheckpointSaved(checkpointID: HiveCheckpointID)
 }
-
-// MARK: - HiveDeterminism
 
 enum HiveDeterminism {
     // MARK: Internal
@@ -662,14 +636,10 @@ enum HiveDeterminism {
     }
 }
 
-// MARK: - HiveTranscriptHashProjection
-
 private struct HiveTranscriptHashProjection: Codable, Sendable, Equatable {
     let schemaVersion: String
     let events: [HiveTranscriptHashEventRecord]
 }
-
-// MARK: - HiveTranscriptHashEventRecord
 
 private struct HiveTranscriptHashEventRecord: Codable, Sendable, Equatable {
     let stepIndex: Int?
@@ -1197,8 +1167,6 @@ extension HiveRuntime where Schema == ChatGraph.Schema {
     }
 }
 
-// MARK: - HiveAgentsMessageForStateHash
-
 private struct HiveAgentsMessageForStateHash: Codable, Sendable {
     let role: HiveChatRole
     let content: String
@@ -1207,8 +1175,6 @@ private struct HiveAgentsMessageForStateHash: Codable, Sendable {
     let toolCalls: [HiveToolCall]
     let op: HiveChatMessageOp?
 }
-
-// MARK: - HiveStateSnapshotCodec
 
 private enum HiveStateSnapshotCodec {
     static let messages = HiveCodableJSONCodec<[HiveAgentsMessageForStateHash]>()
@@ -1225,8 +1191,6 @@ private func stateSnapshotSHA256Hex(_ data: Data) -> String {
 private func hexLower(_ data: Data) -> String {
     data.map { String(format: "%02x", $0) }.joined()
 }
-
-// MARK: - HiveAgentsStateTracker
 
 /// Remembers the latest run, step, interruption and checkpoint of each thread.
 ///
@@ -1304,8 +1268,6 @@ actor HiveAgentsStateTracker {
 
     private var states: [HiveThreadID: HiveTrackedThreadState] = [:]
 }
-
-// MARK: - HiveTrackedThreadState
 
 struct HiveTrackedThreadState: Sendable {
     var runID: HiveRunID?

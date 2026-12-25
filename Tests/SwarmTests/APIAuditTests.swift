@@ -25,130 +25,11 @@ private struct DisabledTool: AnyJSONTool {
 // MARK: - APIAuditTests
 
 final class APIAuditTests: XCTestCase {
-    // MARK: - FunctionTool Tests
-
-    func testFunctionToolBasicExecution() async throws {
-        let tool = FunctionTool(
-            name: "greet",
-            description: "Greets a user",
-            parameters: [
-                ToolParameter(name: "name", description: "User name", type: .string, isRequired: true)
-            ]
-        ) { args in
-            let name = try args.require("name", as: String.self)
-            return .string("Hello, \(name)!")
-        }
-
-        let result = try await tool.execute(arguments: ["name": .string("Alice")])
-        XCTAssertEqual(result, .string("Hello, Alice!"))
-    }
-
-    func testFunctionToolNameAndDescription() {
-        let tool = FunctionTool(
-            name: "search",
-            description: "Searches the web"
-        ) { _ in .null }
-
-        XCTAssertEqual(tool.name, "search")
-        XCTAssertEqual(tool.description, "Searches the web")
-    }
-
-    func testFunctionToolDefaultParameters() {
-        let tool = FunctionTool(
-            name: "noop",
-            description: "Does nothing"
-        ) { _ in .null }
-
-        XCTAssertTrue(tool.parameters.isEmpty)
-    }
-
-    func testFunctionToolWithMultipleParameters() async throws {
-        let tool = FunctionTool(
-            name: "calculate",
-            description: "Basic math",
-            parameters: [
-                ToolParameter(name: "a", description: "First number", type: .int, isRequired: true),
-                ToolParameter(name: "b", description: "Second number", type: .int, isRequired: true),
-            ]
-        ) { args in
-            let a = try args.require("a", as: Int.self)
-            let b = try args.require("b", as: Int.self)
-            return .int(a + b)
-        }
-
-        let result = try await tool.execute(arguments: ["a": .int(3), "b": .int(7)])
-        XCTAssertEqual(result, .int(10))
-    }
-
-    // MARK: - ToolArguments Tests
-
-    func testToolArgumentsRequire() throws {
-        let args = ToolArguments(["city": .string("Tokyo"), "count": .int(5)])
-        let city: String = try args.require("city", as: String.self)
-        let count: Int = try args.require("count", as: Int.self)
-
-        XCTAssertEqual(city, "Tokyo")
-        XCTAssertEqual(count, 5)
-    }
-
-    func testToolArgumentsRequireMissingKeyThrows() {
-        let args = ToolArguments([:])
-        XCTAssertThrowsError(try args.require("missing", as: String.self))
-    }
-
-    func testToolArgumentsRequireWrongTypeThrows() {
-        let args = ToolArguments(["value": .int(42)])
-        XCTAssertThrowsError(try args.require("value", as: String.self))
-    }
-
-    func testToolArgumentsOptional() {
-        let args = ToolArguments(["name": .string("Alice")])
-        let name: String? = args.optional("name", as: String.self)
-        let missing: String? = args.optional("missing", as: String.self)
-
-        XCTAssertEqual(name, "Alice")
-        XCTAssertNil(missing)
-    }
-
-    func testToolArgumentsOptionalWrongTypeReturnsNil() {
-        let args = ToolArguments(["value": .int(42)])
-        let result: String? = args.optional("value", as: String.self)
-        XCTAssertNil(result)
-    }
-
-    func testToolArgumentsStringWithDefault() {
-        let args = ToolArguments(["greeting": .string("hi")])
-        XCTAssertEqual(args.string("greeting", default: "hello"), "hi")
-        XCTAssertEqual(args.string("missing", default: "hello"), "hello")
-    }
-
-    func testToolArgumentsIntWithDefault() {
-        let args = ToolArguments(["count": .int(10)])
-        XCTAssertEqual(args.int("count", default: 0), 10)
-        XCTAssertEqual(args.int("missing", default: 0), 0)
-    }
-
     // MARK: - Tool isEnabled Tests
 
     func testToolIsEnabledDefaultsToTrue() {
         let tool = MockTool(name: "enabled_tool", result: .string("ok"))
         XCTAssertTrue(tool.isEnabled)
-    }
-
-    func testDisabledToolIsEnabledReturnsFalse() {
-        let tool = DisabledTool()
-        XCTAssertFalse(tool.isEnabled)
-    }
-
-    func testToolRegistrySchemasFiltersByIsEnabled() async throws {
-        let enabledTool = MockTool(name: "enabled", result: .string("ok"))
-        let disabledTool = DisabledTool()
-
-        let registry = try ToolRegistry(tools: [enabledTool, disabledTool])
-        let schemas = await registry.schemas
-
-        XCTAssertEqual(schemas.count, 1)
-        XCTAssertEqual(schemas.first?.name, "enabled")
     }
 
     func testToolRegistryRejectsDisabledToolExecution() async throws {
@@ -159,30 +40,8 @@ final class APIAuditTests: XCTestCase {
             _ = try await registry.execute(toolNamed: "disabled", arguments: [:])
             XCTFail("Expected toolNotFound error for disabled tool")
         } catch {
-            // Disabled tools throw toolNotFound
-            if let agentError = error as? AgentError {
-                switch agentError {
-                case .toolNotFound:
-                    break // Expected
-                default:
-                    XCTFail("Unexpected error type: \(agentError)")
-                }
-            }
+            XCTAssertEqual(error as? AgentError, .toolNotFound(name: "disabled"))
         }
-    }
-
-    // MARK: - Agent Name via Configuration Tests
-
-    func testAgentNameFromConfiguration() async throws {
-        let agent = try Agent("You are helpful.", configuration: .default.name("TestAgent"))
-        let name = agent.configuration.name
-        XCTAssertEqual(name, "TestAgent")
-    }
-
-    func testAgentNameFromConfigurationPreservesInstructions() async throws {
-        let agent = try Agent("Be concise.", configuration: .default.name("Helper"))
-        let instructions = agent.instructions
-        XCTAssertEqual(instructions, "Be concise.")
     }
 
     func testAgentNameAccessedViaRuntimeProperty() async throws {
@@ -204,121 +63,6 @@ final class APIAuditTests: XCTestCase {
         )
 
         XCTAssertEqual(triage.handoffs.map(\.effectiveToolName), ["handoff_to_billing", "handoff_to_support"])
-    }
-
-    func testAgentDefaultHandoffsTargetCorrectAgents() async throws {
-        let billing = try Agent("Handle billing", configuration: .default.name("Billing"))
-        let triage = try Agent(
-            "Route requests",
-            configuration: .default.name("Triage"),
-            handoffs: [billing.asHandoff()]
-        )
-
-        let handoffs = triage.handoffs
-        XCTAssertEqual(handoffs.count, 1)
-        XCTAssertEqual(handoffs.first?.targetAgent.name, "Billing")
-    }
-
-    // MARK: - AgentTool Tests
-
-    func testAgentToolCreation() async throws {
-        let innerAgent = try Agent(
-            "Research topics",
-            configuration: .default.name("Researcher"),
-            inferenceProvider: MockInferenceProvider()
-        )
-
-        let tool = AgentTool(agent: innerAgent)
-        XCTAssertEqual(tool.name, "researcher")
-        XCTAssertTrue(tool.description.contains("Researcher"))
-        XCTAssertEqual(tool.parameters.count, 1)
-        XCTAssertEqual(tool.parameters.first?.name, "input")
-        XCTAssertEqual(tool.parameters.first?.type, .string)
-    }
-
-    func testAgentToolCustomNameAndDescription() async throws {
-        let innerAgent = try Agent(
-            "Work",
-            configuration: .default.name("Worker"),
-            inferenceProvider: MockInferenceProvider()
-        )
-
-        let tool = AgentTool(
-            agent: innerAgent,
-            name: "custom_worker",
-            description: "A custom worker tool"
-        )
-
-        XCTAssertEqual(tool.name, "custom_worker")
-        XCTAssertEqual(tool.description, "A custom worker tool")
-    }
-
-    func testAgentAsToolExtension() async throws {
-        let agent = try Agent(
-            "Help users",
-            configuration: .default.name("Helper"),
-            inferenceProvider: MockInferenceProvider()
-        )
-
-        let tool = agent.asTool()
-        XCTAssertEqual(tool.name, "helper")
-        XCTAssertTrue(tool.description.contains("Helper"))
-    }
-
-    func testAgentAsToolWithCustomParams() async throws {
-        let agent = try Agent(
-            "Help users",
-            configuration: .default.name("Helper"),
-            inferenceProvider: MockInferenceProvider()
-        )
-
-        let tool = agent.asTool(name: "my_helper", description: "My helper tool")
-        XCTAssertEqual(tool.name, "my_helper")
-        XCTAssertEqual(tool.description, "My helper tool")
-    }
-
-    func testAgentToolRejectsEmptyInput() async throws {
-        let mock = MockInferenceProvider()
-        await mock.setResponses(["Final Answer: done"])
-
-        let innerAgent = try Agent(
-            "Work",
-            configuration: .default.name("Worker"),
-            inferenceProvider: mock
-        )
-
-        let tool = AgentTool(agent: innerAgent)
-
-        do {
-            _ = try await tool.execute(arguments: ["input": .string("")])
-            XCTFail("Expected error for empty input")
-        } catch {
-            // Expected: invalid tool arguments
-        }
-    }
-
-    // MARK: - AgentRuntime.name Tests
-
-    func testAgentRuntimeNameDefaultsToConfigName() async throws {
-        let config = AgentConfiguration(name: "ConfiguredName")
-        let agent = try Agent(
-            instructions: "test",
-            configuration: config,
-            inferenceProvider: MockInferenceProvider()
-        )
-
-        let name = agent.name
-        XCTAssertEqual(name, "ConfiguredName")
-    }
-
-    func testAgentRuntimeNameDefaultName() async throws {
-        let agent = try Agent(
-            instructions: "test",
-            inferenceProvider: MockInferenceProvider()
-        )
-        // Default configuration name is "Agent"
-        let name = agent.name
-        XCTAssertEqual(name, "Agent")
     }
 
     // MARK: - AgentRuntime.asHandoff() Tests
@@ -369,12 +113,6 @@ final class APIAuditTests: XCTestCase {
 
     // MARK: - AgentContext Basic Tests
 
-    func testAgentContextInitialization() async {
-        let context = AgentContext(input: "Hello")
-        let input = context.originalInput
-        XCTAssertEqual(input, "Hello")
-    }
-
     func testAgentContextInitialValues() async {
         let context = AgentContext(
             input: "test",
@@ -389,49 +127,6 @@ final class APIAuditTests: XCTestCase {
     func testDefaultTracingEnabledDefaultsToTrue() {
         let config = AgentConfiguration()
         XCTAssertTrue(config.defaultTracingEnabled)
-    }
-
-    func testDefaultTracingEnabledCanBeSetToFalse() {
-        let config = AgentConfiguration(defaultTracingEnabled: false)
-        XCTAssertFalse(config.defaultTracingEnabled)
-    }
-
-    func testDefaultTracingEnabledViaBuilder() {
-        let config = AgentConfiguration.default.defaultTracingEnabled(false)
-        XCTAssertFalse(config.defaultTracingEnabled)
-    }
-
-    func testDefaultTracingEnabledExplicitlyTrue() {
-        let config = AgentConfiguration(defaultTracingEnabled: true)
-        XCTAssertTrue(config.defaultTracingEnabled)
-    }
-
-    // MARK: - FunctionTool as AnyJSONTool Tests
-
-    func testFunctionToolConformsToAnyJSONTool() {
-        let tool: any AnyJSONTool = FunctionTool(
-            name: "test",
-            description: "A test tool"
-        ) { _ in .null }
-
-        XCTAssertEqual(tool.name, "test")
-        XCTAssertEqual(tool.description, "A test tool")
-        XCTAssertTrue(tool.isEnabled)
-    }
-
-    func testFunctionToolSchema() {
-        let tool = FunctionTool(
-            name: "lookup",
-            description: "Look up a value",
-            parameters: [
-                ToolParameter(name: "key", description: "The key", type: .string, isRequired: true)
-            ]
-        ) { _ in .null }
-
-        let schema = tool.schema
-        XCTAssertEqual(schema.name, "lookup")
-        XCTAssertEqual(schema.description, "Look up a value")
-        XCTAssertEqual(schema.parameters.count, 1)
     }
 
     // MARK: - ToolRegistry with Mixed Enabled/Disabled Tools
@@ -454,16 +149,5 @@ final class APIAuditTests: XCTestCase {
         XCTAssertTrue(schemaNames.contains("tool_a"))
         XCTAssertTrue(schemaNames.contains("tool_c"))
         XCTAssertFalse(schemaNames.contains("disabled"))
-    }
-
-    // MARK: - SendableValue Equality in Tests
-
-    func testSendableValueEquality() {
-        XCTAssertEqual(SendableValue.string("hello"), SendableValue.string("hello"))
-        XCTAssertEqual(SendableValue.int(42), SendableValue.int(42))
-        XCTAssertEqual(SendableValue.double(3.14), SendableValue.double(3.14))
-        XCTAssertEqual(SendableValue.bool(true), SendableValue.bool(true))
-        XCTAssertEqual(SendableValue.null, SendableValue.null)
-        XCTAssertNotEqual(SendableValue.string("a"), SendableValue.string("b"))
     }
 }

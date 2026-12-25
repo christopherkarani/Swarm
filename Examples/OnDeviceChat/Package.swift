@@ -12,10 +12,6 @@ let package = Package(
             name: "OnDeviceChat",
             dependencies: [
                 .product(name: "Swarm", package: "Swarm"),
-            ],
-            path: "Sources/OnDeviceChat",
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
     ]

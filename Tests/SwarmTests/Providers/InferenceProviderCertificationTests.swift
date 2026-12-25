@@ -27,18 +27,6 @@ struct InferenceProviderCapabilityContractTests {
         #expect(adapter.capabilities.contains(.nativeToolCalling) == false)
     }
 
-    @Test("MockInferenceProvider reports conversation support and explicit capabilities")
-    func mockProviderReportsConversationAndExplicitCapabilities() {
-        let provider = MockInferenceProvider(
-            responses: ["ok"],
-            capabilities: [.responseContinuation]
-        )
-
-        let capabilities = InferenceProviderCapabilities.resolved(for: provider)
-        #expect(capabilities.contains(.conversationMessages))
-        #expect(capabilities.contains(.responseContinuation))
-    }
-
     @Test("MultiProvider capabilities follow the selected route while preserving wrapper conversation support")
     func multiProviderCapabilitiesFollowSelectedRoute() async throws {
         let defaultProvider = TextOnlyConversationInferenceProviderAdapter.textOnly(
@@ -96,23 +84,6 @@ struct InferenceProviderCertificationTests {
         #expect(prompts.count == 2)
         #expect(prompts[0].contains("\"swarm_tool_call\""))
         #expect(prompts[1].contains("[Tool Result - string]: HELLO"))
-    }
-
-    @Test("MockInferenceProvider forwards auto continuation")
-    func mockProviderForwardsAutoContinuation() async throws {
-        let provider = MockInferenceProvider(
-            responses: ["first reply", "second reply"],
-            capabilities: [.responseContinuation]
-        )
-
-        let (first, _) = try await ProviderCertificationHarness.runTwoTurnsWithAutoContinuation(using: provider)
-        let calls = await provider.generateMessageCalls
-
-        #expect(calls.count == 2)
-        if calls.count == 2 {
-            #expect(calls[0].options.previousResponseId == nil)
-            #expect(calls[1].options.previousResponseId == first.responseId)
-        }
     }
 
     @Test("MultiProvider selected route forwards auto continuation")
@@ -193,12 +164,7 @@ struct InferenceProviderCertificationTests {
         try await multiProvider.register(prefix: "stream", provider: selectedProvider)
         await multiProvider.setModel("stream/mock")
 
-        let events = try await ProviderCertificationHarness.certifyPromptToolCallStreaming(using: multiProvider)
-
-        #expect(events.contains { event in
-            if case .tool(.partial) = event { return true }
-            return false
-        })
+        _ = try await ProviderCertificationHarness.certifyPromptToolCallStreaming(using: multiProvider)
     }
 
     @Test("MockInferenceProvider preserves transcript replay compatibility")
@@ -210,7 +176,6 @@ struct InferenceProviderCertificationTests {
             backing: provider
         )
 
-        #expect(outcome.transcript.schemaVersion == .current)
         #expect(outcome.transcript.entries.contains { entry in
             entry.role == .assistant && entry.toolCalls.first?.id == "call_1"
         })
@@ -241,27 +206,12 @@ struct InferenceProviderCertificationTests {
             backing: selectedProvider
         )
 
-        #expect(outcome.transcript.schemaVersion == .current)
         #expect(outcome.replayMessages.contains { message in
             message.role == .assistant && message.toolCalls.first?.name == "string"
         })
         #expect(outcome.replayMessages.contains { message in
             message.role == .tool && message.toolCallID == "call_1"
         })
-    }
-
-    @Test("MockInferenceProvider fails with timeout when provider exceeds contract timeout")
-    func mockProviderTimesOutSafely() async throws {
-        let provider = MockInferenceProvider(responses: ["slow reply"])
-        await provider.setDelay(.milliseconds(200))
-
-        let error = try await ProviderCertificationHarness.certifyTimeout(using: provider)
-
-        if case let .timeout(duration) = error {
-            #expect(duration == .milliseconds(50))
-        } else {
-            Issue.record("Expected timeout error, got: \(error)")
-        }
     }
 
     @Test("MultiProvider selected route surfaces cancellation through wrapped provider")

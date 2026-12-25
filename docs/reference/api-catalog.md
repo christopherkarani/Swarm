@@ -2494,11 +2494,6 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 78 | func | public | RateLimiter.tryAcquire() | `public func tryAcquire() -> Bool` |
 | 88 | func | public | RateLimiter.reset() | `public func reset()` |
 
-### Resilience/Resilience.swift
-
-| Line | Kind | Access | Name | Signature |
-|------|------|--------|------|-----------|
-
 ### Resilience/ResilienceConfiguration.swift
 
 | Line | Kind | Access | Name | Signature |
@@ -2654,7 +2649,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 449 | func | public | Workflow.observed(by:) | `public func observed(by observer: some AgentObserver) -> Workflow` |
 | — | func | public | Workflow.fallback(primary:to:retries:) | `public func fallback(primary: some AgentRuntime, to backup: some AgentRuntime, retries: Int = 0) -> Workflow` |
 | 476 | func | public | Workflow.run(_:) | `public func run(_ input: String) async throws -> AgentResult` |
-| 520 | func | public | Workflow.stream(_:) | `public func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, Error>` |
+| 478 | func | public | Workflow.stream(_:) | `public func stream(_ input: String) -> AsyncThrowingStream<AgentEvent, Error>` |
 
 ### Workflow/WorkflowCheckpointing.swift
 

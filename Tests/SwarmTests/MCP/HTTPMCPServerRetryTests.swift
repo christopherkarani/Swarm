@@ -9,9 +9,7 @@ import Testing
 struct HTTPMCPServerRetryTests {
     @Test("Does not retry on HTTP 4xx responses")
     func doesNotRetryOnClientErrors() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = Self.makeSession()
 
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
@@ -42,9 +40,7 @@ struct HTTPMCPServerRetryTests {
 
     @Test("List tools preserves nested input schema fidelity")
     func listToolsPreservesNestedInputSchemaFidelity() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = Self.makeSession()
 
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
@@ -170,9 +166,7 @@ struct HTTPMCPServerRetryTests {
 
     @Test("Call tool treats MCP isError result as execution failure")
     func callToolTreatsIsErrorResultAsExecutionFailure() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = Self.makeSession()
 
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }

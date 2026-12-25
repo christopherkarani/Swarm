@@ -1,8 +1,3 @@
-// ToolMacroTests.swift
-// SwarmMacrosTests
-//
-// Tests for the @Tool macro expansion.
-
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -20,11 +15,7 @@ import XCTest
     }
 #endif
 
-// MARK: - ToolMacroTests
-
 final class ToolMacroTests: XCTestCase {
-    // MARK: - Basic Tool Tests
-
     func testBasicToolExpansion() throws {
         #if canImport(SwarmMacros)
             assertMacroExpansion(
@@ -527,8 +518,6 @@ final class ToolMacroTests: XCTestCase {
             throw XCTSkip("macros are only supported when running tests for the host platform")
         #endif
     }
-
-    // MARK: - Tool Name Derivation
 
     func testToolNameDerivation() throws {
         #if canImport(SwarmMacros)

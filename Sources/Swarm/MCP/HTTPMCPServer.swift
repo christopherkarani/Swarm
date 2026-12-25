@@ -50,8 +50,6 @@ import Foundation
 /// HTTPMCPServer is implemented as an actor, ensuring thread-safe access
 /// to mutable state such as cached capabilities.
 public actor HTTPMCPServer: MCPServerConnection {
-    // MARK: Public
-
     // MARK: - Public Properties
 
     /// The name of this MCP server.
@@ -322,17 +320,12 @@ public actor HTTPMCPServer: MCPServerConnection {
         didResolveAPIKey = false
     }
 
-    // MARK: Private
-
     // MARK: - Private Properties
 
-    /// The base URL of the MCP server.
     private let baseURL: URL
 
-    /// The URL session used for HTTP requests.
     private let session: URLSession
 
-    /// The optional API key for authentication.
     private let apiKey: String?
 
     /// Keychain (or other ``SecretStore``) pointer for the API key.
@@ -347,13 +340,10 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// Whether `apiKeyReference` has been resolved (even to `nil`).
     private var didResolveAPIKey = false
 
-    /// The request timeout interval.
     private let timeout: TimeInterval
 
-    /// The maximum number of retry attempts.
     private let maxRetries: Int
 
-    /// Cached capabilities from the server.
     private var cachedCapabilities: MCPCapabilities?
 
     /// Protocol version accepted during initialize.
@@ -362,10 +352,8 @@ public actor HTTPMCPServer: MCPServerConnection {
     /// Streamable HTTP session identifier, when the server assigned one.
     private var cachedSessionID: String?
 
-    /// JSON encoder for requests.
     private let encoder: JSONEncoder
 
-    /// JSON decoder for responses.
     private let decoder: JSONDecoder
 
     // MARK: - Private Methods
@@ -465,7 +453,6 @@ public actor HTTPMCPServer: MCPServerConnection {
                     throw error
                 }
 
-                // Check for cancellation before sleeping
                 try Task.checkCancellation()
 
                 // Exponential backoff: 1s, 2s, 4s, etc.
@@ -492,7 +479,6 @@ public actor HTTPMCPServer: MCPServerConnection {
                     )
                 }
 
-                // Check for cancellation before sleeping
                 try Task.checkCancellation()
 
                 let delay = pow(2.0, Double(attempt))

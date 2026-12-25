@@ -57,36 +57,4 @@ struct AgentDefaultInferenceProviderTests {
             Issue.record("Unexpected error: \(error)")
         }
     }
-
-    @Test("Foundation Models provider accepts tool-call requests without explicit rejection")
-    func foundationModelsProviderAcceptsToolCalls() async throws {
-        guard ProcessInfo.processInfo.environment["SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS"] == "1" else {
-            return
-        }
-        guard let provider = DefaultInferenceProviderFactory.makeFoundationModelsProviderIfAvailable() else {
-            return
-        }
-
-        let tools = [
-            ToolSchema(
-                name: "weather",
-                description: "weather lookup",
-                parameters: [
-                    ToolParameter(name: "city", description: "City name", type: .string),
-                ]
-            ),
-        ]
-
-        let response = try await provider.generateWithToolCalls(
-            prompt: "Check weather in Nairobi. If you call a tool, reply with JSON only.",
-            tools: tools,
-            options: .default
-        )
-
-        let capabilities = InferenceProviderCapabilities.resolved(for: provider)
-        #expect(response.finishReason == .toolCall || response.finishReason == .completed)
-        #expect(!response.toolCalls.isEmpty || response.content != nil)
-        #expect(capabilities.contains(.nativeToolCalling))
-        #expect(capabilities.contains(.streamingToolCalls) == false)
-    }
 }

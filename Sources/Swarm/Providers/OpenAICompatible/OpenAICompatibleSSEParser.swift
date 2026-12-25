@@ -528,8 +528,7 @@ private func lossyDecode<T: Decodable, K: CodingKey>(
     return boxed ?? nil
 }
 
-/// Lossy token count mirroring the legacy coerce-then-truncate behavior
-/// (integer, floating-point, or boolean wire values).
+/// Lossy token count: accepts integer, floating-point, or boolean wire values.
 private func lossyTokenCount<K: CodingKey>(
     from container: KeyedDecodingContainer<K>,
     forKey key: K

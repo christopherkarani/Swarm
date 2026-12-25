@@ -51,13 +51,6 @@ public struct HandoffInputData: Sendable, Equatable {
     // MARK: - Initialization
 
     /// Creates a new handoff input data instance.
-    ///
-    /// - Parameters:
-    ///   - sourceAgentName: The agent initiating the handoff.
-    ///   - targetAgentName: The agent receiving the handoff.
-    ///   - input: The input for the target agent.
-    ///   - context: Context to transfer. Default: [:]
-    ///   - metadata: Mutable metadata. Default: [:]
     public init(
         sourceAgentName: String,
         targetAgentName: String,
@@ -232,15 +225,6 @@ public struct HandoffConfiguration<Target: AgentRuntime>: Sendable {
     // MARK: - Initialization
 
     /// Creates a new handoff configuration.
-    ///
-    /// - Parameters:
-    ///   - targetAgent: The agent to hand off to.
-    ///   - toolNameOverride: Custom tool name. Default: nil
-    ///   - toolDescription: Tool description. Default: nil
-    ///   - onTransfer: Pre-handoff callback. Default: nil
-    ///   - transform: Input data filter. Default: nil
-    ///   - when: Enablement check. Default: nil
-    ///   - history: History strategy for the handoff. Default: `.none`
     public init(
         targetAgent: Target,
         toolNameOverride: String? = nil,
@@ -277,10 +261,7 @@ public extension HandoffConfiguration {
     /// Returns `toolDescription` if set, otherwise a description with the
     /// target's configured name, or its type when it has no name.
     var effectiveToolDescription: String {
-        if let description = toolDescription {
-            return description
-        }
-        return HandoffToolName.defaultDescription(for: targetAgent)
+        toolDescription ?? HandoffToolName.defaultDescription(for: targetAgent)
     }
 }
 

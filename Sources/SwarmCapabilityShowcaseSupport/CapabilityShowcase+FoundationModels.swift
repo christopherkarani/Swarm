@@ -1,8 +1,5 @@
 // CapabilityShowcase+FoundationModels.swift
 // SwarmCapabilityShowcaseSupport
-//
-// Foundation Models capability scenarios — kept out of the main showcase file
-// so CapabilityShowcase.swift does not keep absorbing provider-specific growth.
 
 import Foundation
 import Swarm

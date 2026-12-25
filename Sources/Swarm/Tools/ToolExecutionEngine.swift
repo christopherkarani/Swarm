@@ -34,8 +34,7 @@ struct LiveToolClock: ToolClock {
 /// - ToolRegistry execution wiring
 ///
 /// Duration is measured from an injectable ``ToolClock`` so tests can pin
-/// elapsed time without `Task.sleep`. ``init()`` keeps compiling as
-/// `ToolExecutionEngine()` from the Agent host loop.
+/// elapsed time without `Task.sleep`.
 struct ToolExecutionEngine: Sendable {
     private let clock: any ToolClock
 

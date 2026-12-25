@@ -137,12 +137,12 @@ struct AgentTokenUsageTests {
         #expect(snapshot.totalTokens == combined.totalTokens)
     }
 
-    @Test("Foundation Models report token usage from OS 27 on")
+    @Test(
+        "Foundation Models report token usage from OS 27 on",
+        .enabled(if: ProcessInfo.processInfo.environment["SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS"] == "1")
+    )
     func foundationModelsReportTokenUsage() async throws {
         #if canImport(FoundationModels)
-        guard ProcessInfo.processInfo.environment["SWARM_RUN_LIVE_FOUNDATION_MODELS_TESTS"] == "1" else {
-            return
-        }
         guard #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) else { return }
         guard FoundationModelsInferenceProvider.isAvailable else { return }
 
@@ -161,9 +161,6 @@ struct AgentTokenUsageTests {
             #expect(result.tokenUsage == nil)
         }
         #expect(!result.output.isEmpty)
-        #else
-        // Linux / non-Apple: Foundation Models is unavailable; nil usage is the contract.
-        #expect(Bool(true))
         #endif
     }
 }

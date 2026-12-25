@@ -96,23 +96,6 @@ struct ToolBuilderV3Tests {
         #expect(collection.storage[1].name == "beta")
     }
 
-    @Test("Three tools in builder all appear in storage")
-    func threeToolsAllPresent() {
-        @ToolBuilder
-        func threeTyped() -> ToolCollection {
-            AlphaTool()
-            BetaTool()
-            GammaTool()
-        }
-
-        let collection = threeTyped()
-        #expect(collection.storage.count == 3)
-        let names = collection.storage.map(\.name)
-        #expect(names.contains("alpha"))
-        #expect(names.contains("beta"))
-        #expect(names.contains("gamma"))
-    }
-
     // MARK: 4. Conditional tools (if / else)
 
     @Test("Conditional 'if true' branch includes the tool")

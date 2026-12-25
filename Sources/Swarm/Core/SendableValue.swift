@@ -10,8 +10,6 @@ import Foundation
 /// A type-safe, Sendable container for dynamic values used in tool arguments and results.
 /// Replaces `[String: Any]` which cannot conform to `Sendable`.
 public enum SendableValue: Sendable, Equatable, Hashable, Codable {
-    // MARK: Public
-
     // MARK: - Type-Safe Accessors
 
     /// Returns the Bool value if this is a `.bool`, otherwise nil.
@@ -136,51 +134,35 @@ public enum SendableValue: Sendable, Equatable, Hashable, Codable {
     }
 }
 
-// MARK: ExpressibleByNilLiteral
-
 extension SendableValue: ExpressibleByNilLiteral {
     public init(nilLiteral _: ()) { self = .null }
 }
-
-// MARK: ExpressibleByBooleanLiteral
 
 extension SendableValue: ExpressibleByBooleanLiteral {
     public init(booleanLiteral value: Bool) { self = .bool(value) }
 }
 
-// MARK: ExpressibleByIntegerLiteral
-
 extension SendableValue: ExpressibleByIntegerLiteral {
     public init(integerLiteral value: Int) { self = .int(value) }
 }
-
-// MARK: ExpressibleByFloatLiteral
 
 extension SendableValue: ExpressibleByFloatLiteral {
     public init(floatLiteral value: Double) { self = .double(value) }
 }
 
-// MARK: ExpressibleByStringLiteral
-
 extension SendableValue: ExpressibleByStringLiteral {
     public init(stringLiteral value: String) { self = .string(value) }
 }
 
-// MARK: ExpressibleByArrayLiteral
-
 extension SendableValue: ExpressibleByArrayLiteral {
     public init(arrayLiteral elements: SendableValue...) { self = .array(elements) }
 }
-
-// MARK: ExpressibleByDictionaryLiteral
 
 extension SendableValue: ExpressibleByDictionaryLiteral {
     public init(dictionaryLiteral elements: (String, SendableValue)...) {
         self = .dictionary(elements.reduce(into: [String: SendableValue]()) { $0[$1.0] = $1.1 })
     }
 }
-
-// MARK: CustomStringConvertible
 
 extension SendableValue: CustomStringConvertible {
     public var description: String {
@@ -205,8 +187,6 @@ extension SendableValue: CustomStringConvertible {
     }
 }
 
-// MARK: CustomDebugStringConvertible
-
 extension SendableValue: CustomDebugStringConvertible {
     public var debugDescription: String {
         switch self {
@@ -224,12 +204,8 @@ extension SendableValue: CustomDebugStringConvertible {
 // MARK: - Encodable Type Conversion
 
 public extension SendableValue {
-    // MARK: Internal
-
     /// Error thrown when encoding/decoding fails.
     enum ConversionError: Error, LocalizedError {
-        // MARK: Public
-
         public var errorDescription: String? {
             switch self {
             case let .encodingFailed(message):
@@ -368,8 +344,6 @@ public extension SendableValue {
         }
     }
 
-    // MARK: Internal
-
     /// Converts a raw JSON value (from JSONSerialization) to SendableValue.
     /// Returns `.null` for unsupported types.
     package static func fromJSONValue(_ value: Any) -> SendableValue {
@@ -441,7 +415,6 @@ public extension SendableValue {
         }
     }
 }
-
 // MARK: - JSON Booleans
 
 extension NSNumber {
@@ -457,5 +430,3 @@ extension NSNumber {
         #endif
     }
 }
-
-// Ensure no duplicate definitions

@@ -7,25 +7,6 @@ import Foundation
 
 /// Maps turn-path tool failures to `AgentError` with a preserved cause.
 ///
-/// Scope: the agent turn path only — the call sites that wrap a caught tool
-/// error (or synthesize a message-only failure) while executing a turn:
-/// `AgentTurnRunner` (single-call and batch throws), `ToolExecutionEngine`,
-/// `ToolRegistry.execute`, `ToolExecutionResult.from`, the event-stream
-/// observer, and output encoding in `AnyJSONToolAdapter`. These sites previously constructed
-/// ``AgentError/toolFailure(toolName:message:cause:)`` inline; this factory
-/// is their single mapping point so message derivation and cause preservation
-/// stay consistent.
-///
-/// Out of scope — these origins construct `AgentError` directly and must not
-/// route through this factory:
-/// - Inference-path provider mapping (``AgentErrorCauseFactory`` plus the
-///   Foundation Models / OpenAI-compatible cause tables).
-/// - Individual tool implementations synthesizing their own failures
-///   (for example web search and built-in tools).
-/// - Legacy parallel-executor composite errors (`ParallelToolExecutor`).
-/// - Provider-owned tool loops (`FoundationModelsNativeSession`) and the
-///   internal graph runtime (`GraphAgent`).
-///
 /// The factory always wraps: an `AgentError` passed to
 /// ``wrapped(toolName:error:)`` is preserved as `cause` inside a new
 /// `toolFailure`. The engine seam relies on this nesting to keep both the

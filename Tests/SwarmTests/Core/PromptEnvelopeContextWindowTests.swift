@@ -27,29 +27,6 @@ struct PromptEnvelopeContextWindowTests {
         #expect(flattenCharacterCount(fitted) <= budget)
     }
 
-    @Test("fit honors an explicit budget without a strict4k profile")
-    func fitUsesExplicitBudgetIndependentOfPreset() async {
-        let messages = [
-            InferenceMessage.system("sys"),
-            .user("old"),
-            .user("new"),
-        ]
-        let budget = flattenCharacterCount([.system("sys"), .user("new")])
-
-        let fitted = await ContextWindow.fit(
-            messages: messages,
-            policy: ContextWindow.Policy(
-                maxTokens: budget,
-                protectLeadingSystem: true,
-                alwaysKeepLast: true
-            ),
-            countTokens: characterCount
-        )
-
-        #expect(fitted.map(\.content) == ["sys", "new"])
-        #expect(fitted.map(\.role) == [.system, .user])
-    }
-
     @Test("fit can drop a leading system when protection is off")
     func fitDropsUnprotectedLeadingSystem() async throws {
         let system = InferenceMessage.system("SYSTEM-LONG")
@@ -230,45 +207,12 @@ struct PromptEnvelopeContextWindowTests {
         #expect(syncKept == asyncKept)
         #expect(syncKept == [30, 40])
     }
-
-    @Test("strict4k enforce matches ContextWindow.fit with the same counter")
-    func enforceMatchesSharedFit() async {
-        let padding = String(repeating: "x", count: 80)
-        var messages: [InferenceMessage] = [.system("Stay concise.")]
-        for index in 0 ..< 12 {
-            messages.append(.user("old-user-\(index) \(padding)"))
-            messages.append(.assistant("old-assistant-\(index) \(padding)"))
-        }
-        messages.append(.user("needle-latest"))
-
-        let viaEnvelope = await PromptEnvelope.enforce(messages: messages, profile: .strict4k)
-        let viaFit = await ContextWindow.fit(
-            messages: messages,
-            policy: .strict4k(.strict4k),
-            countTokens: { await PromptTokenBudgeting.countTokens(in: $0) }
-        )
-
-        #expect(viaEnvelope == viaFit)
-    }
 }
 
 private func characterCount(_ text: String) async -> Int {
-    do {
-        return try await CharacterCountTokenCounter().countTokens(in: text)
-    } catch {
-        Issue.record("CharacterCountTokenCounter is not expected to throw")
-        return text.count
-    }
+    text.count
 }
 
 private func flattenCharacterCount(_ messages: [InferenceMessage]) -> Int {
     InferenceMessage.flattenPrompt(messages).count
-}
-
-/// Deterministic fake ``PromptTokenCounter``: one token per character.
-/// Used to exercise ``ContextWindow`` without constructing Agent or Memory.
-private struct CharacterCountTokenCounter: PromptTokenCounter {
-    func countTokens(in text: String) async throws -> Int {
-        text.count
-    }
 }

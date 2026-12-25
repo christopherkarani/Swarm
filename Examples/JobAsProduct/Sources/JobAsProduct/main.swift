@@ -1,15 +1,4 @@
 // JobAsProduct — Swarm job-as-product demo.
-//
-// Demonstrates:
-// - JobTask with an expected-output contract
-// - Job.run(_:tasks:merge:) returning results keyed by task name
-// - Manager delegation: a manager drafts briefs from notes, then one fan-out
-// - Observer forwarding into helper runs
-//
-// Usage:
-//   swift run JobAsProduct
-//
-// Deterministic: scripted stub agents, no API keys.
 
 import Foundation
 import Swarm

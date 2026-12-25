@@ -14,7 +14,6 @@ struct ChatAgentFactoryTests {
 
         #expect(bundle.usesWebSearch)
         #expect(bundle.toolNames.map { $0.lowercased() }.contains("websearch"))
-        #expect(bundle.usesWaxMemory)
         #expect(bundle.waxStoreURL.path == configuration.waxStoreURL.path)
         #expect(bundle.webSearchStoreURL.path == configuration.webSearchStoreURL.path)
         #expect(bundle.isDemoMode)

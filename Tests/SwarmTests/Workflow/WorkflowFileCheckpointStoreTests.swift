@@ -120,37 +120,11 @@ struct WorkflowFileCheckpointStoreTests {
     }
 }
 
-private func makeDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("swarm-checkpoint-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return directory
-}
-
 private func checkpointFileNames(in directory: URL) throws -> [String] {
     try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         .map(\.lastPathComponent)
         .filter { $0.hasPrefix("workflow-") && $0.hasSuffix(".json") && $0 != WorkflowFileCheckpointStore.manifestFileName }
         .sorted()
-}
-
-private func makeCheckpoint(
-    thread: HiveThreadID,
-    id: String,
-    step: Int
-) -> HiveCheckpoint<WorkflowDurableSchema> {
-    HiveCheckpoint(
-        id: HiveCheckpointID(id),
-        threadID: thread,
-        runID: HiveRunID(UUID()),
-        stepIndex: step,
-        schemaVersion: "1",
-        graphVersion: "1",
-        globalDataByChannelID: [:],
-        frontier: [],
-        joinBarrierSeenByJoinID: [:],
-        interruption: nil
-    )
 }
 
 private final class CountingWorkflowCheckpointFileOperator: WorkflowCheckpointFileOperating, @unchecked Sendable {

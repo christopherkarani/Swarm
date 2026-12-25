@@ -11,8 +11,6 @@ import Testing
 
 @Suite("ResponseTracker Basic Tests")
 struct ResponseTrackerBasicTests {
-    // MARK: Internal
-
     // MARK: - Record and Retrieve Tests
 
     @Test("Record and retrieve response")
@@ -196,8 +194,6 @@ struct ResponseTrackerBasicTests {
         #expect(await tracker.getCount(for: "valid-session") == 0)
         #expect(await tracker.getAllSessionIds().isEmpty)
     }
-
-    // MARK: Private
 
     // MARK: - Test Helpers
 

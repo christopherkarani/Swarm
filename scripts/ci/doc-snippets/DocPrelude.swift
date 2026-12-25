@@ -15,7 +15,6 @@ import Swarm
     /// Stand-ins, so snippets that use Foundation Models compile on Linux too.
     public extension InferenceProvider where Self == OpenAICompatibleProvider {
         static func foundationModels() -> OpenAICompatibleProvider { .openAICompatible(.ollama(model: "placeholder")) }
-        static func foundationModels(instructions _: String) -> OpenAICompatibleProvider { foundationModels() }
         static func foundationModels(profile _: any DynamicAgentProfile) -> OpenAICompatibleProvider { foundationModels() }
         static func foundationModelsOwningToolLoop() -> OpenAICompatibleProvider { foundationModels() }
     }

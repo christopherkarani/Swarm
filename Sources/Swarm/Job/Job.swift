@@ -127,7 +127,6 @@ public struct JobSession: Sendable {
             returning: [(String, AgentResult)].self
         ) { group in
             for item in prepared {
-                let observer = observer
                 group.addTask {
                     let result = try await item.child.agent.run(
                         item.child.brief,

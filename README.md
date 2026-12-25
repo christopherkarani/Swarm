@@ -213,7 +213,6 @@ swift run OnDeviceChat --demo
 | Resilience | Retry with backoff and `Retry-After`, circuit breakers, rate limits, `FailoverProvider` chains, and tool-loop detection. |
 | Guardrails | Validate inputs, outputs, and tool arguments before they reach your application. |
 | Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. With Apple Foundation Models, an agent that has tools gets its answer in one piece. |
-| Resilience | Retry provider inference (`maxAttempts` counts total attempts, minimum 1), circuit breakers, rate limits, fallback chains. |
 | Durable execution | Checkpoint workflow progress and resume after a process restart when the `Durable` trait is enabled. Approval-required tools pause for human review. |
 | Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
 | MCP | Discover and bridge Model Context Protocol tools. |
@@ -234,12 +233,6 @@ backends (Metal/CoreML/MetalANNS accelerate on Apple). On Linux, Integrations
 also needs the lz4 and zlib headers (`apt-get install liblz4-dev zlib1g-dev`
 on Ubuntu).
 The default Swarm graph is CI-tested on Ubuntu with Swift 6.2. Apple-only features such as Foundation Models, SwiftData, OSLog, and some built-in tool behavior are unavailable or different on Linux; use an OpenAI-compatible provider, inject a mock, or run the deterministic examples.
-
-To configure one provider globally for the default graph:
-
-```swift
-await Swarm.configure(provider: myProvider)
-```
 
 ## Documentation
 

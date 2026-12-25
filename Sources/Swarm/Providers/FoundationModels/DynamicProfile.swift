@@ -3,19 +3,6 @@
 //
 // Swarm agent profiles — capture-path agent configuration.
 //
-// This file defines Swarm's `DynamicAgentProfile` / `AgentProfile` /
-// `AgentInstructions`. Before 0.7 they were named `DynamicProfile` /
-// `Profile` / `DynamicInstructions`, which collide with Apple's OS 27
-// FoundationModels names. The old names remain as deprecated typealiases
-// at the bottom of this file.
-//
-// Capture mode still resolves the Swarm profile every turn:
-//
-// 1. Re-resolves instructions, tools, options, and history policy.
-// 2. Supports baton-pass mode switching via ``ProfileMode``.
-// 3. Composes reusable instruction + tool bundles via ``AgentInstructions``.
-// 4. Plugs into ``FoundationModelsInferenceProvider``.
-//
 // Apple's native `LanguageModelSession(profile:)` is the owned-loop bridge
 // for these types (see `FoundationModelsNativeDynamicProfile`), not a rename
 // of them.

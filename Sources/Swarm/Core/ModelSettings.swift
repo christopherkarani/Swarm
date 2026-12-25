@@ -190,9 +190,8 @@ public struct ModelSettings: Sendable, Equatable {
     /// Configuration for extended thinking / reasoning mode.
     ///
     /// Used by OpenAI o-series, OpenRouter `:thinking`, and similar providers.
-    /// Without this, reasoning models may run unbounded — see one-fhx for the
-    /// production failure mode (gpt-5 returning response_bytes=0 after 800-1000
-    /// reasoning tokens).
+    /// Without this, reasoning models may spend the whole output budget on
+    /// reasoning and return an empty answer.
     public var reasoning: ReasoningConfig? {
         didSet { reasoning = reasoning?.clampedToValidMaxTokens() }
     }
@@ -684,8 +683,6 @@ public extension ModelSettings {
 // MARK: - Merging
 
 public extension ModelSettings {
-    // MARK: Internal
-
     /// Merges another ModelSettings, with other's values taking precedence.
     ///
     /// This is useful for combining base settings with overrides.
@@ -734,8 +731,6 @@ public extension ModelSettings {
         return merged
     }
 
-    // MARK: Private
-
     /// Merges provider settings dictionaries.
     private func mergeProviderSettings(
         with other: [String: SendableValue]?
@@ -750,8 +745,6 @@ public extension ModelSettings {
 
 /// Errors that can occur during model settings validation.
 public enum ModelSettingsValidationError: Error, Sendable, LocalizedError {
-    // MARK: Public
-
     public var errorDescription: String? {
         switch self {
         case let .invalidTemperature(value):
@@ -807,8 +800,6 @@ public enum ModelSettingsValidationError: Error, Sendable, LocalizedError {
 
 /// Controls how the model should use tools.
 public enum ToolChoice: Sendable, Equatable, Codable {
-    // MARK: Public
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let type = try container.decode(String.self, forKey: .type)
@@ -865,8 +856,6 @@ public enum ToolChoice: Sendable, Equatable, Codable {
     /// case. ``FoundationModelsInferenceProvider`` keeps the prompt sentence
     /// that names the tool and maps this choice to `.allowed`.
     case specific(toolName: String)
-
-    // MARK: Private
 
     // MARK: - Codable
 

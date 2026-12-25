@@ -5,10 +5,6 @@
 
 import Foundation
 
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
-
 /// Request field that carries the output token limit.
 public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codable {
     /// `max_tokens`, which most OpenAI-compatible servers use.
@@ -20,9 +16,8 @@ public enum OpenAICompatibleTokenLimitField: String, Sendable, Equatable, Codabl
 
 /// How ``OpenAICompatibleProvider`` produces structured JSON.
 ///
-/// Matches the Chunk I honesty rule: only claim
-/// ``StructuredOutputResult/Source/providerNative`` when the request actually
-/// used a provider constraint (`response_format`).
+/// Claims ``StructuredOutputResult/Source/providerNative`` only when the
+/// request actually used a provider constraint (`response_format`).
 public enum OpenAICompatibleStructuredOutputMode: String, Sendable, Equatable, Codable {
     /// Send `response_format` (`json_schema` or `json_object`) and label the
     /// result ``StructuredOutputResult/Source/providerNative``.

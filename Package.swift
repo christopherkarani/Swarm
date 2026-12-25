@@ -71,11 +71,6 @@ let integrationTrait = "Integrations"
 let appleIntegrationPlatforms: [Platform] = [.macOS, .iOS, .tvOS, .visionOS]
 if enableIntegrationModules {
     packageDependencies += [
-        // Declared when integration modules are registered. All are only *used*
-        // through trait-gated product/target edges (Swarm → Hive/Membrane/
-        // ContextCore/Wax/SwiftSoup, and in-tree modules → crypto/mutex/
-        // collections/MetalANNS). With Integrations off, SPM does not pin them.
-        // SWARM_CORE_ONLY=1 or SWARM_OMIT_INTEGRATION_TARGETS=1 drops this block.
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.13.5"),
         // Pinned: 0.1.47 is the newest plain-tagged release (0.1.48 exists
         // only as waxmcp-v0.1.48, which is not an SPM version). Swarm is
@@ -107,9 +102,6 @@ if enableIntegrationModules {
         .product(name: "SwiftSoup", package: "SwiftSoup", condition: .when(traits: [integrationTrait])),
         // Checkpoint and resume. The Integrations trait enables Durable too.
         .target(name: "HiveCore", condition: .when(traits: [durableTrait])),
-        // Portable Integrations modules (all platforms when trait is on).
-        // Membrane/ContextCore use their portable backends on Linux and
-        // accelerate with Metal/CoreML/MetalANNS where available.
         .target(name: "MembraneCore", condition: .when(traits: [integrationTrait])),
         .target(name: "Membrane", condition: .when(traits: [integrationTrait])),
         .target(name: "MembraneContextCore", condition: .when(traits: [integrationTrait])),
@@ -252,7 +244,6 @@ var packageTargets: [Target] = [
             return dependencies
         }(),
         exclude: ["MCP/Fixtures"],
-        resources: [],
         swiftSettings: swarmSwiftSettings
     ),
     // Uses Swarm the way an app does: no `@testable`, so a missing `public` or a
@@ -306,24 +297,13 @@ var packageTargets: [Target] = [
 ]
 
 if enableIntegrationModules {
-    // MARK: - In-tree Integrations modules (internal targets only — no library products)
-    // HiveCore, Membrane*, ContextCore* live under Sources/ and are linked into Swarm
-    // only when the Integrations trait is enabled.
 
     let integrationsTargetSwiftSettings: [SwiftSetting] = [
         .enableExperimentalFeature("StrictConcurrency"),
         .swiftLanguageMode(.v6),
     ]
 
-    // Trait-gate remote product deps on in-tree modules. Unconditional product
-    // edges made SPM pin MetalANNS/crypto/mutex/collections even when
-    // Integrations was off (targets registered but unused). With trait gates,
-    // lean resolve only pins always-on remotes (swift-syntax via Macros, swift-log).
-    //
-    // Note: SPM root packages still *compile* every registered target on bare
-    // `swift build`/`swift test`. Use product-scoped builds, or
-    // SWARM_OMIT_INTEGRATION_TARGETS=1 for root-package lean CI (see
-    // scripts/ci/lean-build-test.sh). Consumers only build reachable targets.
+    // Remote product edges must stay trait-gated, or lean resolve pins them.
     let durableRemoteDepsActive = TargetDependencyCondition.when(traits: [durableTrait])
     let integrationsRemoteDepsActive = TargetDependencyCondition.when(traits: [integrationTrait])
     let integrationsAppleRemoteDepsActive = TargetDependencyCondition.when(
@@ -358,7 +338,6 @@ if enableIntegrationModules {
                 .product(name: "Crypto", package: "swift-crypto", condition: durableRemoteDepsActive),
                 .product(name: "Mutex", package: "swift-mutex", condition: durableRemoteDepsActive),
             ],
-            path: "Sources/HiveCore",
             exclude: ["README.md"],
             swiftSettings: integrationsTargetSwiftSettings
         ),
@@ -373,7 +352,6 @@ if enableIntegrationModules {
                     condition: integrationsRemoteDepsActive
                 ),
             ],
-            path: "Sources/MembraneCore",
             swiftSettings: integrationsTargetSwiftSettings
         ),
 
@@ -382,7 +360,6 @@ if enableIntegrationModules {
         // the portable backends (brute-force index, hash embeddings).
         .target(
             name: "ContextCoreTypes",
-            path: "Sources/ContextCoreTypes",
             swiftSettings: integrationsTargetSwiftSettings
         ),
 
@@ -398,7 +375,6 @@ if enableIntegrationModules {
                     condition: integrationsRemoteDepsActive
                 ),
             ],
-            path: "Sources/Membrane",
             swiftSettings: integrationsTargetSwiftSettings
         ),
         .target(
@@ -407,12 +383,10 @@ if enableIntegrationModules {
                 "MembraneCore",
                 "ContextCore",
             ],
-            path: "Sources/MembraneContextCore",
             swiftSettings: integrationsTargetSwiftSettings
         ),
         .target(
             name: "ContextCoreShaders",
-            path: "Sources/ContextCoreShaders",
             resources: [.process("Shaders")],
             swiftSettings: integrationsTargetSwiftSettings,
             linkerSettings: [
@@ -434,7 +408,6 @@ if enableIntegrationModules {
                     condition: integrationsRemoteDepsActive
                 ),
             ],
-            path: "Sources/ContextCoreEngine",
             swiftSettings: integrationsTargetSwiftSettings,
             linkerSettings: [
                 .linkedFramework("Metal", .when(platforms: appleIntegrationPlatforms)),
@@ -445,7 +418,6 @@ if enableIntegrationModules {
         .target(
             name: "ContextCore",
             dependencies: contextCoreDependencies,
-            path: "Sources/ContextCore",
             resources: [.process("Resources")],
             swiftSettings: integrationsTargetSwiftSettings,
             linkerSettings: [

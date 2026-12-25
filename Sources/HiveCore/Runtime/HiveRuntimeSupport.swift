@@ -1,11 +1,6 @@
 import Foundation
 import Mutex
 
-/// Execution state and event plumbing for ``HiveRuntime``.
-///
-/// Extracted from `HiveRuntime.swift` to keep the runtime file focused on
-/// scheduling and step execution. All types are module-internal.
-
 struct HiveFrontierTask<Schema: HiveSchema>: Sendable {
     let seed: HiveTaskSeed<Schema>
     let provenance: HiveTaskProvenance

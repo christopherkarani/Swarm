@@ -103,20 +103,12 @@ public protocol Memory: Actor, Sendable {
     ///
     /// This property should be efficient to compute without fetching
     /// all messages. For example:
-    ///
-    /// ```swift
-    /// public var count: Int { messages.count }
-    /// ```
     var count: Int { get async }
 
     /// Whether the memory contains no messages.
     ///
     /// Implementations should provide an efficient check that avoids
     /// fetching all messages when possible. For example:
-    ///
-    /// ```swift
-    /// public var isEmpty: Bool { messages.isEmpty }
-    /// ```
     var isEmpty: Bool { get async }
 
     /// Adds a message to memory.
@@ -360,7 +352,7 @@ public extension MemoryMessage {
     }
 }
 
-// MARK: - Memory Factory Extensions (V3)
+// MARK: - Memory Factory Extensions
 
 extension Memory where Self == ConversationMemory {
     /// Creates a ``ConversationMemory`` with a maximum message count.
@@ -378,13 +370,6 @@ extension Memory where Self == ConversationMemory {
     /// // Custom limit
     /// let agent = myAgent.withMemory(.conversation(maxMessages: 50))
     /// ```
-    ///
-    /// ## When to Use
-    ///
-    /// - Simple chatbots with short conversation history
-    /// - When you want predictable memory bounds
-    /// - When semantic search is not needed
-    /// - For testing and prototyping
     ///
     /// - Parameter maxMessages: Maximum messages to retain (default: 100).
     /// - Returns: A ``ConversationMemory`` instance.
@@ -412,12 +397,6 @@ extension Memory where Self == SlidingWindowMemory {
     /// // For models with larger context windows
     /// let agent = myAgent.withMemory(.slidingWindow(maxTokens: 16000))
     /// ```
-    ///
-    /// ## When to Use
-    ///
-    /// - When you need precise token budget management
-    /// - Working with models that have strict context limits
-    /// - Long-form conversations where message count varies
     ///
     /// - Parameter maxTokens: Maximum tokens to retain (default: 4000).
     ///   Estimated with ``CharacterBasedTokenEstimator`` (~4 characters per
@@ -453,12 +432,6 @@ extension Memory where Self == PersistentMemory {
     /// ))
     /// #endif
     /// ```
-    ///
-    /// ## When to Use
-    ///
-    /// - Production applications requiring conversation persistence
-    /// - Multi-session conversations across app restarts
-    /// - When you need to query conversation history later
     ///
     /// - Parameters:
     ///   - backend: Storage backend. ``InMemoryBackend`` is process-local only
@@ -513,12 +486,6 @@ extension Memory where Self == HybridMemory {
     /// )
     /// let agent = myAgent.withMemory(.hybrid(configuration: config))
     /// ```
-    ///
-    /// ## When to Use
-    ///
-    /// - Long-running conversations where old context matters
-    /// - When you need both detail (recent) and breadth (old)
-    /// - Cost-conscious applications (summaries use fewer tokens)
     ///
     /// - Parameters:
     ///   - configuration: Behavior configuration (default: `.default`).
@@ -586,12 +553,6 @@ extension Memory where Self == SummaryMemory {
     /// ))
     /// ```
     ///
-    /// ## When to Use
-    ///
-    /// - Very long conversations where history must be preserved
-    /// - When token budget is very constrained
-    /// - Applications where approximate context is sufficient
-    ///
     /// - Parameters:
     ///   - configuration: Behavior configuration (default: `.default`).
     ///     ``SummaryMemory/Configuration/summaryTokenTarget`` uses
@@ -650,13 +611,6 @@ extension Memory where Self == VectorMemory {
     ///     maxResults: 5
     /// ))
     /// ```
-    ///
-    /// ## When to Use
-    ///
-    /// - RAG (Retrieval-Augmented Generation) applications
-    /// - Large knowledge bases where semantic relevance matters
-    /// - When users ask questions related to previous topics
-    /// - Conversations where context spans many messages
     ///
     /// ## Requirements
     ///

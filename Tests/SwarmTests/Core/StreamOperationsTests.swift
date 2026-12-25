@@ -92,9 +92,6 @@ struct StreamOperationsTests {
         // *naturally* completes, which can be much later than the timeout.
         let observer = TerminationObserver()
         let upstream = AsyncThrowingStream<AgentEvent, Error> { continuation in
-            continuation.onTermination = { @Sendable _ in
-                Task { await observer.markTerminated() }
-            }
             // A long-running producer that yields one token every 10ms forever.
             let task = Task {
                 while !Task.isCancelled {

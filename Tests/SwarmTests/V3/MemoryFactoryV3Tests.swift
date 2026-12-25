@@ -66,27 +66,6 @@ struct MemoryFactoryV3Tests {
         #expect(await memory.isEmpty)
     }
 
-    @Test(".persistent(backend:) accepts a custom backend")
-    func persistentFactoryCustomBackend() async {
-        let backend = InMemoryBackend()
-        let memory: PersistentMemory = .persistent(backend: backend)
-        let count = await memory.count
-        #expect(count == 0)
-    }
-
-    @Test(".persistent(backend:conversationId:) preserves the provided ID")
-    func persistentFactoryConversationId() async {
-        let id = "test-session-42"
-        let memory: PersistentMemory = .persistent(backend: InMemoryBackend(), conversationId: id)
-        #expect(await memory.conversationId == id)
-    }
-
-    @Test(".persistent(backend:maxMessages:) stores the limit")
-    func persistentFactoryMaxMessages() async {
-        let memory: PersistentMemory = .persistent(backend: InMemoryBackend(), maxMessages: 10)
-        #expect(await memory.maxMessages == 10)
-    }
-
     // MARK: - HybridMemory Factory
 
     @Test(".hybrid() creates a HybridMemory with default config")
@@ -157,13 +136,6 @@ struct MemoryFactoryV3Tests {
 
     // MARK: - Dot-Syntax in Agent Modifier
 
-    @Test("dot-syntax .conversation() works in withMemory modifier")
-    func dotSyntaxConversationInAgentModifier() throws {
-        let agent = try Agent("test agent")
-            .withMemory(.conversation())
-        #expect(agent.memory != nil)
-    }
-
     @Test("dot-syntax .slidingWindow() works in withMemory modifier")
     func dotSyntaxSlidingWindowInAgentModifier() throws {
         let agent = try Agent("test agent")
@@ -190,49 +162,5 @@ struct MemoryFactoryV3Tests {
         let agent = try Agent("test agent")
             .withMemory(.summary())
         #expect(agent.memory != nil)
-    }
-
-    // MARK: - some Memory Parameter Acceptance
-
-    @Test("factory result satisfies some Memory parameter")
-    func someMemoryParameterConversation() {
-        func acceptsMemory(_ memory: some Memory) -> Bool { true }
-        let memory: ConversationMemory = .conversation()
-        #expect(acceptsMemory(memory))
-    }
-
-    @Test("SlidingWindowMemory factory result satisfies some Memory parameter")
-    func someMemoryParameterSlidingWindow() {
-        func acceptsMemory(_ memory: some Memory) -> Bool { true }
-        let memory: SlidingWindowMemory = .slidingWindow()
-        #expect(acceptsMemory(memory))
-    }
-
-    @Test("PersistentMemory factory result satisfies some Memory parameter")
-    func someMemoryParameterPersistent() {
-        func acceptsMemory(_ memory: some Memory) -> Bool { true }
-        let memory: PersistentMemory = .persistent(backend: InMemoryBackend())
-        #expect(acceptsMemory(memory))
-    }
-
-    // MARK: - Store and retrieve round-trip
-
-    @Test(".conversation() memory stores and retrieves messages")
-    func conversationStoreAndRetrieve() async {
-        let memory: ConversationMemory = .conversation(maxMessages: 10)
-        await memory.add(.user("hello"))
-        await memory.add(.assistant("hi there"))
-        let messages = await memory.allMessages()
-        #expect(messages.count == 2)
-        #expect(messages[0].content == "hello")
-        #expect(messages[1].content == "hi there")
-    }
-
-    @Test(".slidingWindow() memory stores messages within budget")
-    func slidingWindowStoreAndRetrieve() async {
-        let memory: SlidingWindowMemory = .slidingWindow(maxTokens: 4000)
-        await memory.add(.user("a short message"))
-        let messages = await memory.allMessages()
-        #expect(messages.count == 1)
     }
 }

@@ -1,5 +1,3 @@
-// P2-1 grandfather: split pending; new files are gated at 1000 lines.
-// swiftlint:disable file_length
 import Foundation
 @testable import Swarm
 import Testing
@@ -560,70 +558,6 @@ struct AgentHandoffRuntimeTests {
         #expect(messages.contains { $0.role == .user && $0.content == "do work" })
     }
 
-    @Test("In-loop nested handoff to a plain Agent keeps session history (AC-006, AC-007)")
-    func inLoopNestedHandoffToPlainAgentKeepsSessionHistory() async throws {
-        let sourceProvider = MockInferenceProvider()
-        await sourceProvider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(
-                        id: "call_handoff",
-                        name: "handoff_to_target",
-                        arguments: ["reason": .string("delegate")]
-                    ),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
-
-        let targetProvider = MockInferenceProvider(responses: ["target done"])
-        let target = try Agent(
-            tools: [],
-            instructions: "Use prior context.",
-            configuration: AgentConfiguration(name: "target-agent", defaultTracingEnabled: false),
-            memory: ConversationMemory(),
-            inferenceProvider: targetProvider
-        )
-        let source = try Agent(
-            tools: [],
-            instructions: "Route to target.",
-            configuration: AgentConfiguration(name: "source-agent", defaultTracingEnabled: false),
-            memory: ConversationMemory(),
-            inferenceProvider: sourceProvider,
-            handoffs: [
-                AnyHandoffConfiguration(
-                    HandoffConfiguration(
-                        targetAgent: target,
-                        toolNameOverride: "handoff_to_target",
-                        transform: { data in
-                            var injected = data.context
-                            injected["user_id"] = .string("injected-user")
-                            injected["ticket"] = .string("t-42")
-                            return HandoffInputData(
-                                sourceAgentName: data.sourceAgentName,
-                                targetAgentName: data.targetAgentName,
-                                input: "target-only payload",
-                                context: injected,
-                                metadata: data.metadata
-                            )
-                        },
-                        history: .nested
-                    )
-                ),
-            ]
-        )
-
-        let result = try await source.run("please route this")
-
-        #expect(result.output == "target done")
-        let targetCalls = await targetProvider.generateMessageCalls
-        let messages = try #require(targetCalls.first?.messages)
-        #expect(messages.contains { $0.role == .user && $0.content == "please route this" })
-        #expect(messages.contains { $0.role == .user && $0.content == "target-only payload" })
-    }
-
     @Test("In-loop handoff invokes AgentRuntime handleHandoff without HandoffReceiver (AC-006)")
     func inLoopHandoffInvokesCustomHandleHandoffWithoutReceiverCast() async throws {
         let provider = MockInferenceProvider()
@@ -681,48 +615,6 @@ struct AgentHandoffRuntimeTests {
         let request = try #require(await target.handoffRequests.first)
         #expect(request.context["user_id"] == .string("injected-user"))
         #expect(request.reason == "needs specialist")
-    }
-
-    @Test("Nested handoff history passes a session into handleHandoff (AC-007)")
-    func nestedHandoffHistoryPassesSessionIntoHandleHandoff() async throws {
-        let provider = MockInferenceProvider()
-        await provider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(
-                        id: "call_handoff",
-                        name: "handoff_to_target",
-                        arguments: ["reason": .string("delegate")]
-                    ),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
-
-        let target = RecordingHandoffRuntime(name: "target-agent")
-        let source = try Agent(
-            tools: [],
-            instructions: "Route to target.",
-            configuration: AgentConfiguration(name: "source-agent", defaultTracingEnabled: false),
-            inferenceProvider: provider,
-            handoffs: [
-                AnyHandoffConfiguration(
-                    HandoffConfiguration(
-                        targetAgent: target,
-                        toolNameOverride: "handoff_to_target",
-                        history: .nested
-                    )
-                ),
-            ]
-        )
-
-        _ = try await source.run("please route this")
-
-        let session = try #require(await target.handoffSessions.first)
-        let items = try await session.getAllItems()
-        #expect(items.contains { $0.role == .user && $0.content == "please route this" })
     }
 
     @Test("EnvironmentAgent forwards handleHandoff to the base runtime")

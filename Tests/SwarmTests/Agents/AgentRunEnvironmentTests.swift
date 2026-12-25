@@ -8,20 +8,6 @@ import Foundation
 import Testing
 @testable import Swarm
 
-// MARK: - Test Doubles
-
-private func makeAgent(
-    configuration: AgentConfiguration,
-    provider: MockInferenceProvider,
-    environment: AgentRunEnvironment
-) throws -> Agent {
-    try Agent(
-        configuration: configuration,
-        inferenceProvider: provider,
-        runEnvironment: environment
-    )
-}
-
 // MARK: - Environment Isolation & Default Sharing
 
 @Suite("AgentRunEnvironment", .ephemeralDefaultStores)
@@ -74,10 +60,10 @@ struct AgentRunEnvironmentTests {
             .appendingPathComponent("AgentRunEnvironmentTests", isDirectory: true)
             .appendingPathComponent("\(UUID().uuidString).mv2s")
 
-        let agent = try makeAgent(
+        let agent = try Agent(
             configuration: config,
-            provider: MockInferenceProvider(responses: ["ok"]),
-            environment: AgentRunEnvironment(defaultMemoryStoreURL: storeURL)
+            inferenceProvider: MockInferenceProvider(responses: ["ok"]),
+            runEnvironment: AgentRunEnvironment(defaultMemoryStoreURL: storeURL)
         )
 
         #expect(agent.runEnvironment.defaultMemoryStoreURL == storeURL)
@@ -126,15 +112,15 @@ struct AgentRunEnvironmentTests {
             capabilities: [.responseContinuation]
         )
 
-        let first = try makeAgent(
+        let first = try Agent(
             configuration: config,
-            provider: provider,
-            environment: AgentRunEnvironment()
+            inferenceProvider: provider,
+            runEnvironment: AgentRunEnvironment()
         )
-        let second = try makeAgent(
+        let second = try Agent(
             configuration: config,
-            provider: provider,
-            environment: AgentRunEnvironment()
+            inferenceProvider: provider,
+            runEnvironment: AgentRunEnvironment()
         )
 
         let firstResult = try await first.run("first prompt", session: session)

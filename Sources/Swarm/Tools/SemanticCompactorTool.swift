@@ -12,8 +12,7 @@ import Foundation
 /// - Compacting conversation history to save tokens for cloud LLMs.
 /// - Extracting key bullet points from long documents.
 ///
-/// On supported Apple devices (iOS 18+ / macOS 15+), it runs entirely on-device,
-/// ensuring privacy and low latency.
+/// Uses the on-device model when it is available and truncates the text otherwise.
 ///
 /// Implemented as ``AnyJSONTool`` so it compiles without the Macros trait.
 /// Prefer ``FunctionTool`` or `@Tool` in application code.

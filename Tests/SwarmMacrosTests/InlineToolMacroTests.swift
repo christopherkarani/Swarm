@@ -1,8 +1,3 @@
-// InlineToolMacroTests.swift
-// SwarmMacrosTests
-//
-// Tests for the #Tool freestanding expression macro expansion.
-
 import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
@@ -18,8 +13,6 @@ import XCTest
         ]
     }
 #endif
-
-// MARK: - InlineToolMacroTests
 
 final class InlineToolMacroTests: XCTestCase {
 

@@ -408,24 +408,6 @@ public struct ContextProfile: Sendable, Equatable {
     // MARK: Initialization
 
     /// Creates a context profile.
-    ///
-    /// - Parameters:
-    ///   - preset: Preset label.
-    ///   - maxContextTokens: Maximum context window size.
-    ///   - workingTokenRatio: Ratio allocated to working context.
-    ///   - memoryTokenRatio: Ratio allocated to memory retrieval.
-    ///   - toolIOTokenRatio: Ratio reserved for tool I/O.
-    ///   - summaryTokenRatio: Ratio of memory budget for summaries.
-    ///   - maxToolOutputTokens: Max tokens per tool output.
-    ///   - maxRetrievedItems: Max number of retrieved memory items.
-    ///   - maxRetrievedItemTokens: Max tokens per retrieved memory item.
-    ///   - summaryCadenceTurns: Turns between summary updates.
-    ///   - summaryTriggerUtilization: Trigger threshold for summary refresh.
-    ///   - maxTotalContextTokens: Optional total context envelope.
-    ///   - outputReserveTokens: Reserved output budget.
-    ///   - protocolOverheadReserveTokens: Reserved protocol overhead budget.
-    ///   - safetyMarginTokens: Reserved safety margin budget.
-    ///   - bucketCaps: Optional explicit bucket caps.
     public init(
         preset: Preset,
         maxContextTokens: Int,

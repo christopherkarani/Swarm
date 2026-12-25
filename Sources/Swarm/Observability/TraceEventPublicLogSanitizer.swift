@@ -107,10 +107,7 @@ enum TraceEventPublicLogSanitizer {
     }
 
     static func metadata(for event: TraceEvent) -> [String: SendableValue] {
-        event.metadata.mapValues { value in
-            value
-        }
-        .reduce(into: [:]) { sanitized, element in
+        event.metadata.reduce(into: [:]) { sanitized, element in
             let key = element.key
             sanitized[key] = isSensitiveMetadataKey(key) ? redacted : element.value
         }

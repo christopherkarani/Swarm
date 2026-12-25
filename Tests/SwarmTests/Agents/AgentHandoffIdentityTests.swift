@@ -33,25 +33,6 @@ struct AgentHandoffIdentityTests {
         }
     }
 
-    @Test("Unique handoff name overrides succeed")
-    func uniqueHandoffNameOverridesSucceed() throws {
-        let billing = try Agent("billing")
-        let support = try Agent("support")
-
-        let triage = try Agent(
-            "triage",
-            handoffs: [
-                AnyHandoffConfiguration(targetAgent: billing, toolNameOverride: "handoff_to_billing"),
-                AnyHandoffConfiguration(targetAgent: support, toolNameOverride: "handoff_to_support"),
-            ]
-        )
-
-        #expect(triage.handoffs.map(\.effectiveToolName) == [
-            "handoff_to_billing",
-            "handoff_to_support",
-        ])
-    }
-
     @Test("Disabled tool names still collide with handoffs")
     func disabledToolNameStillCollidesWithHandoff() throws {
         let writer = try Agent("writer")

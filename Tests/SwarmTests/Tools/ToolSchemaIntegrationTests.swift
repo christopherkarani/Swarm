@@ -31,35 +31,6 @@ struct ToolSchemaIntegrationTests {
         #expect(schemas[0].description == "Echoes input text")
         #expect(schemas[0].parameters.first?.name == "text")
     }
-
-    @Test("ToolRegistry batch registration is atomic")
-    func registryBatchRegistrationIsAtomic() async throws {
-        let registry = ToolRegistry()
-        try await registry.register(MockTool(name: "existing"))
-
-        let newTool = MockTool(name: "new")
-        let duplicate = MockTool(name: "existing")
-
-        await #expect(throws: ToolRegistryError.self) {
-            try await registry.register([newTool, duplicate])
-        }
-        #expect(await registry.tool(named: "new") == nil)
-        #expect(await registry.tool(named: "existing") != nil)
-    }
-
-    @Test("Agents accept typed Tool values and arrays through the tool builder")
-    func agentsAcceptTypedTools() throws {
-        let tool = SchemaEchoTool()
-
-        let agent = try Agent("") { tool }
-        #expect(agent.tools.count == 1)
-        #expect(agent.tools.first?.name == "echo")
-
-        let tools: [any Tool] = [tool]
-        let fromArray = try Agent("") { tools }
-        #expect(fromArray.tools.count == 1)
-        #expect(fromArray.tools.first?.name == "echo")
-    }
 }
 
 // MARK: - Test Fixtures

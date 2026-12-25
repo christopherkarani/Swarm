@@ -9,10 +9,6 @@ import Foundation
 
 /// An agent that uses structured LLM tool calling APIs for reliable tool invocation.
 ///
-/// Unlike Agent which parses tool calls from text output, Agent
-/// leverages the LLM's native tool calling capabilities via `generateWithToolCalls()`
-/// for more reliable and type-safe tool invocation.
-///
 /// If no inference provider is configured, Agent will try to use Apple Foundation Models
 /// (on-device) when available. If Foundation Models are unavailable and no provider is set,
 /// Agent throws `AgentError.inferenceProviderUnavailable`.
@@ -43,8 +39,6 @@ import Foundation
 /// print(result.output)
 /// ```
 public struct Agent: AgentRuntime, Sendable {
-    // MARK: Public
-
     // MARK: - Agent Protocol Properties
 
     /// The tools available to this agent for function calling.
@@ -68,13 +62,6 @@ public struct Agent: AgentRuntime, Sendable {
     ///
     /// If no instructions are provided, a default instruction set is used:
     /// `"You are a helpful AI assistant with access to tools."`
-    ///
-    /// ## Example Instructions
-    /// ```swift
-    /// "You are a weather assistant. Be concise and friendly."
-    /// ```
-    ///
-    /// To set instructions, use one of the ``Agent`` initializers.
     public private(set) var instructions: String
 
     /// The runtime configuration settings for this agent.
@@ -129,14 +116,7 @@ public struct Agent: AgentRuntime, Sendable {
     /// The optional custom inference provider for LLM requests.
     ///
     /// The inference provider determines which LLM backend the agent uses for generating
-    /// responses. If not set, the agent follows a resolution order to find a provider:
-    ///
-    /// 1. Apple Foundation Models when `configuration.inferencePolicy.privacyRequired` is true
-    /// 2. Explicit provider passed to ``Agent`` initialization
-    /// 3. Provider set via `.environment(\.inferenceProvider, ...)`
-    /// 4. ``Swarm/defaultProvider`` (configured via `Swarm.configure(provider:)`)
-    /// 5. Apple Foundation Models (on-device), if available
-    /// 6. Throws ``AgentError/inferenceProviderUnavailable``
+    /// see the resolution order on ``Agent``.
     ///
     /// ## Usage
     /// Set a specific provider when you want this agent to use a different backend than
@@ -153,9 +133,6 @@ public struct Agent: AgentRuntime, Sendable {
     /// Guardrails are executed in order during ``run(_:session:observer:)`` and
     /// ``stream(_:session:observer:)`` before any LLM calls are made.
     ///
-    /// ## Adding Guardrails
-    /// Use an ``Agent`` initializer to configure input guardrails.
-    ///
     /// See ``InputGuardrail`` for creating custom guardrails.
     public private(set) var inputGuardrails: [any InputGuardrail]
 
@@ -168,9 +145,6 @@ public struct Agent: AgentRuntime, Sendable {
     /// Guardrails are executed after the LLM generates a response but before it's
     /// returned in ``run(_:session:observer:)``.
     ///
-    /// ## Adding Guardrails
-    /// Use an ``Agent`` initializer to configure output guardrails.
-    ///
     /// See ``OutputGuardrail`` for creating custom guardrails.
     public private(set) var outputGuardrails: [any OutputGuardrail]
 
@@ -182,10 +156,6 @@ public struct Agent: AgentRuntime, Sendable {
     ///
     /// If not set but ``AgentConfiguration/defaultTracingEnabled`` is `true`,
     /// a default ``SwiftLogTracer`` is automatically created.
-    ///
-    /// ## Setting a Tracer
-    /// Use ``init(_:configuration:memory:inferenceProvider:tracer:inputGuardrails:outputGuardrails:guardrailRunnerConfiguration:handoffs:tools:)``
-    /// or pass a tracer to an ``Agent`` initializer.
     ///
     /// See ``Tracer`` for the protocol definition and available implementations.
     public private(set) var tracer: (any Tracer)?
@@ -291,16 +261,6 @@ public struct Agent: AgentRuntime, Sendable {
 
     /// Designated initializer with explicit per-run dependencies.
     ///
-    /// ``runEnvironment`` defaults to ``AgentRunEnvironment/live`` so agents
-    /// built through public initializers share dedup and session-serialization
-    /// state exactly as they did when these dependencies were process globals.
-    ///
-    /// - Throws: ``AgentError/duplicateHandoffToolName(name:)`` if two handoffs
-    ///   share an effective tool name.
-    /// - Throws: ``AgentError/handoffToolNameCollidesWithTool(name:)`` if a
-    ///   handoff's effective name equals a registered tool name.
-    /// - Throws: `ToolRegistryError.duplicateToolName` if duplicate tool names
-    ///   are provided.
     init(
         tools: [any AnyJSONTool] = [],
         instructions: String = "",
@@ -342,11 +302,9 @@ public struct Agent: AgentRuntime, Sendable {
         self.runEnvironment = runEnvironment
     }
 
-    // MARK: - V3 Canonical Init
-
-    /// V3 canonical initializer — instructions-first, `@ToolBuilder` trailing closure.
+    /// The canonical initializer: instructions-first, `@ToolBuilder` trailing closure.
     ///
-    /// This is the recommended path for creating agents in V3:
+    /// This is the recommended path for creating agents:
     /// ```swift
     /// let agent = try Agent("You are a helpful assistant.") {
     ///     WeatherTool()
@@ -395,8 +353,6 @@ public struct Agent: AgentRuntime, Sendable {
             handoffs: handoffs
         )
     }
-
-    // MARK: Private
 
     private(set) var _handoffs: [AnyHandoffConfiguration]
     private(set) var toolApprovalHandler: ToolApprovalHandler?
@@ -498,8 +454,6 @@ public struct Agent: AgentRuntime, Sendable {
         return try AgentTurnDependencyResolver.resolve(query)
     }
 }
-
-// MARK: - V3 Modifiers
 
 public extension Agent {
     /// Sets the memory system. Returns a new Agent with memory configured.

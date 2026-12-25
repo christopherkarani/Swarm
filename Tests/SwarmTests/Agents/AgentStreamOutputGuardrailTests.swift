@@ -44,26 +44,7 @@ struct AgentStreamOutputGuardrailTests {
             configuration: Self.configuration(name: "target"),
             inferenceProvider: MockInferenceProvider(responses: ["my SSN is 123-45-6789"])
         )
-        let sourceProvider = MockInferenceProvider()
-        await sourceProvider.setToolCallResponses([
-            InferenceResponse(
-                content: nil,
-                toolCalls: [
-                    InferenceResponse.ParsedToolCall(id: "call_handoff", name: "handoff_to_target", arguments: [:]),
-                ],
-                finishReason: .toolCall,
-                usage: nil
-            ),
-        ])
-        let source = try Agent(
-            instructions: "Route.",
-            configuration: Self.configuration(name: "source"),
-            inferenceProvider: sourceProvider,
-            outputGuardrails: [Self.noSSN],
-            handoffs: [
-                AnyHandoffConfiguration(HandoffConfiguration(targetAgent: target, toolNameOverride: "handoff_to_target")),
-            ]
-        )
+        let source = try await Self.handoffSource(to: target, toolCalls: [])
 
         let events = await Self.collectUntilFailure(source.stream("tell me"))
 

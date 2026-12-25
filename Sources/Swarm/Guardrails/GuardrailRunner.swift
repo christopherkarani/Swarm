@@ -32,8 +32,6 @@ import Foundation
 /// )
 /// ```
 public struct GuardrailRunnerConfiguration: Sendable, Equatable {
-    // MARK: - Static Configurations
-
     /// Default configuration: sequential execution, stop on first tripwire.
     public static let `default` = GuardrailRunnerConfiguration()
 
@@ -55,8 +53,6 @@ public struct GuardrailRunnerConfiguration: Sendable, Equatable {
     /// A `nil` value disables timeout enforcement. The default keeps guardrails
     /// from stalling agent execution indefinitely.
     public let timeout: Duration?
-
-    // MARK: - Initialization
 
     /// Creates a guardrail runner configuration.
     ///
@@ -111,8 +107,6 @@ public struct GuardrailExecutionResult: Sendable, Equatable {
     /// The result from the guardrail.
     public let result: GuardrailResult
 
-    // MARK: - Convenience Properties
-
     /// Whether this execution triggered a tripwire.
     public var didTriggerTripwire: Bool {
         switch result {
@@ -132,8 +126,6 @@ public struct GuardrailExecutionResult: Sendable, Equatable {
             false
         }
     }
-
-    // MARK: - Initialization
 
     /// Creates a guardrail execution result.
     ///
@@ -246,8 +238,6 @@ public actor GuardrailRunner {
     /// Optional observer for emitting guardrail events.
     public let observer: (any AgentObserver)?
 
-    // MARK: - Initialization
-
     /// Creates a guardrail runner with the specified configuration.
     ///
     /// - Parameters:
@@ -257,8 +247,6 @@ public actor GuardrailRunner {
         self.configuration = configuration
         self.observer = observer
     }
-
-    // MARK: - Private Helpers
 
     /// Emits a guardrail triggered event via observer if available.
     private func emitGuardrailEvent(
@@ -330,12 +318,8 @@ public actor GuardrailRunner {
             return try await operation()
         }
 
-        // Parent cancellation is not wired into this race (matching the
-        // original implementation): a cancelled caller parks until the
-        // guardrail finishes or the timeout fires. Unlike the original
-        // actor-isolated `Task {}` workers, the helper spawns unisolated
-        // tasks, so guardrail operations and their timers no longer queue
-        // behind other runner-actor work.
+        // Parent cancellation is not wired into this race: a cancelled caller
+        // waits until the guardrail finishes or the timeout fires.
         return try await withTimeoutRace(
             timeout: timeout,
             cancelsOnParentCancellation: false,
@@ -546,7 +530,6 @@ extension GuardrailRunner {
             var indexedResults: [(Int, GuardrailExecutionResult)] = []
             indexedResults.reserveCapacity(units.count)
 
-            // Add all units to the task group
             for (index, unit) in units.enumerated() {
                 group.addTask {
                     do {
@@ -566,7 +549,6 @@ extension GuardrailRunner {
                 }
             }
 
-            // Collect results
             for try await (index, executionResult) in group {
                 let unit = units[index]
                 if configuration.stopOnFirstTripwire,
@@ -581,7 +563,6 @@ extension GuardrailRunner {
                         result: executionResult.result,
                         context: unit.observerContext
                     )
-                    // Cancel remaining tasks
                     group.cancelAll()
                     throw error
                 }
@@ -615,4 +596,3 @@ extension GuardrailRunner {
         }
     }
 }
-

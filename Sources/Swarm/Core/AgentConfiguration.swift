@@ -110,18 +110,6 @@ private extension InferencePolicy {
 /// Use this struct to customize agent behavior including iteration limits,
 /// timeouts, model parameters, and execution options.
 ///
-/// Example:
-/// ```swift
-/// let config = AgentConfiguration.default
-///     .maxIterations(15)
-///     .temperature(0.8)
-///     .timeout(.seconds(120))
-/// ```
-/// Configuration settings for agent execution.
-///
-/// Use this struct to customize agent behavior including iteration limits,
-/// timeouts, model parameters, and execution options.
-///
 /// ## Creating Configurations
 ///
 /// Create a configuration using the static ``default`` property and chain
@@ -134,37 +122,6 @@ private extension InferencePolicy {
 ///     .temperature(0.8)
 ///     .timeout(.seconds(120))
 /// ```
-///
-/// ## Builder Methods
-///
-/// All configuration properties have corresponding builder-style modifier
-/// methods that return a new configuration with the updated value:
-///
-/// - ``name(_:)`` - Set the agent name
-/// - ``maxIterations(_:)`` - Set iteration limit
-/// - ``timeout(_:)`` - Set execution timeout
-/// - ``temperature(_:)`` - Set model temperature
-/// - ``maxTokens(_:)`` - Set token limit
-/// - ``stopSequences(_:)`` - Set stop sequences
-/// - ``modelSettings(_:)`` - Set extended model settings
-/// - ``contextProfile(_:)`` - Set context profile
-/// - ``inferencePolicy(_:)`` - Set inference routing policy
-/// - ``enableStreaming(_:)`` - Set streaming behavior
-/// - ``includeToolCallDetails(_:)`` - Set tool detail inclusion
-/// - ``stopOnToolError(_:)`` - Set error handling behavior
-/// - ``includeReasoning(_:)`` - Set reasoning inclusion
-/// - ``sessionHistoryLimit(_:)`` - Set history limit
-/// - ``parallelToolCalls(_:)`` - Set parallel execution
-/// - ``maxConcurrentToolCalls(_:)`` - Cap concurrent tool calls
-/// - ``autoPreviousResponseId(_:)`` - Set auto response tracking
-/// - ``defaultTracingEnabled(_:)`` - Set default tracing
-/// - ``autoAttachMetricsCollector(_:)`` - Auto-attach a ``MetricsCollector``
-/// - ``resilience(_:)`` - Set retry, circuit-breaker, and rate-limit policies for inference
-///
-/// ## Thread Safety
-///
-/// `AgentConfiguration` is a value type (`struct`) and is `Sendable`, making it
-/// safe to pass across concurrency boundaries.
 ///
 /// ## Post-Initialization Writes
 ///
@@ -283,22 +240,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// When using the graph runtime, these hints feed the runtime's internal routing layer.
     ///
-    /// ## Use Cases
-    /// - **Privacy**: Force on-device inference for sensitive data
-    /// - **Latency**: Prioritize low-latency backends for real-time interactions
-    /// - **Budget**: Limit output tokens to control costs
-    ///
-    /// ## Example
-    /// ```swift
-    /// let policy = InferencePolicy(
-    ///     latencyTier: .interactive,
-    ///     privacyRequired: true,  // Use on-device only
-    ///     tokenBudget: 500
-    /// )
-    /// let config = AgentConfiguration.default
-    ///     .inferencePolicy(policy)
-    /// ```
-    ///
     /// Default: `nil` (use default routing)
     ///
     /// - SeeAlso: ``InferencePolicy``
@@ -314,17 +255,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// When disabled, the complete response is returned as a single
     /// ``AgentEvent/completion(_:)`` event.
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Streaming (default) - good for interactive UIs
-    /// let streamingConfig = AgentConfiguration.default
-    ///     .enableStreaming(true)
-    ///
-    /// // Non-streaming - good for batch processing
-    /// let batchConfig = AgentConfiguration.default
-    ///     .enableStreaming(false)
-    /// ```
     ///
     /// Default: `true`
     ///
@@ -370,17 +300,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// ``ToolCallDetail/error`` field and execution continues. The agent
     /// may attempt to recover or provide partial results.
     ///
-    /// ## Example
-    /// ```swift
-    /// // Strict mode - fail fast on any error
-    /// let strictConfig = AgentConfiguration.default
-    ///     .stopOnToolError(true)
-    ///
-    /// // Lenient mode - collect all results including errors
-    /// let lenientConfig = AgentConfiguration.default
-    ///     .stopOnToolError(false)
-    /// ```
-    ///
     /// Default: `false`
     ///
     /// - SeeAlso: ``ToolCallDetail/error``, ``AgentError/toolCallFailed(_:)``
@@ -425,21 +344,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     ///
     /// Set to `nil` to load all messages (use with caution on long sessions).
     ///
-    /// ## Performance Impact
-    /// - Lower values: Faster inference, less token usage, but less context
-    /// - Higher values: More context, but slower and more expensive
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Recent context only (default)
-    /// let recentConfig = AgentConfiguration.default
-    ///     .sessionHistoryLimit(20)
-    ///
-    /// // Full history for important conversations
-    /// let fullConfig = AgentConfiguration.default
-    ///     .sessionHistoryLimit(nil)
-    /// ```
-    ///
     /// Default: 50
     ///
     /// - SeeAlso: ``ConversationSession``
@@ -453,24 +357,7 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// they will be executed concurrently using Swift's structured concurrency.
     /// This can significantly improve performance but may increase resource usage.
     ///
-    /// ## Performance Impact
-    /// - Sequential: Each tool waits for previous to complete
-    /// - Parallel: All tools execute simultaneously
-    /// - Speedup: Up to N× faster (where N = number of tools)
-    ///
-    /// ## Requirements
-    /// - Tools must be independent (no shared mutable state)
-    /// - All tools must be thread-safe
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Enable parallel execution for independent tools
-    /// let config = AgentConfiguration.default
-    ///     .parallelToolCalls(true)
-    ///
-    /// // Good for: fetching data from multiple APIs
-    /// // Bad for: tools that modify shared resources
-    /// ```
+    /// Tools must be independent of each other and safe to run concurrently.
     ///
     /// Default: `false`
     ///
@@ -508,22 +395,7 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// run and uses them for conversation continuation within a session.
     /// This provides seamless multi-turn conversations without manual ID management.
     ///
-    /// ## Behavior
-    /// - After each `run()`, the response ID is automatically stored
-    /// - The next `run()` automatically uses this ID for continuation
-    /// - Works within a single agent instance's lifetime
-    ///
-    /// ## Example
-    /// ```swift
-    /// let config = AgentConfiguration.default
-    ///     .autoPreviousResponseId(true)
-    ///
-    /// let agent = Agent(configuration: config)
-    ///
-    /// // These are automatically connected into one conversation
-    /// let r1 = try await agent.run("What's the weather?")
-    /// let r2 = try await agent.run("And tomorrow?")  // Automatically continues
-    /// ```
+    /// Works within a single agent instance's lifetime.
     ///
     /// Default: `false`
     ///
@@ -538,27 +410,10 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// Whether to enable default tracing when no explicit tracer is configured.
     ///
     /// When `true` and no tracer is set on the agent or via environment,
-    /// the agent automatically uses a `SwiftLogTracer` at `.debug` level
+    /// the agent automatically uses a `SwiftLogTracer` at `.info` level
     /// for execution tracing. Set to `false` to disable automatic tracing.
     ///
-    /// ## Tracing Behavior
-    /// - `true` + no tracer: Uses `SwiftLogTracer` with `.debug` level
-    /// - `true` + tracer set: Uses the configured tracer
-    /// - `false`: No tracing regardless of other settings
-    ///
-    /// ## Example
-    /// ```swift
-    /// // Default tracing (uses SwiftLogTracer)
-    /// let config1 = AgentConfiguration.default
-    ///     .defaultTracingEnabled(true)
-    ///
-    /// // No automatic tracing
-    /// let config2 = AgentConfiguration.default
-    ///     .defaultTracingEnabled(false)
-    ///
-    /// // Custom tracer takes precedence
-    /// let agent = Agent(configuration: config2, tracer: myCustomTracer)
-    /// ```
+    /// An explicitly configured tracer is always used, whatever this flag says.
     ///
     /// Default: `true`
     ///
@@ -575,16 +430,6 @@ public struct AgentConfiguration: Sendable, Equatable {
     /// ``Agent/metricsCollector``.
     ///
     /// Default: `false` — metrics collection stays opt-in.
-    ///
-    /// ## Example
-    /// ```swift
-    /// let config = AgentConfiguration.default
-    ///     .autoAttachMetricsCollector(true)
-    /// let agent = try Agent("Be helpful.", configuration: config,
-    ///     inferenceProvider: provider)
-    /// _ = try await agent.run("Hello")
-    /// let snapshot = await agent.metricsCollector?.snapshot()
-    /// ```
     ///
     /// - SeeAlso: ``autoAttachMetricsCollector(_:)``, ``MetricsCollector``,
     ///   ``Agent/metricsCollector``

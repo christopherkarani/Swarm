@@ -8,8 +8,6 @@ import Foundation
 @testable import Swarm
 import Testing
 
-// MARK: - MCPClientServerManagementTests
-
 @Suite("MCPClient Server Management Tests")
 struct MCPClientServerManagementTests {
     @Test("addServer initializes and registers server")
@@ -106,31 +104,8 @@ struct MCPClientServerManagementTests {
     }
 }
 
-// MARK: - MCPClientToolAggregationTests
-
 @Suite("MCPClient Tool Aggregation Tests")
 struct MCPClientToolAggregationTests {
-    @Test("getAllTools returns tools from single server")
-    func getAllToolsFromSingleServer() async throws {
-        let client = MCPClient()
-        let server = MockMCPServer(
-            name: "tool-server",
-            tools: [
-                ToolSchema(name: "read", description: "Read file", parameters: []),
-                ToolSchema(name: "write", description: "Write file", parameters: [])
-            ]
-        )
-
-        try await client.addServer(server)
-
-        let tools = try await client.getAllTools()
-        #expect(tools.count == 2)
-
-        let toolNames = tools.map(\.name)
-        #expect(toolNames.contains("read"))
-        #expect(toolNames.contains("write"))
-    }
-
     @Test("getAllTools aggregates tools from multiple servers")
     func getAllToolsFromMultipleServers() async throws {
         let client = MCPClient()
@@ -262,39 +237,8 @@ struct MCPClientToolAggregationTests {
     }
 }
 
-// MARK: - MCPClientCacheTests
-
 @Suite("MCPClient Cache Tests")
 struct MCPClientCacheTests {
-    @Test("tool cache returns cached results on subsequent calls")
-    func toolCacheValid() async throws {
-        let client = MCPClient()
-        let server = MockMCPServer(
-            name: "cache-test",
-            tools: [ToolSchema(name: "cached", description: "Cached tool", parameters: [])]
-        )
-
-        try await client.addServer(server)
-
-        // First call populates cache
-        let tools1 = try await client.getAllTools()
-        #expect(tools1.count == 1)
-
-        let listCalled1 = await server.listToolsCalled
-        #expect(listCalled1 == true)
-
-        // Modify server tools (should not affect cached result)
-        await server.setTools([
-            ToolSchema(name: "new1", description: "New 1", parameters: []),
-            ToolSchema(name: "new2", description: "New 2", parameters: [])
-        ])
-
-        // Second call should return cached result
-        let tools2 = try await client.getAllTools()
-        #expect(tools2.count == 1)
-        #expect(tools2.first?.name == "cached")
-    }
-
     @Test("cache invalidates on addServer")
     func cacheInvalidationOnAddServer() async throws {
         let client = MCPClient()
@@ -393,8 +337,6 @@ struct MCPClientCacheTests {
         #expect(tools2.first?.name == "invalidated")
     }
 }
-
-// MARK: - MCPClientResourceTests
 
 @Suite("MCPClient Resource Tests")
 struct MCPClientResourceTests {
@@ -511,8 +453,6 @@ struct MCPClientResourceTests {
     }
 }
 
-// MARK: - MCPClientLifecycleTests
-
 @Suite("MCPClient Lifecycle Tests")
 struct MCPClientLifecycleTests {
     @Test("closeAll closes all servers")
@@ -558,10 +498,9 @@ struct MCPClientLifecycleTests {
             try await client.closeAll()
         }
 
-        // Server1 and server3 should still be closed
-        let server1Closed = await server1.closeCalled
-        let server3Closed = await server3.closeCalled
-        #expect(server1Closed || server3Closed)
+        // Server1 and server3 are still closed
+        #expect(await server1.closeCalled)
+        #expect(await server3.closeCalled)
 
         // State should be cleared regardless of errors
         let connected = await client.connectedServers

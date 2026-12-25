@@ -71,7 +71,6 @@ let result = try await Workflow().step(runtime).run("Hello there.")
 
 `HTTPSpeechToText` and `HTTPTextToSpeech` POST to OpenAI-compatible
 `/audio/transcriptions` and `/audio/speech` through an injected `URLSession`.
-There is no whisper.cpp pin and no Voice SwiftPM trait.
 
 ```swift
 let stt = HTTPSpeechToText(configuration: .init(endpoint: transcriptionsURL, apiKey: key))

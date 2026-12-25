@@ -8,7 +8,7 @@ import Testing
 struct WorkflowDurableInspectTests {
     @Test("inspect returns newest-last history after file-store durable execute")
     func inspectReturnsHistoryNewestLast() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -44,7 +44,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("inspect(run:) reads another run from the same store")
     func inspectRunReadsAnotherRun() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -71,7 +71,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("inspect skips corrupt checkpoint files")
     func inspectSkipsCorruptFiles() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -99,7 +99,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("inspect tolerates a missing manifest")
     func inspectToleratesMissingManifest() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -121,7 +121,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("inspect flags workflow signature mismatch")
     func inspectFlagsSignatureMismatch() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -149,7 +149,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("inspect throws checkpointNotFound for an unknown run")
     func inspectMissingRunThrows() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let durable = Workflow()
@@ -186,7 +186,7 @@ struct WorkflowDurableInspectTests {
 
     @Test("fork resumes an older checkpoint under a new run")
     func forkResumesOlderCheckpointUnderNewRun() async throws {
-        let directory = try makeInspectDirectory()
+        let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let store = WorkflowCheckpointing.fileSystem(directory: directory)
@@ -261,13 +261,6 @@ struct WorkflowDurableInspectTests {
     }
 }
 
-private func makeInspectDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("swarm-inspect-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return directory
-}
-
 private func newestManifestFileName(in directory: URL, run: WorkflowCheckpointID) throws -> String {
     let manifestURL = directory.appendingPathComponent(WorkflowFileCheckpointStore.manifestFileName)
     let manifest = try JSONDecoder().decode(
@@ -299,9 +292,6 @@ struct WorkflowDurableInspectLeanTests {
                 store: .inMemory()
             )
 
-        await #expect(throws: WorkflowError.self) {
-            _ = try await durable.inspect()
-        }
         do {
             _ = try await durable.inspect()
             Issue.record("inspect should throw on lean builds")

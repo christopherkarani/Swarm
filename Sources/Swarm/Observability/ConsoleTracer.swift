@@ -63,65 +63,51 @@ public actor ConsoleTracer: Tracer {
         self.includeTimestamp = includeTimestamp
         self.includeSource = includeSource
 
-        // Configure ISO8601 date formatter
         dateFormatter = ISO8601DateFormatter()
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
     public func trace(_ event: TraceEvent) async {
-        // Filter events below minimum level
         guard event.level >= minimumLevel else { return }
 
-        // Build the formatted output
         var parts: [String] = []
 
-        // Add timestamp if enabled
         if includeTimestamp {
             let timestamp = dateFormatter.string(from: event.timestamp)
             parts.append("[\(timestamp)]")
         }
 
-        // Add level with color
         let levelIndicator = formatLevel(event.level)
         parts.append(levelIndicator)
 
-        // Add event kind indicator
         let kindIndicator = formatKind(event.kind)
         parts.append(kindIndicator)
 
-        // Add agent name if present
         if let agentName = event.agentName {
             parts.append("agent=\(agentName)")
         }
 
-        // Add tool name if present
         if let toolName = event.toolName {
             parts.append("tool=\(toolName)")
         }
 
-        // Add message
         parts.append(TraceEventPublicLogSanitizer.message(for: event))
 
-        // Add duration if present
         if let duration = event.duration {
             parts.append("(\(String(format: "%.2f", duration * 1000))ms)")
         }
 
-        // Add source location if enabled and present
         if includeSource, let source = event.source {
             parts.append("[\(source.filename):\(source.line)]")
         }
 
-        // Join parts and log
         let output = parts.joined(separator: " ")
         Log.tracing.info("\(output)")
 
-        // Print error details if present
         if let error = event.error {
             printError(error)
         }
 
-        // Print metadata if not empty
         if !event.metadata.isEmpty {
             printMetadata(TraceEventPublicLogSanitizer.metadata(for: event))
         }
@@ -129,19 +115,14 @@ public actor ConsoleTracer: Tracer {
 
     // MARK: Private
 
-    /// The minimum event level to display. Events below this level are filtered out.
     private let minimumLevel: EventLevel
 
-    /// Whether to colorize output using ANSI escape codes.
     private let colorized: Bool
 
-    /// Whether to include timestamps in output.
     private let includeTimestamp: Bool
 
-    /// Whether to include source location (file:line) in output.
     private let includeSource: Bool
 
-    /// The date formatter used for timestamps.
     private let dateFormatter: ISO8601DateFormatter
 
     // MARK: - Formatting Helpers

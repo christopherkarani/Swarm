@@ -9,7 +9,6 @@ actor SwarmMCPToolCatalogStub: SwarmMCPToolCatalog {
     private var schemas: [ToolSchema]
     private var listToolsError: (any Error)?
     private var listToolsDelay: Duration?
-    private(set) var listToolsCallCount: Int = 0
 
     init(schemas: [ToolSchema]) {
         self.schemas = schemas
@@ -22,12 +21,7 @@ actor SwarmMCPToolCatalogStub: SwarmMCPToolCatalog {
         if let listToolsError {
             throw listToolsError
         }
-        listToolsCallCount += 1
         return schemas
-    }
-
-    func setSchemas(_ schemas: [ToolSchema]) {
-        self.schemas = schemas
     }
 
     func setListToolsError(_ error: (any Error)?) {
@@ -58,10 +52,6 @@ actor SwarmMCPToolExecutorStub: SwarmMCPToolExecutor {
     func executeTool(named toolName: String, arguments: [String: SendableValue]) async throws -> SendableValue {
         invocations.append(Invocation(toolName: toolName, arguments: arguments))
         return try await handler(toolName, arguments)
-    }
-
-    func invocationsSnapshot() -> [Invocation] {
-        invocations
     }
 }
 

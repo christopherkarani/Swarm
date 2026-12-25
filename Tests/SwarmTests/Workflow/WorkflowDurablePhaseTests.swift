@@ -4,8 +4,6 @@ import HiveCore
 @testable import Swarm
 import Testing
 
-/// AC-005 coverage for the durable workflow phase enum.
-///
 /// Invariant note: an invalid combination such as "completed with pending
 /// cursors" cannot be expressed in the current encoding by construction — the
 /// cursors exist only as associated values of `.running`, while `.completed`
@@ -29,13 +27,12 @@ struct WorkflowDurablePhaseTests {
         #expect(first.output == "C")
 
         let store = WorkflowFileCheckpointStore(directory: directory)
-        let checkpoint = try await requireLatestCheckpoint(from: store, threadID: HiveThreadID("wf-roundtrip"))
+        let checkpoint = try #require(await store.loadLatest(threadID: HiveThreadID("wf-roundtrip")))
 
         // The persisted phase payload decodes back to the terminal state and,
         // under the deterministic sorted-keys codec, re-encodes byte-identically.
-        let phaseData = try requireChannelData(
-            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue],
-            channel: "workflow.phase"
+        let phaseData = try #require(
+            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue]
         )
         let phase = try JSONDecoder().decode(WorkflowDurablePhase.self, from: phaseData)
         guard case .completed(let snapshot) = phase else {
@@ -76,10 +73,9 @@ struct WorkflowDurablePhaseTests {
 
         // Inspect the raw persisted bytes before resuming.
         let store = WorkflowFileCheckpointStore(directory: directory)
-        let checkpoint = try await requireLatestCheckpoint(from: store, threadID: HiveThreadID("wf-midrun"))
-        let phaseData = try requireChannelData(
-            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue],
-            channel: "workflow.phase"
+        let checkpoint = try #require(await store.loadLatest(threadID: HiveThreadID("wf-midrun")))
+        let phaseData = try #require(
+            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue]
         )
         let phase = try JSONDecoder().decode(WorkflowDurablePhase.self, from: phaseData)
         guard case .running(let stepCursor, let iterationCursor, let lastResult) = phase else {
@@ -124,7 +120,7 @@ struct WorkflowDurablePhaseTests {
         try await backend.save(fixture)
 
         let result = try await workflow.resume("ignored", from: WorkflowCheckpointID("wf-legacy-done"))
-        // Spec section 9 edge case: {"completed": true, "stepCursor": 0} decodes
+        // {"completed": true, "stepCursor": 0} decodes
         // to .completed — never .running — so no step executes again and the
         // synthesized snapshot falls back to the persisted current input.
         #expect(result.output == "seed")
@@ -135,15 +131,13 @@ struct WorkflowDurablePhaseTests {
 
         // The flushed post-migration state persists the phase channel only; no
         // legacy cursor/completed channels survive migration.
-        let checkpoint = try await requireLatestCheckpoint(
-            from: checkpointing.runtimeStore,
-            threadID: HiveThreadID("wf-legacy-done")
+        let checkpoint = try #require(
+            await checkpointing.runtimeStore.loadLatest(threadID: HiveThreadID("wf-legacy-done"))
         )
         #expect(checkpoint.globalDataByChannelID["workflow.completed"] == nil)
         #expect(checkpoint.globalDataByChannelID["workflow.stepCursor"] == nil)
-        let phaseData = try requireChannelData(
-            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue],
-            channel: "workflow.phase"
+        let phaseData = try #require(
+            checkpoint.globalDataByChannelID[WorkflowDurableSchema.phaseKey.id.rawValue]
         )
         guard case .completed(let migratedSnapshot)? = try? JSONDecoder()
             .decode(WorkflowDurablePhase?.self, from: phaseData) else {
@@ -393,7 +387,7 @@ struct WorkflowDurablePhaseTests {
     @Test("repeat conditions receive full agent results in durable runs")
     func repeatConditionSeesFullAgentResults() async throws {
         let observations = MetadataRecorder()
-        let checkpointing = makeInMemoryCheckpointing()
+        let checkpointing = WorkflowCheckpointing.inMemory()
 
         let workflow = Workflow()
             .step(MetadataEchoAgent())
@@ -418,7 +412,7 @@ struct WorkflowDurablePhaseTests {
     func resumedRepeatBoundaryUsesPersistedMetadata() async throws {
         let observations = MetadataRecorder()
         let log = ExecutionLog()
-        let checkpointing = makeInMemoryCheckpointing()
+        let checkpointing = WorkflowCheckpointing.inMemory()
         let controller = WorkflowDurableFaultController(queue: [.afterCheckpointWrite])
 
         try await WorkflowDurableFaultInjection.$controller.withValue(controller) {
@@ -494,12 +488,6 @@ struct WorkflowDurablePhaseTests {
         }
     }
 
-    @Test("checkpoint identity maps to HiveThreadID at one engine site")
-    func hiveThreadIDUsesCheckpointRawValue() {
-        let id = WorkflowCheckpointID("review-run")
-        #expect(WorkflowDurableEngine.hiveThreadID(for: id).rawValue == id.rawValue)
-    }
-
     // MARK: - Router read-failure handling
 
     @Test("router ends completed phases and continues running phases")
@@ -545,17 +533,6 @@ struct WorkflowDurablePhaseTests {
 
     // MARK: - Helpers
 
-    private func makeDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-phase-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
-    }
-
-    private func makeInMemoryCheckpointing() -> WorkflowCheckpointing {
-        WorkflowCheckpointing(backend: WorkflowInMemoryCheckpointStore())
-    }
-
     private func makeLinearWorkflow(
         log: ExecutionLog? = nil,
         checkpointing: WorkflowCheckpointing,
@@ -577,9 +554,8 @@ struct WorkflowDurablePhaseTests {
 
     /// Builds a checkpoint pinned to the pre-phase-enum six-channel layout.
     ///
-    /// The fixture is constructed inline (spec section 6: no binary fixtures);
-    /// `HiveCheckpoint`'s Codable shape is unchanged by this ticket, so these
-    /// bytes are exactly what earlier releases persisted.
+    /// The fixture is constructed inline because its bytes are exactly what
+    /// earlier releases persisted.
     private func legacyCheckpoint(
         threadID: String,
         signature: String,
@@ -634,38 +610,6 @@ struct WorkflowDurablePhaseTests {
     private func encodedJSON<T: Encodable & Sendable>(_ value: T) -> Data {
         try! JSONEncoder().encode(value)
     }
-
-    private func requireChannelData(_ data: Data?, channel: String) throws -> Data {
-        guard let data else {
-            throw LegacyFixtureError.missingChannel(channel)
-        }
-        return data
-    }
-
-    private func requireLatestCheckpoint(
-        from store: WorkflowFileCheckpointStore,
-        threadID: HiveThreadID
-    ) async throws -> HiveCheckpoint<WorkflowDurableSchema> {
-        guard let checkpoint = try await store.loadLatest(threadID: threadID) else {
-            throw LegacyFixtureError.missingCheckpoint(threadID.rawValue)
-        }
-        return checkpoint
-    }
-
-    private func requireLatestCheckpoint(
-        from store: AnyHiveCheckpointStore<WorkflowDurableSchema>,
-        threadID: HiveThreadID
-    ) async throws -> HiveCheckpoint<WorkflowDurableSchema> {
-        guard let checkpoint = try await store.loadLatest(threadID: threadID) else {
-            throw LegacyFixtureError.missingCheckpoint(threadID.rawValue)
-        }
-        return checkpoint
-    }
-}
-
-private enum LegacyFixtureError: Error {
-    case missingChannel(String)
-    case missingCheckpoint(String)
 }
 
 private actor ExecutionLog {

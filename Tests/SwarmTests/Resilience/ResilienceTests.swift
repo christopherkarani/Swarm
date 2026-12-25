@@ -2,7 +2,6 @@
 // Swarm Framework
 //
 // Common test utilities and helpers for resilience component tests.
-// Individual test suites are in extension files for better organization.
 
 import Foundation
 @testable import Swarm
@@ -30,18 +29,12 @@ enum TestError: Error, Equatable, LocalizedError {
 
 /// Thread-safe counter for testing async code
 actor TestCounter {
-    // MARK: Internal
-
     func increment() -> Int {
         value += 1
         return value
     }
 
     func get() -> Int { value }
-
-    func reset() { value = 0 }
-
-    // MARK: Private
 
     private var value: Int = 0
 }
@@ -50,8 +43,6 @@ actor TestCounter {
 
 /// Thread-safe array for tracking values
 actor TestRecorder<T: Sendable> {
-    // MARK: Internal
-
     func append(_ item: T) {
         items.append(item)
     }
@@ -60,8 +51,6 @@ actor TestRecorder<T: Sendable> {
 
     func count() -> Int { items.count }
 
-    // MARK: Private
-
     private var items: [T] = []
 }
 
@@ -69,15 +58,11 @@ actor TestRecorder<T: Sendable> {
 
 /// Thread-safe boolean flag
 actor TestFlag {
-    // MARK: Internal
-
     func set(_ newValue: Bool) {
         value = newValue
     }
 
     func get() -> Bool { value }
-
-    // MARK: Private
 
     private var value: Bool = false
 }

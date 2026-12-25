@@ -142,13 +142,10 @@ public actor SlidingWindowMemory: Memory {
 
     // MARK: Private
 
-    /// Token estimator for counting.
     private let tokenEstimator: any TokenEstimator
 
-    /// Internal message storage.
     private var messages: [MemoryMessage] = []
 
-    /// Current estimated token count.
     private var currentTokenCount: Int = 0
 
     /// Number of add operations since last recalibration.
@@ -158,8 +155,6 @@ public actor SlidingWindowMemory: Memory {
     private let recalibrationInterval: Int = 100
 
     /// Recalibrates token count by recalculating from all messages.
-    ///
-    /// Called automatically to prevent drift from cumulative estimation errors.
     private func recalibrateTokenCount() {
         currentTokenCount = messages.reduce(0) { total, message in
             total + tokenEstimator.estimateTokens(for: message.formattedContent)

@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -153,9 +152,7 @@ def run_http(port: int, port_file: str | None) -> None:
             handle.write(str(chosen))
     sys.stderr.write(f"MCP_FIXTURE_PORT={chosen}\n")
     sys.stderr.flush()
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    thread.join()
+    server.serve_forever()
 
 
 def main() -> None:

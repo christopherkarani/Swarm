@@ -5,12 +5,8 @@
 
 import Foundation
 
-// MARK: - MCPWireCodec
-
 /// Package helpers shared by ``HTTPMCPServer`` and ``StdioMCPServer``.
 enum MCPWireCodec {
-    // MARK: Internal
-
     static func requireToolName(_ name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -237,8 +233,6 @@ enum MCPWireCodec {
             ])
         ]
     }
-
-    // MARK: Private
 
     /// Reads the properties of a JSON object schema as tool parameters.
     static func parseParameters(from schema: SendableValue?) -> [ToolParameter] {

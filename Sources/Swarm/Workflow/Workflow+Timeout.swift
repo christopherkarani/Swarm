@@ -1,5 +1,3 @@
-import Foundation
-
 extension Workflow {
     /// Runs `operation`, racing it against `timeoutDuration` when configured.
     ///

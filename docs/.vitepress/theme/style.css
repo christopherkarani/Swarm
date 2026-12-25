@@ -68,9 +68,6 @@
   --vp-code-copy-code-bg: rgba(255, 255, 255, 0.05);
   --vp-code-copy-code-hover-bg: rgba(255, 255, 255, 0.1);
   --vp-code-copy-code-active-text: #10b981;
-
-  /* Carbon block (custom containers) */
-  --vp-carbon-ads-bg-color: #161b22;
 }
 
 /* --- Light mode overrides --- */

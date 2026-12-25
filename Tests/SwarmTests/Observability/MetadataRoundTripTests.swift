@@ -59,14 +59,14 @@ struct MetadataRoundTripTests {
     }
 
     @Test("TracingHelper omits token keys when usage is absent")
-    func tracingHelperOmitsTokenKeysWithoutUsage() async {
+    func tracingHelperOmitsTokenKeysWithoutUsage() async throws {
         let spy = SpyTracer()
         let helper = TracingHelper(tracer: spy, agentName: "TypedAgent")
 
         await helper.traceComplete(result: AgentResult(output: "done"), tokenUsage: nil)
 
         let events = await spy.tracedEvents
-        guard let event = events.first else { return }
+        let event = try #require(events.first)
 
         #expect(event.metadata[.inputTokens] == nil)
         #expect(event.metadata[.outputTokens] == nil)
@@ -79,7 +79,7 @@ struct MetadataRoundTripTests {
     @Test("workflow fallback writes typed metadata readable through raw strings")
     func workflowFallbackMetadataRoundTrip() async throws {
         let result = try await Workflow()
-            .fallback(primary: AlwaysFailingAgent(), to: MockAgentRuntime(response: "backup"), retries: 1)
+            .fallback(primary: FailingAgentRuntime(), to: MockAgentRuntime(response: "backup"), retries: 1)
             .run("input")
 
         #expect(result.output == "backup")
@@ -92,28 +92,4 @@ struct MetadataRoundTripTests {
         #expect(result.metadata["workflow.fallback.used"] == .bool(true))
         #expect(result.metadata["workflow.fallback.error"]?.stringValue?.isEmpty == false)
     }
-}
-
-// MARK: - Fixtures
-
-/// Agent runtime that always fails so workflows exercise their fallback path.
-private actor AlwaysFailingAgent: AgentRuntime {
-    nonisolated let tools: [any AnyJSONTool] = []
-    nonisolated let instructions: String = "AlwaysFailingAgent"
-    nonisolated let configuration = AgentConfiguration(name: "AlwaysFailingAgent")
-    nonisolated let handoffs: [AnyHandoffConfiguration] = []
-
-    func run(_ input: String, session: (any Session)?, observer: (any AgentObserver)?) async throws -> AgentResult {
-        throw AgentError.internalError(reason: "forced failure")
-    }
-
-    nonisolated func stream(
-        _ input: String,
-        session: (any Session)?,
-        observer: (any AgentObserver)?
-    ) -> AsyncThrowingStream<AgentEvent, Error> {
-        AsyncThrowingStream { $0.finish(throwing: AgentError.internalError(reason: "forced failure")) }
-    }
-
-    func cancel() async {}
 }

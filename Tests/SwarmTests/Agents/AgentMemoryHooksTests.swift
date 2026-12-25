@@ -5,28 +5,6 @@ import Testing
 @Suite("Agent Memory Hooks", .ephemeralDefaultStores)
 struct AgentMemoryHooksTests {
 
-    @Test("Session run with Memory-only store is a lifecycle no-op")
-    func memoryWithoutLifecycleIsSessionNoOp() async throws {
-        let memory = ConversationMemory()
-        let provider = MockInferenceProvider(responses: ["ok"])
-        let session = InMemorySession(sessionId: "memory-only-noop")
-        let agent = try Agent(
-            "You are helpful.",
-            configuration: AgentConfiguration(name: "memory-only", defaultTracingEnabled: false),
-            memory: memory,
-            inferenceProvider: provider
-        )
-
-        let result = try await agent.run("hello", session: session)
-
-        #expect(result.output == "ok")
-        // Witness-based dispatch: a memory without lifecycle implementations
-        // resolves hooks that wrap the protocol's no-op defaults, so the run
-        // above exercises begin/end harmlessly.
-        #expect(MemoryHooks.resolved(from: memory).beginMemorySession != nil)
-        #expect(MemoryHooks.resolved(from: memory).endMemorySession != nil)
-    }
-
     @Test("Agent still invokes lifecycle through resolved hooks")
     func agentInvokesLifecycleThroughHooks() async throws {
         let memory = SessionLifecycleProbeMemory()
@@ -177,7 +155,7 @@ struct AgentMemoryHooksTests {
     }
 }
 
-private actor SessionLifecycleProbeMemory: Memory {
+actor SessionLifecycleProbeMemory: Memory {
     private(set) var beginCount = 0
     private(set) var endCount = 0
 
@@ -207,16 +185,8 @@ private actor SessionLifecycleProbeMemory: Memory {
 }
 
 private actor TitledMemory: Memory {
-    nonisolated let memoryPromptTitle = "Custom Hook Title"
-    nonisolated let memoryPromptGuidance: String? = "Treat hooks as primary."
-    nonisolated let memoryPriority: MemoryPriorityHint = .primary
-
     nonisolated var memoryPromptMetadata: MemoryPromptMetadata? {
-        MemoryPromptMetadata(
-            title: memoryPromptTitle,
-            guidance: memoryPromptGuidance,
-            priority: memoryPriority
-        )
+        MemoryPromptMetadata(title: "Custom Hook Title", guidance: "Treat hooks as primary.", priority: .primary)
     }
 
     private let contextText: String

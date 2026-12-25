@@ -1,9 +1,7 @@
 // OpenAICompatibleWireBoundaryTests.swift
 // Swarm Framework
 //
-// Golden characterization of the OpenAI-compatible wire boundary: SSE/unary
-// decode leniency and request-body shape. Written against the pre-change
-// implementation; must pass unchanged after the typed-boundary refactor.
+// Golden tests of SSE/unary decode leniency and request-body shape.
 
 import Foundation
 import Testing
@@ -437,21 +435,6 @@ struct OpenAICompatibleWireBoundaryTests {
         #expect(call.thoughtSignature == nil)
     }
 
-    @Test("SSE usage frame decodes token counts")
-    func sseUsageGolden() throws {
-        let chunk = try requireChunk(
-            #"{"choices":[{"delta":{}}],"usage":{"prompt_tokens":11,"completion_tokens":4,"total_tokens":15}}"#
-        )
-        #expect(chunk.usage == TokenUsage(inputTokens: 11, outputTokens: 4))
-    }
-
-    @Test("SSE error frame reports the message")
-    func sseErrorGolden() throws {
-        let chunk = try requireChunk(#"{"error":{"message":"bad"}}"#)
-        #expect(chunk.errorMessage == "bad")
-        #expect(chunk.choices.isEmpty)
-    }
-
     @Test("SSE error alongside choices keeps both")
     func sseErrorWithChoicesGolden() throws {
         let chunk = try requireChunk(
@@ -530,14 +513,6 @@ struct OpenAICompatibleWireBoundaryTests {
         #expect(chunk.usage == nil)
     }
 
-    @Test("Null content decodes to nil")
-    func nullContentIsNil() throws {
-        let chunk = try requireChunk(
-            #"{"choices":[{"message":{"role":"assistant","content":null}}]}"#
-        )
-        #expect(chunk.choices.first?.message?.content == nil)
-    }
-
     @Test("Non-string content degrades to nil without throwing")
     func arrayContentIsNil() throws {
         let chunk = try requireChunk(
@@ -547,40 +522,23 @@ struct OpenAICompatibleWireBoundaryTests {
         #expect(chunk.choices.first?.message?.content == nil)
     }
 
-    @Test("Wrong-typed choice fields are malformed with field context")
-    func wrongTypedChoiceFieldsAreMalformed() throws {
-        let payload = try requireMalformed(
-            #"{"choices":[{"index":"zero","delta":{"content":"hi"},"finish_reason":7}]}"#
-        )
-        #expect(payload.contains("'choices[0].finish_reason'"))
-    }
-
-    @Test("Wrong-typed tool-call fields are malformed with field context")
-    func wrongTypedToolCallFieldsAreMalformed() throws {
-        let payload = try requireMalformed(
-            #"{"choices":[{"delta":{"tool_calls":[{"index":"x","id":7,"function":{"name":"f","arguments":{"a":1}}}]}}]}"#
-        )
-        #expect(payload.contains("'choices[0].delta.tool_calls[0].id'"))
-    }
-
-    @Test("Wrong-typed message is malformed with field context")
-    func wrongTypedMessageIsMalformed() throws {
-        let payload = try requireMalformed(
-            #"{"choices":[{"index":0,"message":"oops","delta":{"content":"hi"}}]}"#
-        )
-        #expect(payload.contains("'choices[0].message'"))
+    @Test("Wrong-typed fields are malformed with field context", arguments: [
+        (#"{"choices":[{"index":"zero","delta":{"content":"hi"},"finish_reason":7}]}"#, "'choices[0].finish_reason'"),
+        (
+            #"{"choices":[{"delta":{"tool_calls":[{"index":"x","id":7,"function":{"name":"f","arguments":{"a":1}}}]}}]}"#,
+            "'choices[0].delta.tool_calls[0].id'"
+        ),
+        (#"{"choices":[{"index":0,"message":"oops","delta":{"content":"hi"}}]}"#, "'choices[0].message'"),
+        (#"{"choices":[{"index":0},42]}"#, "'choices[1]'"),
+    ])
+    func wrongTypedFieldsAreMalformed(json: String, path: String) throws {
+        #expect(try requireMalformed(json).contains(path))
     }
 
     @Test("Wrong-typed choices are malformed with field context")
     func wrongTypedChoicesAreMalformed() throws {
         let payload = try requireMalformed(#"{"choices":"nope"}"#)
         #expect(payload.contains("'choices'"))
-    }
-
-    @Test("Non-object choice element is malformed with field context")
-    func nonObjectChoiceElementIsMalformed() throws {
-        let payload = try requireMalformed(#"{"choices":[{"index":0},42]}"#)
-        #expect(payload.contains("'choices[1]'"))
     }
 
     @Test("Double choice index falls back to the offset")
@@ -672,11 +630,11 @@ struct OpenAICompatibleWireBoundaryTests {
         #expect(events[2] == .done)
     }
 
-    @Test("Unary non-object JSON throws generationFailed")
-    func unaryNonObjectThrowsGenerationFailed() async throws {
+    @Test("Unary non-object JSON throws generationFailed", arguments: ["not-json", #"[{"message":"array"}]"#])
+    func unaryNonObjectThrowsGenerationFailed(payload: String) async throws {
         OpenAICompatibleURLProtocol.reset()
         defer { OpenAICompatibleURLProtocol.reset() }
-        OpenAICompatibleURLProtocol.enqueue(json: #"[{"message":"array"}]"#)
+        OpenAICompatibleURLProtocol.enqueue(json: payload)
         let provider = OpenAICompatibleProvider(
             configuration: .init(baseURL: endpoint, model: "gpt-test"),
             session: OpenAICompatibleURLProtocol.makeSession()
@@ -691,24 +649,6 @@ struct OpenAICompatibleWireBoundaryTests {
             }
             #expect(reason == "OpenAI-compatible response is not a JSON object")
         }
-    }
-
-    @Test("Unary invalid JSON data throws")
-    func unaryInvalidJSONThrows() async throws {
-        OpenAICompatibleURLProtocol.reset()
-        defer { OpenAICompatibleURLProtocol.reset() }
-        OpenAICompatibleURLProtocol.enqueue(json: "not-json")
-        let provider = OpenAICompatibleProvider(
-            configuration: .init(baseURL: endpoint, model: "gpt-test"),
-            session: OpenAICompatibleURLProtocol.makeSession()
-        )
-        var threw = false
-        do {
-            _ = try await provider.generate(messages: [.user("hi")], options: .default)
-        } catch {
-            threw = true
-        }
-        #expect(threw)
     }
 
     @Test("Streamed error frame fails generation with the server message")

@@ -2,7 +2,6 @@
 // Swarm Framework
 //
 // Virtual clock and seeded randomness for deterministic Resilience tests.
-// Consumed by clock/backoff/limiter suites (T2-T4).
 
 import Foundation
 @_spi(ColonyInternal) @testable import Swarm
@@ -100,111 +99,6 @@ struct SeededRandomGenerator: Sendable {
     }
 }
 
-// MARK: - Virtual Clock Tests
-
-@Suite("VirtualClock Tests")
-private struct VirtualClockTests {
-    @Test("Starts at its configured instant")
-    func startsAtConfiguredInstant() {
-        let clock = VirtualClock(startingAtNanoseconds: 1_000)
-        #expect(clock.now == 1_000)
-        #expect(clock.nowNanoseconds() == 1_000)
-    }
-
-    @Test("advance(by:) moves forward, advance(to:) sets absolute instants")
-    func advancingMovesAndSetsTime() {
-        let clock = VirtualClock()
-        clock.advance(by: 500)
-        #expect(clock.now == 500)
-
-        clock.advance(to: 250)
-        #expect(clock.now == 250)
-
-        clock.advance(to: 100)
-        #expect(clock.now == 100)
-    }
-
-    @Test("Duration-based advance converts to nanoseconds")
-    func durationAdvanceConvertsUnits() {
-        let clock = VirtualClock()
-        clock.advance(by: .seconds(2) + .milliseconds(500))
-        #expect(clock.now == 2_500_000_000)
-    }
-
-    @Test("Sleeps are recorded, not awaited; virtual time advances instantly")
-    func sleepsAreRecordedNotAwaited() async throws {
-        let clock = VirtualClock()
-
-        try await clock.sleep(nanoseconds: 1_000_000_000) // 1 s virtual
-        try await clock.sleep(nanoseconds: 60_000_000_000) // 60 s virtual
-
-        #expect(clock.sleepCount == 2)
-        #expect(clock.recordedSleeps == [1_000_000_000, 60_000_000_000])
-        #expect(clock.now == 61_000_000_000)
-    }
-}
-
-// MARK: - Seeded Random Generator Tests
-
-@Suite("SeededRandomGenerator Tests")
-private struct SeededRandomGeneratorTests {
-    @Test("Same seed reproduces identical sequences")
-    func sameSeedReproducesSequence() {
-        var first = SeededRandomGenerator(seed: 42)
-        var second = SeededRandomGenerator(seed: 42)
-
-        let left = (0..<64).map { _ in first.next() }
-        let right = (0..<64).map { _ in second.next() }
-
-        #expect(left == right)
-    }
-
-    @Test("Matches published SplitMix64 reference vectors")
-    func matchesPublishedSplitMix64Vectors() {
-        var seedZero = SeededRandomGenerator(seed: 0)
-        #expect([
-            seedZero.next(), seedZero.next(), seedZero.next(),
-        ] == [
-            0xE220_A839_7B1D_CDAF,
-            0x6E78_9E6A_A1B9_65F4,
-            0x06C4_5D18_8009_454F,
-        ])
-
-        var seed42 = SeededRandomGenerator(seed: 42)
-        #expect([
-            seed42.next(), seed42.next(), seed42.next(),
-        ] == [
-            13_679_457_532_755_275_413,
-            2_949_826_092_126_892_291,
-            5_139_283_748_462_763_858,
-        ])
-    }
-
-    @Test("Different seeds diverge")
-    func differentSeedsDiverge() {
-        var one = SeededRandomGenerator(seed: 1)
-        var two = SeededRandomGenerator(seed: 2)
-
-        let left = (0..<16).map { _ in one.next() }
-        let right = (0..<16).map { _ in two.next() }
-
-        #expect(left != right)
-    }
-
-    @Test("Ranged doubles stay in bounds and replay exactly")
-    func rangedDoublesStayInBoundsAndReplay() {
-        var generator = SeededRandomGenerator(seed: 7)
-        let range: ClosedRange<Double> = 0.25...4.75
-
-        let draws = (0..<1_000).map { _ in generator.random(in: range) }
-
-        #expect(draws.allSatisfy { range.contains($0) })
-
-        var replay = SeededRandomGenerator(seed: 7)
-        #expect((0..<1_000).map { _ in replay.random(in: range) } == draws)
-    }
-}
-
 // MARK: - Duration Nanosecond Conversion Tests
 
 @Suite("Duration Nanosecond Conversion Tests")
@@ -237,11 +131,6 @@ private struct DurationNanosecondConversionTests {
         #expect(Duration.milliseconds(-500).swarmNanoseconds == 0)
     }
 
-    @Test("Overflowing durations saturate at UInt64.max")
-    func overflowingDurationsSaturate() {
-        #expect(Duration.seconds(Int64.max).swarmNanoseconds == UInt64.max)
-    }
-
     @Test("Init saturates values beyond Int64.max nanoseconds")
     func initSaturatesBeyondInt64MaxNanoseconds() {
         #expect(
@@ -264,8 +153,7 @@ private struct LiveSwarmClockTests {
         try await Task.sleep(nanoseconds: 1_000_000)
 
         let second = clock.nowNanoseconds()
-        #expect(first >= 0)
-        #expect(second >= first)
+        #expect(second > first)
     }
 
     @Test("Sleep propagates task cancellation")

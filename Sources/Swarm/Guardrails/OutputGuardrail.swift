@@ -96,36 +96,6 @@ public typealias OutputValidationHandler = @Sendable (String, any AgentRuntime, 
 ///                             GuardrailError.outputTripwireTriggered
 /// ```
 ///
-/// ## Accessing Agent Configuration
-///
-/// The `agent` parameter provides access to the agent's configuration,
-/// allowing context-aware validation:
-///
-/// ```swift
-/// struct AgentSpecificGuardrail: OutputGuardrail {
-///     let name = "AgentSpecificGuardrail"
-///
-///     func validate(
-///         _ output: String,
-///         agent: any AgentRuntime,
-///         context: AgentContext?
-///     ) async throws -> GuardrailResult {
-///         // Access agent configuration
-///         let agentName = agent.configuration.name
-///         let model = agent.configuration.model
-///
-///         // Different validation for different agents
-///         if agentName == "child-friendly-assistant" {
-///             if containsInappropriateContent(output) {
-///                 return .tripwire(message: "Content not suitable for children")
-///             }
-///         }
-///
-///         return .passed()
-///     }
-/// }
-/// ```
-///
 /// ## Error Handling
 ///
 /// When a guardrail detects a violation, it returns ``GuardrailResult/tripwire(message:outputInfo:metadata:)``.
@@ -262,18 +232,6 @@ public struct OutputGuard: OutputGuardrail, Sendable {
     /// - Parameters:
     ///   - name: The unique name for this guard
     ///   - validate: Closure that receives output string and optional context
-    ///
-    /// Example:
-    /// ```swift
-    /// let guardrail = OutputGuard("rate_limited") { output, context in
-    ///     let count = await context?.get("outputCount")?.intValue ?? 0
-    ///     if count > 1000 {
-    ///         return .tripwire(message: "Output limit exceeded")
-    ///     }
-    ///     await context?.set("outputCount", value: .int(count + 1))
-    ///     return .passed()
-    /// }
-    /// ```
     public init(
         _ name: String,
         _ validate: @escaping @Sendable (String, AgentContext?) async throws -> GuardrailResult
@@ -292,15 +250,6 @@ public struct OutputGuard: OutputGuardrail, Sendable {
     /// - Parameters:
     ///   - name: The unique name for this guard
     ///   - validate: Closure that receives output, agent, and optional context
-    ///
-    /// Example:
-    /// ```swift
-    /// let guardrail = OutputGuard("agent_specific") { output, agent, context in
-    ///     let agentName = agent.configuration.name
-    ///     // Validation based on agent
-    ///     return .passed()
-    /// }
-    /// ```
     public init(
         _ name: String,
         _ validate: @escaping OutputValidationHandler

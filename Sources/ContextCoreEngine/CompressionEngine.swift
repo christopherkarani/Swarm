@@ -40,13 +40,6 @@ public actor CompressionEngine: CompressionEngineProtocol {
         self.sentenceImportancePipeline = try self.device.makeComputePipelineState(function: function)
     }
 
-    /// Ranks sentences in a chunk by semantic importance to the chunk embedding.
-    ///
-    /// - Parameters:
-    ///   - chunk: Input text chunk.
-    ///   - chunkEmbedding: Embedding for the full chunk.
-    /// - Returns: Sentences sorted by descending importance.
-    /// - Throws: Embedding and dimension mismatch errors.
     public func rankSentences(
         in chunk: String,
         chunkEmbedding: [Float]
@@ -112,12 +105,7 @@ public actor CompressionEngine: CompressionEngineProtocol {
     }
 
     /// Compresses a memory chunk to a target token budget.
-    ///
-    /// - Parameters:
-    ///   - chunk: Source chunk.
-    ///   - targetTokens: Desired token cap.
     /// - Returns: Compressed chunk with refreshed embedding and metadata.
-    /// - Throws: Delegate compression or embedding failures.
     public func compress(
         chunk: MemoryChunk,
         targetTokens: Int

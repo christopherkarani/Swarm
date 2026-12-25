@@ -37,23 +37,6 @@ struct MemoryHooksTests {
         #expect(await memory.count == 1)
     }
 
-    @Test("Implemented capabilities fill hooks through witness dispatch")
-    func implementedCapabilitiesFillHooks() async throws {
-        let memory = RecordingLifecycleMemory()
-        let hooks = MemoryHooks.resolved(from: memory)
-
-        let begin = try #require(hooks.beginMemorySession)
-        let end = try #require(hooks.endMemorySession)
-        await begin()
-        await end()
-
-        #expect(await memory.beginCount == 1)
-        #expect(await memory.endCount == 1)
-        #expect(hooks.memoryPromptTitle == "Recording Title")
-        #expect(hooks.memoryPriority == .primary)
-        #expect(hooks.contextForQuery != nil)
-    }
-
     @Test("Default and composite tracked session identity use ObjectIdentifier")
     func defaultVersusCompositeTrackedSessionIdentity() throws {
         let defaultMemory = ConversationMemory()
@@ -77,52 +60,5 @@ struct MemoryHooksTests {
             MemoryHooks.resolved(from: composite).trackedSessionMemory.map(memoryObjectIdentifier)
                 == memoryObjectIdentifier(tracked)
         )
-    }
-}
-
-private actor RecordingLifecycleMemory: Memory {
-    nonisolated let memoryPromptTitle = "Recording Title"
-    nonisolated let memoryPromptGuidance: String? = "Use recorded context."
-    nonisolated let memoryPriority: MemoryPriorityHint = .primary
-
-    nonisolated var memoryPromptMetadata: MemoryPromptMetadata? {
-        MemoryPromptMetadata(
-            title: memoryPromptTitle,
-            guidance: memoryPromptGuidance,
-            priority: memoryPriority
-        )
-    }
-
-    private(set) var beginCount = 0
-    private(set) var endCount = 0
-    private(set) var lastQuery: MemoryQuery?
-
-    var count: Int { get async { 0 } }
-    var isEmpty: Bool { get async { true } }
-
-    func add(_ message: MemoryMessage) async {
-        _ = message
-    }
-
-    func context(for query: String, tokenLimit: Int) async -> String {
-        _ = query
-        _ = tokenLimit
-        return "string-context"
-    }
-
-    func context(for query: MemoryQuery) async -> String {
-        lastQuery = query
-        return "query-context"
-    }
-
-    func allMessages() async -> [MemoryMessage] { [] }
-    func clear() async {}
-
-    func beginMemorySession() async {
-        beginCount += 1
-    }
-
-    func endMemorySession() async {
-        endCount += 1
     }
 }

@@ -10,7 +10,7 @@ struct AgentStructuredOutputTypedTests {
 
     private struct Marker: Error, Equatable {}
 
-    @Test("Generic runStructured decodes Output from valid JSON (AC-004)")
+    @Test("Generic runStructured decodes Output from valid JSON")
     func genericRunStructuredDecodesOutput() async throws {
         let provider = MockInferenceProvider(responses: [#"{"value":42}"#])
         let agent = try Agent(
@@ -29,7 +29,7 @@ struct AgentStructuredOutputTypedTests {
         #expect(decoded.agentResult.output == #"{"value":42}"#)
     }
 
-    @Test("Invalid JSON for Output throws structuredOutputDecodingFailed (AC-004)")
+    @Test("Invalid JSON for Output throws structuredOutputDecodingFailed")
     func invalidJSONForTypeThrowsStructuredOutputDecodingFailed() async throws {
         let provider = MockInferenceProvider(responses: [#"{"other":true}"#])
         let agent = try Agent(
@@ -57,7 +57,7 @@ struct AgentStructuredOutputTypedTests {
         }
     }
 
-    @Test("required false parse failure returns null value and assistant text (REQ-009)")
+    @Test("required false parse failure returns null value and assistant text")
     func requiredFalseParseFailureDoesNotThrowOnNonGenericPath() async throws {
         let assistantText = "The answer is forty-two."
         let provider = MockInferenceProvider(responses: [assistantText])

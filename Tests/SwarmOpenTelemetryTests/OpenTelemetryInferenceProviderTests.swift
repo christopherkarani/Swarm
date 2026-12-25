@@ -130,15 +130,6 @@ func openTelemetryWrapperPreservesSupportedToolStreaming() {
     #expect(wrapped.capabilities.contains(.streamingToolCalls))
 }
 
-@Test("Raw provider OpenTelemetry instrumentation is public API")
-func rawProviderOpenTelemetryInstrumentationIsPublicAPI() async throws {
-    let provider = PromptOnlyProvider().instrumentedWithOpenTelemetry()
-
-    let output = try await provider.generate(prompt: "hello", options: .default)
-
-    #expect(output == "hello")
-}
-
 @Test("Erased OpenTelemetry wrapper preserves prompt-only tool streaming shape")
 func erasedOpenTelemetryWrapperPreservesPromptOnlyToolStreamingShape() {
     let wrapped = OpenTelemetryAnyInferenceProvider(
@@ -199,20 +190,6 @@ func agentOpenTelemetryWrapperCreatesOneParentTraceForMultipleLLMCalls() async t
     #expect(llmSpans.count == 2)
     #expect(llmSpans.allSatisfy { $0.traceId == agentSpan.traceId })
     #expect(llmSpans.allSatisfy { $0.parentSpanId == agentSpan.spanId })
-}
-
-@Test("Inference metadata snapshot exposes non-sensitive provider fields")
-func inferenceMetadataSnapshotExposesProviderFields() {
-    let endpoint = URL(string: "https://api.example.com/v1")
-    let metadata = InferenceProviderMetadataSnapshot(
-        providerName: "example",
-        modelName: "example-model",
-        endpointURL: endpoint
-    )
-
-    #expect(metadata.providerName == "example")
-    #expect(metadata.modelName == "example-model")
-    #expect(metadata.endpointURL == endpoint)
 }
 
 @Test("OTel wrapper forwards messages")

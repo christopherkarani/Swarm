@@ -129,7 +129,6 @@ public actor SummaryMemory: Memory {
         recentMessages.append(message)
         totalMessagesAdded += 1
 
-        // Check if summarization needed
         if recentMessages.count >= configuration.summarizationThreshold {
             await performSummarization()
         }
@@ -139,7 +138,6 @@ public actor SummaryMemory: Memory {
         var components: [String] = []
         var remainingTokens = tokenLimit
 
-        // Add summary if present
         if !summary.isEmpty {
             let summaryHeader = "[Previous conversation summary]:\n\(summary)"
             let summaryTokens = tokenEstimator.estimateTokens(for: summaryHeader)
@@ -149,7 +147,6 @@ public actor SummaryMemory: Memory {
             }
         }
 
-        // Add recent messages within remaining budget
         if remainingTokens > 0 {
             let recentContext = MemoryMessage.formatContext(
                 recentMessages,
@@ -177,25 +174,19 @@ public actor SummaryMemory: Memory {
 
     // MARK: Private
 
-    /// Summarization service.
     private let summarizer: any Summarizer
 
-    /// Fallback summarizer when primary unavailable.
     private let fallbackSummarizer: any Summarizer
 
-    /// Token estimator.
     private let tokenEstimator: any TokenEstimator
 
-    /// Compressed summary of old messages.
     private var summary: String = ""
 
     /// Recent messages not yet summarized.
     private var recentMessages: [MemoryMessage] = []
 
-    /// Total messages ever added (for tracking).
     private var totalMessagesAdded: Int = 0
 
-    /// Number of summarization operations performed.
     private var summarizationCount: Int = 0
 
     /// Prevents actor reentrancy from starting overlapping summarization
@@ -234,7 +225,6 @@ public actor SummaryMemory: Memory {
 
         let summarySnapshot = summary
 
-        // Combine with existing summary
         let textToSummarize: String = if summarySnapshot.isEmpty {
             toSummarize.map(\.formattedContent).joined(separator: "\n")
         } else {

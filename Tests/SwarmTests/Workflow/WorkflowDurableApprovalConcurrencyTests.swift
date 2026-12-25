@@ -89,8 +89,7 @@ private func expectOneWinnerOneConflict(_ outcomes: [Result<AgentResult, any Err
         switch outcome {
         case .success:
             successes += 1
-        case .failure(let error as WorkflowResumeConflict):
-            _ = error
+        case .failure(is WorkflowResumeConflict):
             conflicts += 1
         case .failure(let error):
             Issue.record("unexpected resume error: \(error)")
@@ -101,7 +100,7 @@ private func expectOneWinnerOneConflict(_ outcomes: [Result<AgentResult, any Err
 }
 
 /// Makes a fresh temporary checkpoint directory for one test.
-private func makeTemporaryCheckpointDirectory(_ label: String) throws -> URL {
+func makeTemporaryCheckpointDirectory(_ label: String) throws -> URL {
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("swarm-\(label)-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -170,9 +169,7 @@ struct WorkflowDurableApprovalConcurrencyTests {
 
     @Test("two approves through separate stores on one directory execute the tool once")
     func concurrentCrossStoreApprovesExecuteOnce() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swarm-approval-concurrent-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeTemporaryCheckpointDirectory("approval-concurrent")
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let counter = ApprovalToolCounter()

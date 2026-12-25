@@ -32,23 +32,7 @@ public struct ContextConfiguration: Sendable {
     public var compressionDelegate: (any CompressionDelegate)?
 
     /// Creates a fully specified configuration.
-    ///
-    /// - Parameters:
-    ///   - maxTokens: Maximum token budget before margin.
-    ///   - tokenBudgetSafetyMargin: Reserved budget fraction.
-    ///   - episodicMemoryK: Episodic retrieval count.
-    ///   - semanticMemoryK: Semantic retrieval count.
-    ///   - recentTurnsGuaranteed: Number of guaranteed recent turns.
-    ///   - episodicHalfLifeDays: Episodic half-life in days.
-    ///   - semanticHalfLifeDays: Semantic half-life in days.
-    ///   - consolidationThreshold: Auto-consolidation threshold.
-    ///   - similarityMergeThreshold: Duplicate merge threshold.
-    ///   - relevanceWeight: Similarity weight.
-    ///   - centralityWeight: Centrality weight.
     ///   - efSearch: ANN search breadth.
-    ///   - embeddingProvider: Embedding backend.
-    ///   - tokenCounter: Token counter backend.
-    ///   - compressionDelegate: Optional compression delegate.
     public init(
         maxTokens: Int,
         tokenBudgetSafetyMargin: Float,

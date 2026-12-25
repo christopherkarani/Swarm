@@ -13,7 +13,6 @@ extension HiveRuntime {
 
         for spec in registry.sortedChannelSpecs where spec.scope == .global {
             let writes = globalWritesByChannel[spec.id] ?? []
-            if writes.isEmpty { continue }
             if spec.updatePolicy == .single, writes.count > 1 {
                 throw HiveRuntimeError.updatePolicyViolation(
                     channelID: spec.id,
@@ -94,9 +93,7 @@ extension HiveRuntime {
             case .end:
                 continue
             case .to(let nodes):
-                for node in nodes {
-                    nextGraphSeeds.append(HiveTaskSeed(nodeID: node))
-                }
+                nextGraphSeeds.append(contentsOf: nodes.map { HiveTaskSeed(nodeID: $0) })
                 continue
             }
 
@@ -115,22 +112,14 @@ extension HiveRuntime {
                 let routed = router(routerView).normalized
                 switch routed {
                 case .useGraphEdges:
-                    let staticEdges = graph.staticEdgesByFrom[task.nodeID] ?? []
-                    for node in staticEdges {
-                        nextGraphSeeds.append(HiveTaskSeed(nodeID: node))
-                    }
+                    nextGraphSeeds.append(contentsOf: (graph.staticEdgesByFrom[task.nodeID] ?? []).map { HiveTaskSeed(nodeID: $0) })
                 case .end:
                     break
                 case .to(let nodes):
-                    for node in nodes {
-                        nextGraphSeeds.append(HiveTaskSeed(nodeID: node))
-                    }
+                    nextGraphSeeds.append(contentsOf: nodes.map { HiveTaskSeed(nodeID: $0) })
                 }
             } else {
-                let staticEdges = graph.staticEdgesByFrom[task.nodeID] ?? []
-                for node in staticEdges {
-                    nextGraphSeeds.append(HiveTaskSeed(nodeID: node))
-                }
+                nextGraphSeeds.append(contentsOf: (graph.staticEdgesByFrom[task.nodeID] ?? []).map { HiveTaskSeed(nodeID: $0) })
             }
         }
 
@@ -275,9 +264,6 @@ extension HiveRuntime {
     ) throws -> HiveGlobalStore<Schema> {
         var global = preStepGlobal
         let writes = perTaskWrites[taskIndex].global.sorted { $0.emissionIndex < $1.emissionIndex }
-        if writes.isEmpty {
-            return global
-        }
         // Router "fresh read" requires applying this task's global writes in ascending emission order.
         // Channels are independent, but error precedence (e.g., reducer throws) must follow emission order.
         for write in writes {
@@ -360,8 +346,6 @@ extension HiveRuntime {
         appendUInt32BE(ordinalValue, to: &bytes)
         bytes.append(localFingerprint)
 
-        let hash = HiveSHA256.hash(data: bytes)
-        let hex = hash.compactMap { String(format: "%02x", $0) }.joined()
-        return HiveTaskID(hex)
+        return HiveTaskID(HiveSHA256.hex(data: bytes))
     }
 }

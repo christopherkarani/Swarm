@@ -137,10 +137,8 @@ public actor CircuitBreaker {
     public func execute<T: Sendable>(
         _ operation: @Sendable () async throws -> T
     ) async throws -> T {
-        // Check if we should transition from open to half-open
         try await checkAndTransitionState()
 
-        // Check current state and decide whether to allow execution
         let admission: Admission
         switch state {
         case .closed:
@@ -150,7 +148,6 @@ public actor CircuitBreaker {
             throw ResilienceError.circuitBreakerOpen(serviceName: name)
 
         case .halfOpen:
-            // Check if we can allow another request in half-open state
             guard halfOpenRequestsInFlight < halfOpenMaxRequests else {
                 throw ResilienceError.circuitBreakerOpen(serviceName: name)
             }
@@ -209,10 +206,8 @@ public actor CircuitBreaker {
     /// Internal (not private) so tests can assert exact instants against the anchor.
     let clockBridge: CircuitBreakerClockBridge
 
-    /// Current state of the circuit breaker.
     private var state: State = .closed
 
-    /// Count of consecutive failures.
     private var consecutiveFailures = 0
 
     /// Count of consecutive successes in half-open state.
@@ -232,7 +227,6 @@ public actor CircuitBreaker {
     /// adjust counters or drive transitions while their admission epoch is current.
     private var epoch: UInt64 = 0
 
-    /// Timestamp of last failure.
     private var lastFailureTime: Date?
 
     /// Transition-relevant state as a pure-FSM snapshot, bridged to the stored fields.
@@ -253,8 +247,7 @@ public actor CircuitBreaker {
 
     /// Current instant on the breaker's `Date` timeline, read through the injected clock.
     ///
-    /// This conversion is part of the clock↔`Date` adapter (AC-007): all breaker
-    /// time math flows through here instead of raw wall-clock reads.
+    /// All breaker time math flows through here instead of raw wall-clock reads.
     private func currentDate() -> Date {
         clockBridge.date(atNanoseconds: clock.nowNanoseconds())
     }
@@ -424,14 +417,12 @@ enum CircuitBreakerTransitions {
         switch before.state {
         case .closed:
             if after.consecutiveFailures >= failureThreshold {
-                // Transition to open
                 after.state = .open(until: now.addingTimeInterval(resetTimeout))
             }
         case .halfOpen:
             // Any failure in half-open transitions back to open
             after.state = .open(until: now.addingTimeInterval(resetTimeout))
         case .open:
-            // Already open, no state change needed
             break
         }
         return after
@@ -450,7 +441,6 @@ enum CircuitBreakerTransitions {
         case .halfOpen:
             after.consecutiveSuccesses += 1
             if after.consecutiveSuccesses >= successThreshold {
-                // Transition to closed
                 after.state = .closed
                 after.consecutiveSuccesses = 0
             }

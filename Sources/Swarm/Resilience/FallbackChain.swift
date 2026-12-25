@@ -242,7 +242,6 @@ public struct FallbackChain<Output: Sendable>: Sendable {
         var errors: [StepError] = []
 
         for (index, step) in steps.enumerated() {
-            // Check condition if present
             if let condition = step.condition {
                 let shouldExecute = await condition()
                 if !shouldExecute {
@@ -253,7 +252,6 @@ public struct FallbackChain<Output: Sendable>: Sendable {
             do {
                 let output = try await step.operation()
 
-                // Success - return result
                 return ExecutionResult(
                     output: output,
                     stepName: step.name,
@@ -265,7 +263,6 @@ public struct FallbackChain<Output: Sendable>: Sendable {
                 // A durable approval pause must reach the human, not a fallback.
                 throw pause
             } catch {
-                // Step failed - record error and try next step
                 let stepError = StepError(
                     stepName: step.name,
                     stepIndex: index,
@@ -273,7 +270,6 @@ public struct FallbackChain<Output: Sendable>: Sendable {
                 )
                 errors.append(stepError)
 
-                // Invoke failure callback
                 await failureCallback?(step.name, error)
 
                 // If this was a guaranteed fallback, it shouldn't fail
@@ -285,7 +281,6 @@ public struct FallbackChain<Output: Sendable>: Sendable {
             }
         }
 
-        // All steps failed
         throw ResilienceError.allFallbacksFailed(
             errors: errors.map { "\($0.stepName): \($0.error.localizedDescription)" }
         )
@@ -297,13 +292,10 @@ public struct FallbackChain<Output: Sendable>: Sendable {
 
     /// Represents a single step in the fallback chain.
     struct Step: Sendable {
-        /// The name of the step for debugging/logging.
         let name: String
 
-        /// The operation to execute.
         let operation: @Sendable () async throws -> Output
 
-        /// Optional condition that must be true for this step to execute.
         let condition: (@Sendable () async -> Bool)?
 
         /// Whether this step is a guaranteed-success fallback.
@@ -330,13 +322,10 @@ public struct FallbackChain<Output: Sendable>: Sendable {
 
     // MARK: Private
 
-    /// The immutable array of steps to execute.
     private let steps: [Step]
 
-    /// Optional callback invoked when a step fails.
     private let failureCallback: (@Sendable (String, Error) async -> Void)?
 
-    /// Internal initializer for chaining.
     private init(steps: [Step], failureCallback: (@Sendable (String, Error) async -> Void)?) {
         self.steps = steps
         self.failureCallback = failureCallback

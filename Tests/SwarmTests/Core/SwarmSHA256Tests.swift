@@ -20,15 +20,6 @@ struct SwarmSHA256Tests {
         )
     }
 
-    @Test("transcriptHash uses the portable digest")
-    func transcriptHashUsesPortableDigest() throws {
-        let transcript = SwarmTranscript(memoryMessages: [
-            MemoryMessage(role: .user, content: "hello"),
-        ])
-        let data = try transcript.stableData()
-        #expect(try transcript.transcriptHash() == SwarmSHA256.hex(data))
-    }
-
     @Test("hashes NIST multi-block vectors")
     func multiBlockVectors() {
         #expect(

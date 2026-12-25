@@ -5,8 +5,6 @@
 
 import Foundation
 
-// MARK: - ConversationMemory
-
 /// A simple FIFO memory that maintains a fixed number of recent messages.
 ///
 /// `ConversationMemory` is the most basic memory implementation, storing
@@ -21,11 +19,6 @@ import Foundation
 /// await memory.add(.assistant("Hi there!"))
 /// let context = await memory.context(for: "greeting", tokenLimit: 1000)
 /// ```
-///
-/// ## Thread Safety
-///
-/// As an actor, `ConversationMemory` is automatically thread-safe.
-/// All operations are serialized through the actor's executor.
 public actor ConversationMemory: Memory {
     // MARK: Public
 
@@ -90,14 +83,10 @@ public actor ConversationMemory: Memory {
 
     // MARK: Private
 
-    /// Token estimator for context retrieval.
     private let tokenEstimator: any TokenEstimator
 
-    /// Internal message storage.
     private var messages: [MemoryMessage] = []
 }
-
-// MARK: - Batch Operations
 
 public extension ConversationMemory {
     /// Adds multiple messages at once.

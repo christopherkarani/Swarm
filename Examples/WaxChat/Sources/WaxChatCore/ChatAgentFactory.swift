@@ -103,20 +103,14 @@ public enum ChatAgentFactory {
         }
 
         #if canImport(FoundationModels)
-            if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
-                if let fm = FoundationModelsInferenceProvider.ifAvailable(
-                    configuration: .init(instructions: instructions)
-                ) {
-                    return (fm, "foundation-models (live)")
-                }
-                throw ChatAgentFactoryError.foundationModelsUnavailable(
-                    "Foundation Models system model is not available. Re-run with --demo or enable Apple Intelligence."
-                )
-            } else {
-                throw ChatAgentFactoryError.foundationModelsUnavailable(
-                    "This OS is below Foundation Models availability. Use --demo."
-                )
+            if let fm = FoundationModelsInferenceProvider.ifAvailable(
+                configuration: .init(instructions: instructions)
+            ) {
+                return (fm, "foundation-models (live)")
             }
+            throw ChatAgentFactoryError.foundationModelsUnavailable(
+                "Foundation Models system model is not available. Re-run with --demo or enable Apple Intelligence."
+            )
         #else
             throw ChatAgentFactoryError.foundationModelsUnavailable(
                 "FoundationModels is not importable on this platform. Use --demo."
@@ -179,9 +173,6 @@ public enum ChatAgentFactory {
         let waxMemory = try await makeWaxMemory(url: configuration.waxStoreURL)
         let webSearch = makeWebSearchTool(configuration: configuration)
 
-        // WebSearchTool is AnyJSONTool; pass it via the tools array init so the
-        // tool is explicitly registered (ToolBuilder's AnyJSONTool expression is internal).
-        //
         // Explicit memory disables Swarm's defaultMemory auto-persist path, so
         // ChatSession always pairs this agent with an InMemorySession and syncs
         // session turns into `waxMemory` after each run.

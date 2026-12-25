@@ -2,18 +2,6 @@
 import Foundation
 import Testing
 
-private struct PublicCompileTool: Tool {
-    struct Input: Codable, Sendable {}
-
-    let name = "public_compile_tool"
-    let description = "Compile-only public API tool"
-    let parameters: [ToolParameter] = []
-
-    func execute(_: Input) async throws -> String {
-        "ok"
-    }
-}
-
 @Tool("Looks up a canned stock price")
 private struct DocSnippetPriceTool {
     @Parameter("Ticker symbol") var ticker: String
@@ -39,44 +27,6 @@ private func readmeStreamingSwitchSurface(_ event: AgentEvent) {
 
 @Suite("README Provider Compile Tests", .ephemeralDefaultStores)
 struct ReadmeProviderCompileTests {
-
-    @Test("README-style provider factories compile through public import")
-    func readmeProviderFactoriesCompile() throws {
-        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            #if canImport(FoundationModels)
-            _ = try Agent("Use Foundation Models.", inferenceProvider: .foundationModels())
-            #endif
-        }
-
-        // Custom InferenceProvider injection remains the extension path.
-        let mock = MockInferenceProvider(responses: ["ok"])
-        _ = try Agent("Use a custom backend.", inferenceProvider: mock) {
-            PublicCompileTool()
-        }
-
-        _ = try Agent(
-            "Use a remote OpenAI-compatible backend.",
-            inferenceProvider: .openAICompatible(.ollama(model: "llama3.2"))
-        )
-        _ = try Agent(
-            "Use OpenAI.",
-            inferenceProvider: .openAICompatible(.openAI(apiKey: "sk-test", model: "gpt-4o"))
-        )
-    }
-
-    @Test("README dynamic tool examples compile through public import")
-    func readmeDynamicToolExamplesCompile() throws {
-        _ = try Agent("Use closure tools.") {
-            FunctionTool(name: "reverse", description: "Reverses text") { args in
-                let text = try args.require("text", as: String.self)
-                return .string(String(text.reversed()))
-            }
-
-            #if canImport(Darwin)
-                CalculatorTool()
-            #endif
-        }
-    }
 
     /// Parameter-order proof for getting-started + README Foundation Models First.
     /// Named README sample tests below own semantic memory / guardrails / quick start.
@@ -255,6 +205,10 @@ struct ReadmeProviderCompileTests {
         _ = try Agent(
             "Be helpful.",
             inferenceProvider: .openAICompatible(.ollama(model: "llama3.2"))
+        )
+        _ = try Agent(
+            "Use OpenAI.",
+            inferenceProvider: .openAICompatible(.openAI(apiKey: "sk-test", model: "gpt-4o"))
         )
     }
 

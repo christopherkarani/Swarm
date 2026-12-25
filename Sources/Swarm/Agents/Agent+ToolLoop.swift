@@ -25,34 +25,6 @@ struct AgentTurnRequest: Sendable {
     let executionContext: AgentContext
     let executionGate: ProviderOwnedLoopGate?
     let pendingHandoff: OwnedLoopPendingHandoff
-
-    init(
-        input: String,
-        attachments: [InferenceMessage.Attachment] = [],
-        dependencies: AgentTurnDependencies,
-        sessionHistory: [MemoryMessage] = [],
-        session: (any Session)?,
-        resultBuilder: AgentResult.Builder,
-        observer: (any AgentObserver)? = nil,
-        tracing: TracingHelper? = nil,
-        structuredOutputRequest: StructuredOutputRequest?,
-        executionContext: AgentContext,
-        executionGate: ProviderOwnedLoopGate?,
-        pendingHandoff: OwnedLoopPendingHandoff
-    ) {
-        self.input = input
-        self.attachments = attachments
-        self.dependencies = dependencies
-        self.sessionHistory = sessionHistory
-        self.session = session
-        self.resultBuilder = resultBuilder
-        self.observer = observer
-        self.tracing = tracing
-        self.structuredOutputRequest = structuredOutputRequest
-        self.executionContext = executionContext
-        self.executionGate = executionGate
-        self.pendingHandoff = pendingHandoff
-    }
 }
 
 /// Owns one tool-calling turn's decide-plus-execute ordering.
@@ -192,7 +164,6 @@ struct AgentTurnRunner: Sendable {
             } catch {
                 _ = request.resultBuilder.setMetadata("membrane.fallback.used", .bool(true))
                 _ = request.resultBuilder.setMetadata("membrane.fallback.error", .string(agent.fallbackDiagnosticMessage(for: error)))
-                plannedSchemas = unplannedSchemas
                 // Without a plan, the model may have no tool to resolve pointers.
                 turnTranscript.restoreFullToolResults()
             }
@@ -203,7 +174,6 @@ struct AgentTurnRunner: Sendable {
             messages: turnTranscript.inferenceMessages,
             profile: agent.configuration.contextProfile
         )
-        // REQ-003: the turn mode is derived in exactly one place.
         let mode = try AgentTurnKernel.resolveMode(
             toolSchemasEmpty: toolSchemas.isEmpty,
             providerOwnsToolLoop: providerOwnsToolLoop,
@@ -258,7 +228,6 @@ struct AgentTurnRunner: Sendable {
             ))
         }
 
-        // Generate response with tool calls
         let loopInferenceOptions: InferenceOptions = inferenceOptions
         // Owned-loop tools run inside inference; retrying would replay them.
         let ownedLoopInferenceRetryPolicy = AgentTurnKernel.ownedLoopInferenceRetryPolicy(

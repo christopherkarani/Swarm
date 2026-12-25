@@ -6,8 +6,6 @@
 import Foundation
 @testable import Swarm
 
-// MARK: - MockMCPServer
-
 /// A mock MCP server for testing MCPClient behavior.
 actor MockMCPServer: MCPServerConnection {
     let name: String
@@ -26,15 +24,11 @@ actor MockMCPServer: MCPServerConnection {
     private(set) var callToolHistory: [(name: String, arguments: [String: SendableValue])] = []
     private(set) var readResourceHistory: [String] = []
 
-    // MARK: - MCPServerConnection Protocol
-
     nonisolated var capabilities: MCPCapabilities {
         get async {
             await capabilitiesToReturn
         }
     }
-
-    // MARK: - Initialization
 
     init(
         name: String,
@@ -96,10 +90,6 @@ actor MockMCPServer: MCPServerConnection {
         listResourcesCalled = false
     }
 
-    func resetListResourcesCallCount() {
-        listResourcesCallCount = 0
-    }
-
     func readResource(uri: String) async throws -> MCPResourceContent {
         if let error = errorToThrow {
             throw error
@@ -111,25 +101,11 @@ actor MockMCPServer: MCPServerConnection {
         throw MCPError.invalidParams("Resource not found: \(uri)")
     }
 
-    // MARK: - Test Helpers
-
     func setError(_ error: Error?) {
         errorToThrow = error
     }
 
-    func setCapabilities(_ capabilities: MCPCapabilities) {
-        capabilitiesToReturn = capabilities
-    }
-
     func setTools(_ tools: [ToolSchema]) {
         toolsToReturn = tools
-    }
-
-    func setResources(_ resources: [MCPResource]) {
-        resourcesToReturn = resources
-    }
-
-    func setResourceContent(_ content: MCPResourceContent?) {
-        resourceContentToReturn = content
     }
 }

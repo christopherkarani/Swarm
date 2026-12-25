@@ -1,9 +1,4 @@
 #if SWARM_INTEGRATIONS
-// ModelRouterTests.swift
-// HiveSwarm
-//
-// Tests for model router wiring through OrchestrationHiveEngine and GraphAgent.
-
 import Foundation
 import Testing
 import HiveCore
@@ -87,8 +82,6 @@ struct ModelRouterTests {
         #expect(await routedClient.streamCallCount == 1, "Router client should be used")
         #expect(await directClient.streamCallCount == 0, "Direct client should NOT be used when router is present")
     }
-
-    // MARK: - OrchestrationHiveEngine Wiring (removed — OrchestrationHiveEngine deleted in API redesign)
 
     // MARK: - GraphAgent with Model Router
 
@@ -215,8 +208,6 @@ private struct EmptyToolRegistry: HiveToolRegistry, Sendable {
         HiveToolResult(toolCallID: call.id, content: "")
     }
 }
-
-// TransformStep removed — OrchestrationStep protocol deleted in API redesign.
 
 private struct TestClock: HiveClock {
     func nowNanoseconds() -> UInt64 { 0 }

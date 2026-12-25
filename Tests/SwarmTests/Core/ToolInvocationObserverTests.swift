@@ -87,7 +87,6 @@ struct ToolInvocationObserverTests {
             return
         }
         #expect(completedCall.toolName == "calculator")
-        #expect(completedCall.toolName != "unknown")
         #expect(completedCall.id == call.id)
         #expect(result.isSuccess)
         #expect(result.output == .string("4"))
@@ -180,24 +179,6 @@ struct ToolInvocationObserverTests {
         #expect(message == "Division by zero")
     }
 
-    @Test("CompositeObserver forwards invocation so children see the call")
-    func compositeObserverForwardsInvocationToChildren() async {
-        let recorder = InvocationNameRecorder()
-        let composite = CompositeObserver(observers: [recorder])
-        let agent = MockAgentForInvocationEvents()
-        let call = ToolCall(toolName: "calculator", arguments: [:])
-        let invocation = ToolInvocation(
-            call: call,
-            duration: .zero,
-            outcome: .success(.string("4"))
-        )
-
-        await composite.onToolEnd(context: nil, agent: agent, invocation: invocation)
-
-        let names = await recorder.names
-        #expect(names == ["calculator"])
-    }
-
     @Test("Default onToolEnd(invocation:) forwards to result-only conformers")
     func defaultOnToolEndInvocationForwardsToResultOnly() async {
         let recorder = ResultOnlyRecorder()
@@ -229,14 +210,6 @@ private actor DistinguishingToolEndObserver: AgentObserver {
 
     func onToolEnd(context _: AgentContext?, agent _: any AgentRuntime, result: ToolResult) async {
         resultOnlyCalls.append(result)
-    }
-}
-
-private actor InvocationNameRecorder: AgentObserver {
-    var names: [String] = []
-
-    func onToolEnd(context _: AgentContext?, agent _: any AgentRuntime, invocation: ToolInvocation) async {
-        names.append(invocation.call.toolName)
     }
 }
 

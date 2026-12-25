@@ -33,8 +33,6 @@ import Foundation
 /// // ["DataFetcher", "Analyzer"]
 /// ```
 public actor AgentContext {
-    // MARK: Public
-
     /// The original input that started orchestration.
     nonisolated public let originalInput: String
 
@@ -283,7 +281,6 @@ public actor AgentContext {
     public func copy(additionalValues: [String: SendableValue] = [:]) -> AgentContext {
         var copiedValues = values
 
-        // Add additional values
         for (key, value) in additionalValues {
             copiedValues[key] = value
         }
@@ -370,8 +367,6 @@ public actor AgentContext {
             break
         }
     }
-
-    // MARK: Private
 
     // MARK: - Private Storage
 

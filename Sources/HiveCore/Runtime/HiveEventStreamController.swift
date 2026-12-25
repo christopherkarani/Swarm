@@ -306,10 +306,6 @@ internal final class HiveEventStreamController: @unchecked Sendable {
     }
 
     private func isDroppable(_ kind: HiveEventKind) -> Bool {
-        isDroppableDebug(kind)
-    }
-
-    private func isDroppableDebug(_ kind: HiveEventKind) -> Bool {
         if case .customDebug = kind { return true }
         return false
     }

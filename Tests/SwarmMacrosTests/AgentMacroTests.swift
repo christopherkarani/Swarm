@@ -1,8 +1,3 @@
-// AgentMacroTests.swift
-// SwarmMacrosTests
-//
-// Tests for the @AgentActor macro expansion.
-
 import SwiftDiagnostics
 import SwiftParser
 import SwiftSyntax
@@ -35,11 +30,7 @@ import XCTest
     }
 #endif
 
-// MARK: - AgentMacroTests
-
 final class AgentMacroTests: XCTestCase {
-    // MARK: - Basic Agent Tests
-
     func testBasicAgentExpansion() throws {
         #if canImport(SwarmMacros)
             assertMacroExpansion(
@@ -629,11 +620,7 @@ final class AgentMacroTests: XCTestCase {
     }
 }
 
-// MARK: - AgentMacroTests Error Cases
-
 extension AgentMacroTests {
-    // MARK: - Error Cases
-
     func testAgentOnlyAppliesToActor() throws {
         #if canImport(SwarmMacros)
             assertMacroExpansion(

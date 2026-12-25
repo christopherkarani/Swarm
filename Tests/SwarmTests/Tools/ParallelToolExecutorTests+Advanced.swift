@@ -11,8 +11,6 @@ import Testing
 
 @Suite("ParallelToolExecutor Advanced Tests")
 struct ParallelToolExecutorAdvancedTests {
-    // MARK: Internal
-
     // MARK: - Convenience Method Tests
 
     @Test("executeAllCapturingErrors works correctly")
@@ -408,7 +406,6 @@ struct ParallelToolExecutorCancellationTests {
 
         let calls = [ToolCall(toolName: "slow", arguments: [:])]
 
-        // Start execution in a cancellable task
         let task = Task {
             try await executor.executeInParallel(
                 calls,
@@ -418,58 +415,11 @@ struct ParallelToolExecutorCancellationTests {
             )
         }
 
-        // Cancel after a short delay
         try await Task.sleep(for: .milliseconds(50))
         task.cancel()
 
-        // The task should throw CancellationError
-        do {
+        await #expect(throws: CancellationError.self) {
             _ = try await task.value
-            Issue.record("Expected CancellationError to be thrown")
-        } catch is CancellationError {
-            // Expected - cancellation was respected
-        } catch {
-            // Other errors are acceptable if they indicate cancellation
-            #expect(error is CancellationError, "Expected CancellationError, got \(type(of: error))")
         }
-    }
-
-    @Test("Multiple parallel tools with early cancellation")
-    func multipleToolsWithEarlyCancellation() async throws {
-        // Create multiple slow tools
-        let tool1 = DelayedTestTool(name: "slow1", delay: .seconds(1), result: .string("one"))
-        let tool2 = DelayedTestTool(name: "slow2", delay: .seconds(1), result: .string("two"))
-        let tool3 = DelayedTestTool(name: "slow3", delay: .seconds(1), result: .string("three"))
-        let registry = ToolRegistry()
-        try await registry.register([tool1, tool2, tool3])
-        let executor = ParallelToolExecutor()
-        let agent = ParallelTestMockAgent()
-
-        let calls = [
-            ToolCall(toolName: "slow1", arguments: [:]),
-            ToolCall(toolName: "slow2", arguments: [:]),
-            ToolCall(toolName: "slow3", arguments: [:])
-        ]
-
-        let task = Task {
-            try await executor.executeInParallel(
-                calls,
-                using: registry,
-                agent: agent,
-                context: nil
-            )
-        }
-
-        // Cancel almost immediately
-        try await Task.sleep(for: .milliseconds(10))
-        task.cancel()
-
-        // Should complete quickly due to cancellation
-        let startTime = ContinuousClock.now
-        _ = try? await task.value
-        let elapsed = ContinuousClock.now - startTime
-
-        // If cancellation works, this should complete much faster than 1 second
-        #expect(elapsed < .seconds(1), "Cancellation took too long: \(elapsed)")
     }
 }

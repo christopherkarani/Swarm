@@ -64,9 +64,8 @@ into a `Prompt`. Swarm ``DynamicAgentProfile`` is not Apple's
 Native mode exists so you can take Apple's session loop for multi-round tools
 and transcript reuse. Capture stays the default because Swarm-side control
 (guardrails, checkpoints, memory injection) is the framework's differentiator.
-Capture now recovers every tool call in the first parallel group of a turn
-(previously only the first call) and keeps any assistant text that accompanied
-those calls.
+Capture recovers every tool call in the first parallel group of a turn
+and keeps any assistant text that accompanied those calls.
 
 ## Instructions
 

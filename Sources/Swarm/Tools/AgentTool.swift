@@ -13,9 +13,6 @@ import Foundation
 /// When the outer agent calls this tool, the inner agent runs with the provided
 /// input and returns its output as the tool result.
 ///
-/// This enables hierarchical agent patterns without requiring full orchestration
-/// infrastructure like `Swarm` or `SupervisorAgent`.
-///
 /// Example:
 /// ```swift
 /// let researcher = try Agent(

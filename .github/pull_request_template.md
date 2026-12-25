@@ -1,11 +1,5 @@
 # Pull Request
 
-## Thank you for contributing to Swarm! 🎉
-
-We appreciate your effort to improve the framework. This template helps ensure high-quality contributions that align with the project's standards.
-
----
-
 ## Description
 
 ### What does this PR do?
@@ -39,12 +33,6 @@ Please check the relevant option(s):
 ### Implementation Details
 <!-- Describe the technical implementation. Include architectural decisions, design patterns used, and reasoning behind your approach -->
 
-
-### Files Changed
-<!-- List the main files modified and briefly explain why -->
-
-- `path/to/file.swift` - Description of changes
-- `path/to/another/file.swift` - Description of changes
 
 ### API Changes (if applicable)
 <!-- Describe any new public APIs, protocol changes, or modifications to existing interfaces -->
@@ -106,14 +94,8 @@ Please check the relevant option(s):
 ### Documentation
 - [ ] I have added/updated documentation comments for public APIs
 - [ ] I have updated the README.md if needed
-- [ ] I have added examples to `Sources/Swarm/Examples/` if introducing new features
+- [ ] I have added examples to `Examples/` if introducing new features
 - [ ] My code does not use `print()` statements (uses `swift-log` instead)
-
-### Testing (TDD Required)
-- [ ] I wrote tests **before** writing the implementation (Red phase)
-- [ ] I wrote minimal code to make tests pass (Green phase)
-- [ ] I refactored while keeping tests green (Refactor phase)
-- [ ] Mock protocols are used for external dependencies
 
 ### Version Compatibility
 - [ ] My code supports the minimum requirements: iOS 26+, macOS 26+, tvOS 26+, Swift 6.2
@@ -149,7 +131,3 @@ Please check the relevant option(s):
 - [ ] Performance implications are acceptable
 - [ ] Breaking changes are properly documented
 - [ ] CI/CD checks pass
-
----
-
-**Thank you again for your contribution!** Your efforts help make Swarm better for the entire Swift community. If you have any questions, feel free to ask in the comments below.

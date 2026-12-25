@@ -11,7 +11,6 @@ public enum CompressionLevel: Int, Codable, Sendable, Hashable, Comparable {
     /// Chunk was dropped to satisfy budget constraints.
     case dropped = 3
 
-    /// Compares compression levels by intensity.
     public static func < (lhs: CompressionLevel, rhs: CompressionLevel) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
@@ -53,18 +52,6 @@ public struct ContextChunk: Identifiable, Codable, Sendable, Hashable {
     public let isSystemPrompt: Bool
 
     /// Creates a context chunk.
-    ///
-    /// - Parameters:
-    ///   - id: Chunk identifier.
-    ///   - content: Prompt text.
-    ///   - role: Formatting role.
-    ///   - tokenCount: Token count estimate.
-    ///   - score: Ranking score.
-    ///   - source: Memory source.
-    ///   - compressionLevel: Applied compression level.
-    ///   - timestamp: Source timestamp.
-    ///   - isGuaranteedRecent: `true` for guaranteed recent turns.
-    ///   - isSystemPrompt: `true` for system prompt chunk.
     public init(
         id: UUID = UUID(),
         content: String,
@@ -106,10 +93,6 @@ public struct ContextWindow: Codable, Sendable, Hashable {
     public let compressedChunks: Int
 
     /// Creates a context window from packed chunks.
-    ///
-    /// - Parameters:
-    ///   - chunks: Packed chunks in final order.
-    ///   - budget: Effective token budget.
     public init(chunks: [ContextChunk], budget: Int) {
         self.chunks = chunks
         self.budget = budget
@@ -141,9 +124,6 @@ public struct ContextWindow: Codable, Sendable, Hashable {
     }
 
     /// Serializes the window for model injection.
-    ///
-    /// - Parameter style: Output formatting style.
-    /// - Returns: Formatted prompt string.
     public func formatted(style: FormatStyle) -> String {
         switch style {
         case .raw:

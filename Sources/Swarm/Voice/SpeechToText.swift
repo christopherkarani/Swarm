@@ -3,8 +3,6 @@
 //
 // Host-injected speech recognition. Does not call Agent.
 
-import Foundation
-
 /// Converts spoken audio into ``SpeechTranscript`` values.
 ///
 /// Implementations must not open a microphone from a protocol default. Hosts

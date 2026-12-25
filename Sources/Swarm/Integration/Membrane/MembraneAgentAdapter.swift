@@ -112,8 +112,7 @@ public protocol MembraneAgentAdapter: Sendable {
     /// Restores adapter-local JIT, allow-list, pointer, and usage state.
     ///
     /// Passing `nil` clears state. This does not restore Hive graph
-    /// checkpoints. There is no `MembraneHive` module; Hive durable runs that
-    /// need membrane state pass their own adapter on `RuntimeContext`.
+    /// checkpoints; Hive runs pass their own adapter on `RuntimeContext`.
     func restore(checkpointData: Data?) async throws
 
     /// Snapshots adapter-local JIT, allow-list, pointer, and usage state.
@@ -127,8 +126,7 @@ public protocol MembraneAgentAdapter: Sendable {
 /// Default Membrane adapter: JIT tool loading and pointerization.
 ///
 /// ``restore(checkpointData:)`` and ``snapshotCheckpointData()`` persist only
-/// this adapter's tool, pointer, and usage state. They are not wired into
-/// Hive ChatGraph. `MembraneHive` never shipped; do not wait for it.
+/// this adapter's tool, pointer, and usage state, not Hive ChatGraph state.
 public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
     public init(configuration: MembraneFeatureConfiguration = .default) {
         self.configuration = configuration
