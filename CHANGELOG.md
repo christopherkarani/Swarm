@@ -220,6 +220,8 @@ Releases before 0.6.0 are recorded only in git tags and GitHub releases.
   unknown outcome, and running it again takes a new approval.
 - SwiftData memory and sessions can hold the same message in several conversations.
   Saving it in one used to remove it from the other.
+- A stream with `timeout(after:)` always ends with the timeout error when time runs
+  out. It could sometimes end as if it were complete.
 
 ## [0.6.6] - 2026-09-26
 

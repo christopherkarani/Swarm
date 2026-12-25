@@ -474,8 +474,10 @@ public extension AsyncThrowingStream where Element == AgentEvent, Failure == Err
             // be swallowed and the body would race to emit a false-timeout error
             // ahead of the upstream's natural `finish()`.
             try await Task.sleep(for: duration)
-            processingTaskRef.task?.cancel()
+            // Report the timeout before cancelling: a cancelled upstream ends normally,
+            // and that end could otherwise reach the consumer first.
             continuation.finish(throwing: AgentError.timeout(duration: duration))
+            processingTaskRef.task?.cancel()
         }
 
         let processingTask = Task { @Sendable in
