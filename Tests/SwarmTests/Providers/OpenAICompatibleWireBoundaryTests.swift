@@ -295,6 +295,50 @@ struct OpenAICompatibleWireBoundaryTests {
         #expect(body["response_format"] == nil)
     }
 
+    @Test("parallel_tool_calls is left out of a request without tools")
+    func noToolsOmitsParallelToolCalls() throws {
+        let request = try OpenAICompatibleCodec.makeRequest(
+            configuration: .init(baseURL: endpoint, model: "gpt-test"),
+            messages: [.user("hi")],
+            tools: [],
+            options: .default.parallelToolCalls(false),
+            stream: false,
+            structuredOutput: nil
+        )
+        let body = try OpenAICompatibleJSON.object(from: #require(request.httpBody))
+        #expect(body["parallel_tool_calls"] == nil)
+    }
+
+    @Test(
+        "A structured turn with tools asks for JSON in the system message",
+        arguments: [true, false], [OpenAICompatibleStructuredOutputMode.nativeJSONSchema, .promptFallback]
+    )
+    func structuredTurnWithToolsAsksForJSON(stream: Bool, mode: OpenAICompatibleStructuredOutputMode) throws {
+        let schemaJSON = #"{"type":"object","properties":{"ok":{"type":"boolean"}}}"#
+        let conversation: [InferenceMessage] = [
+            .user("status"),
+            .assistant("", toolCalls: [.init(id: "call_1", name: "echo", arguments: [:])]),
+            .tool(name: "echo", content: "ok", toolCallID: "call_1"),
+        ]
+        for system in [[InferenceMessage.system("Be brief.")], []] {
+            let request = try OpenAICompatibleCodec.makeRequest(
+                configuration: .init(baseURL: endpoint, model: "gpt-test", structuredOutputMode: mode),
+                messages: system + conversation,
+                tools: [ToolSchema(name: "echo", description: "Echo", parameters: [])],
+                options: .default,
+                stream: stream,
+                structuredOutput: StructuredOutputRequest(format: .jsonSchema(name: "Status", schemaJSON: schemaJSON))
+            )
+            let body = try OpenAICompatibleJSON.object(from: #require(request.httpBody))
+            let messages = try #require(body["messages"] as? [[String: Any]])
+            #expect(messages.map { $0["role"] as? String } == ["system", "user", "assistant", "tool"])
+            let instructions = try #require(messages.first?["content"] as? String)
+            #expect(instructions.contains("valid JSON only"))
+            #expect(instructions.contains(schemaJSON))
+            #expect(instructions.hasPrefix("Be brief.") == !system.isEmpty)
+        }
+    }
+
     @Test("Empty parameter list emits placeholder description")
     func emptyParametersGolden() throws {
         let request = try OpenAICompatibleCodec.makeRequest(
