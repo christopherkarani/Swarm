@@ -205,6 +205,46 @@
             #expect(await memory2.count == 2)
         }
 
+        @Test("The same message can be stored in two conversations of one store")
+        func sameMessageInTwoConversations() async throws {
+            if !SwiftDataTestGate.canRun { return }
+            let container = try PersistedMessage.makeContainer(inMemory: true)
+            let memory1 = SwiftDataMemory(modelContainer: container, conversationId: "chat-1")
+            let memory2 = SwiftDataMemory(modelContainer: container, conversationId: "chat-2")
+            let message = MemoryMessage.user("Shared", metadata: ["key": "value"])
+
+            await memory1.add(message)
+            await memory2.addAll([message])
+            #expect(await memory1.allMessages() == [message])
+            #expect(await memory2.allMessages() == [message])
+
+            await memory2.clear()
+            #expect(await memory1.allMessages() == [message])
+            #expect(await memory2.isEmpty)
+        }
+
+        @Test("Storing a message again updates it within its conversation")
+        func repeatedMessageIsUpdated() async throws {
+            if !SwiftDataTestGate.canRun { return }
+            let container = try PersistedMessage.makeContainer(inMemory: true)
+            let memory = SwiftDataMemory(modelContainer: container, conversationId: "chat-1")
+            let other = SwiftDataMemory(modelContainer: container, conversationId: "chat-2")
+            let message = MemoryMessage.user("First")
+            let edited = MemoryMessage(
+                id: message.id,
+                role: .user,
+                content: "Edited",
+                timestamp: message.timestamp
+            )
+
+            await memory.add(message)
+            await other.add(message)
+            await memory.add(edited)
+
+            #expect(await memory.allMessages() == [edited])
+            #expect(await other.allMessages() == [message])
+        }
+
         // MARK: - Conversation Management Tests
 
         @Test("Lists all conversation IDs")

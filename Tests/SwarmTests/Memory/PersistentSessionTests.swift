@@ -489,6 +489,24 @@
             #expect(items2[1].content == "Another for session 2")
         }
 
+        @Test("Sessions sharing a backend can hold the same message")
+        func sameMessageInTwoSessions() async throws {
+            if !SwiftDataTestGate.canRun { return }
+            let backend = try SwiftDataBackend.inMemory()
+            let session1 = PersistentSession(sessionId: "session-1", backend: backend)
+            let session2 = PersistentSession(sessionId: "session-2", backend: backend)
+            let message = MemoryMessage.user("Shared")
+
+            try await session1.addItem(message)
+            try await session2.addItems([message])
+            #expect(try await session1.getAllItems() == [message])
+            #expect(try await session2.getAllItems() == [message])
+
+            #expect(try await session2.popItem() == message)
+            #expect(try await session1.getAllItems() == [message])
+            #expect(await session2.itemCount == 0)
+        }
+
         @Test("Clearing one session does not affect others")
         func clearingOneSessionIsolated() async throws {
             if !SwiftDataTestGate.canRun { return }
