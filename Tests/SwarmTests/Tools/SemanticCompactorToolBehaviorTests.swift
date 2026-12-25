@@ -81,4 +81,39 @@ struct SemanticCompactorToolBehaviorTests {
         #expect(result.count < text.count)
         #expect(result.contains("First sentence"))
     }
+
+    @Test("maxLength below 1 from the model is rejected without truncating", arguments: [0, -4, Int.min])
+    func execute_withNonPositiveMaxLengthArgument_throws(maxLength: Int) async throws {
+        let tool = SemanticCompactorTool(summarizer: TruncatingSummarizer.shared)
+
+        await #expect(throws: AgentError.invalidToolArguments(
+            toolName: "semantic_compactor",
+            reason: "Parameter 'maxLength' must be greater than 0"
+        )) {
+            _ = try await tool.execute(arguments: [
+                "text": .string("Swift actors isolate mutable state."),
+                "maxLength": .int(maxLength),
+            ])
+        }
+    }
+
+    @Test("Summarizers always get a budget of at least one token", arguments: [3, 0, -80])
+    func execute_withTinyMaxLength_clampsMaxTokens(maxLength: Int) async throws {
+        let summarizer = MockSummarizer.succeeding(with: "short")
+        var tool = SemanticCompactorTool(summarizer: summarizer)
+        tool.text = "Swift actors isolate mutable state."
+        tool.maxLength = maxLength
+
+        _ = try await tool.execute()
+
+        #expect(await summarizer.lastCall?.maxTokens == 1)
+    }
+
+    @Test("Truncating to a negative token budget behaves like a budget of zero")
+    func truncatingSummarizer_withNegativeMaxTokens_doesNotTrap() async throws {
+        let text = "Swift actors isolate mutable state."
+        let negative = try await TruncatingSummarizer.shared.summarize(text, maxTokens: -1)
+        let zero = try await TruncatingSummarizer.shared.summarize(text, maxTokens: 0)
+        #expect(negative == zero)
+    }
 }
