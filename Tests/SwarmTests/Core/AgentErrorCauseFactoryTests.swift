@@ -22,6 +22,7 @@ struct AgentErrorCauseFactoryTests {
         #expect(delay != nil)
         #expect(delay ?? -1 > 0)
         #expect(delay ?? 999 <= 60)
+        #expect(AgentErrorCauseFactory.retryAfter(fromResetDate: .distantFuture) == nil)
     }
 
     @Test("Reset-date rate limits build through the shared derivation")
@@ -51,6 +52,13 @@ struct AgentErrorCauseFactoryTests {
             (["Retry-After": "   "], nil),
             ([:], nil),
             (["Other": "7"], nil),
+            (["Retry-After": "86400"], 86400),
+            (["Retry-After": "inf"], nil),
+            (["Retry-After": "-inf"], nil),
+            (["Retry-After": "nan"], nil),
+            (["Retry-After": "1e30"], nil),
+            (["Retry-After": "99999999999999999999"], nil),
+            (["Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"], nil),
         ]
         for row in rows {
             #expect(
