@@ -346,10 +346,10 @@ struct ArithmeticParser: Sendable {
     }
 }
 
-// MARK: - ArithmeticParser.ParserError + LocalizedError
+// MARK: - ArithmeticParser.ParserError + CustomStringConvertible
 
-extension ArithmeticParser.ParserError: LocalizedError {
-    var errorDescription: String? {
+extension ArithmeticParser.ParserError: CustomStringConvertible {
+    var description: String {
         switch self {
         case .emptyExpression:
             "Expression is empty"
@@ -369,10 +369,10 @@ extension ArithmeticParser.ParserError: LocalizedError {
     }
 }
 
-// MARK: - ArithmeticParser.ParserError + CustomDebugStringConvertible
+// MARK: - ArithmeticParser.ParserError + LocalizedError
 
-extension ArithmeticParser.ParserError: CustomDebugStringConvertible {
-    var debugDescription: String {
-        "ArithmeticParser.ParserError.\(self)"
+extension ArithmeticParser.ParserError: LocalizedError {
+    var errorDescription: String? {
+        description
     }
 }
