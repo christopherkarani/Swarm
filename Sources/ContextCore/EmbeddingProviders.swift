@@ -106,6 +106,9 @@ public enum SemanticEmbeddingAvailability: Sendable {
     /// I/O unless you call this method or set `downloadsEmbeddingModelAutomatically`
     /// on the memory configuration.
     ///
+    /// No default model is published yet, so the default configuration throws
+    /// without a network request. Pass one with your own source URL and SHA-256.
+    ///
     /// After a successful return, ``isAvailable`` flips in this process so
     /// callers do not need to restart. Delivery success is recorded from the
     /// verified cache install; a later ``reprobe()`` still requires CoreML to
@@ -372,7 +375,7 @@ internal struct CoreMLEmbeddingProvider: EmbeddingProvider, Sendable {
         case .missing:
             return (
                 false,
-                "CoreML model minilm-l6-v2 is not cached and is not in bundle resources. Call SemanticEmbeddingAvailability.ensureModelAvailable() to download it"
+                "CoreML model minilm-l6-v2 is not cached and is not in bundle resources"
             )
         case .compiledCache, .bundle:
             do {
@@ -400,8 +403,7 @@ internal struct CoreMLEmbeddingProvider: EmbeddingProvider, Sendable {
         let message = """
         Real embeddings are unavailable (\(reason)). Semantic recall quality is degraded — \
         vector rankings are not meaningful until a real embedding model is available. \
-        Call SemanticEmbeddingAvailability.ensureModelAvailable() to download the MiniLM model, \
-        or set downloadsEmbeddingModelAutomatically on the memory configuration.
+        \(EmbeddingModelCatalog.setupAdvice)
         """
         if availability.recordWarning(message, reason: reason) {
             embeddingLogger.warning("\(message)")
@@ -413,7 +415,7 @@ internal struct CoreMLEmbeddingProvider: EmbeddingProvider, Sendable {
         EmbeddingModelCache.recordLoadSource(resolution.source)
         guard let modelURL = resolution.url else {
             throw ContextCoreError.embeddingFailed(
-                "Missing minilm-l6-v2. Call SemanticEmbeddingAvailability.ensureModelAvailable() to download it"
+                "Missing minilm-l6-v2. \(EmbeddingModelCatalog.setupAdvice)"
             )
         }
 

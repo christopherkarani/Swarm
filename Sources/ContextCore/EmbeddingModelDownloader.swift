@@ -36,7 +36,8 @@ public struct EmbeddingModelDeliveryProgress: Sendable, Equatable {
 
 /// Failures from ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``.
 public enum EmbeddingModelDeliveryError: Error, Sendable, CustomStringConvertible {
-    /// The download response was missing or not HTTP 2xx (when applicable).
+    /// The download response was missing or not HTTP 2xx (when applicable), or
+    /// the configuration names no published model.
     case invalidResponse(String)
     /// Downloaded bytes did not match the pinned SHA-256.
     case integrityFailure(expected: String, actual: String)
@@ -74,6 +75,9 @@ public enum EmbeddingModelLoadSource: String, Sendable, Equatable {
 /// Network I/O happens only when ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``
 /// is called, or when memory is configured with `downloadsEmbeddingModelAutomatically`
 /// (default `false`).
+///
+/// No default model is published yet, so set both ``sourceURL`` and
+/// ``expectedSHA256``. The default configuration throws without a request.
 public struct EmbeddingModelDeliveryConfiguration: Sendable {
     /// Source of the MiniLM asset (file or https). Default is the GitHub publishing target.
     public var sourceURL: URL
@@ -85,6 +89,12 @@ public struct EmbeddingModelDeliveryConfiguration: Sendable {
     var session: URLSession
     /// Compiler used after hash verification. Tests inject a stub.
     var compiler: any EmbeddingModelCompiling
+
+    /// Whether a download could pass the integrity check. `false` for the
+    /// default configuration while no default model is published.
+    package var namesPublishedModel: Bool {
+        expectedSHA256 != EmbeddingModelCatalog.placeholderSHA256
+    }
 
     /// Production defaults: GitHub publishing-target URL, pinned hash, Application Support cache.
     public static var `default`: EmbeddingModelDeliveryConfiguration {
@@ -230,6 +240,10 @@ actor EmbeddingModelDownloader {
         if EmbeddingModelCache.compiledModelExists(expectedSHA256: configuration.expectedSHA256) {
             report(progressHandler, .ready, 1)
             return EmbeddingModelCache.compiledModelURL
+        }
+
+        guard configuration.namesPublishedModel else {
+            throw EmbeddingModelDeliveryError.invalidResponse(EmbeddingModelCatalog.setupAdvice)
         }
 
         try FileManager.default.createDirectory(

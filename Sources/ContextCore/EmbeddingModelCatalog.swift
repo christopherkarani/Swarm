@@ -3,9 +3,10 @@ import Foundation
 /// Published MiniLM asset coordinates for download-on-demand delivery.
 ///
 /// The compiled model is **not** bundled with Swarm (a ~43 MB `.mlpackage`
-/// would dominate the package). Call
+/// would dominate the package), and **no default model is published yet**.
 /// ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``
-/// to download, verify, and compile it into Application Support.
+/// downloads, verifies, and compiles a model into Application Support when its
+/// configuration names your own source URL and SHA-256.
 ///
 /// ## Publishing target
 ///
@@ -30,11 +31,25 @@ public enum EmbeddingModelCatalog: Sendable {
 
     /// Pinned SHA-256 of the published release asset bytes (lowercase hex).
     ///
-    /// Placeholder until the first asset is published. `ensureModelAvailable()`
-    /// will reject any download that does not match this digest. Update this
-    /// constant in the same release that attaches the asset.
-    public static let expectedSHA256 =
-        "0000000000000000000000000000000000000000000000000000000000000000"
+    /// Placeholder until the first asset is published. Until then,
+    /// `ensureModelAvailable()` throws without a download unless the caller
+    /// supplies a digest. Update this constant in the same release that attaches
+    /// the asset.
+    public static let expectedSHA256 = placeholderSHA256
+
+    /// Stands for "no digest": no download can match it.
+    static let placeholderSHA256 = String(repeating: "0", count: 64)
+
+    /// How to get real embeddings, for warnings and errors.
+    static var setupAdvice: String {
+        guard expectedSHA256 == placeholderSHA256 else {
+            return "Call SemanticEmbeddingAvailability.ensureModelAvailable() to download the MiniLM model, "
+                + "or set downloadsEmbeddingModelAutomatically on the memory configuration."
+        }
+        return "Swarm has not published a default model yet, so SemanticEmbeddingAvailability.ensureModelAvailable() "
+            + "needs an EmbeddingModelDeliveryConfiguration with your own sourceURL and its SHA-256 as expectedSHA256. "
+            + "You can also bundle minilm-l6-v2.mlpackage or inject an EmbeddingProvider."
+    }
 
     /// Compiled model directory name stored under the cache root.
     public static let compiledModelDirectoryName = "minilm-l6-v2.mlmodelc"

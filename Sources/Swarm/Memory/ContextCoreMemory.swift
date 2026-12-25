@@ -26,6 +26,10 @@ public struct ContextCoreMemoryConfiguration: Sendable {
     /// consent. Prefer calling `ensureModelAvailable()` yourself so progress and
     /// errors stay in the caller's control.
     ///
+    /// No default model is published yet, so this also needs an
+    /// ``embeddingModelDelivery`` with your own source URL and SHA-256. Without
+    /// one, the first session logs a warning and no download is attempted.
+    ///
     /// A failed auto-download is logged and does **not** block session start;
     /// the store continues with fallback embeddings until
     /// ``SemanticEmbeddingAvailability/ensureModelAvailable(configuration:progressHandler:)``
@@ -208,6 +212,7 @@ public actor ContextCoreMemory: Memory {
     private let endSession: @Sendable (ContextWindowEngine) async throws -> Void
     private var context: ContextWindowEngine
     private var sessionIsReady = false
+    private var reportedMissingModel = false
     private var messages: [MemoryMessage] = []
 
     private func ensureSessionReady() async {
@@ -215,7 +220,9 @@ public actor ContextCoreMemory: Memory {
             return
         }
 
-        if configuration.downloadsEmbeddingModelAutomatically {
+        if configuration.downloadsEmbeddingModelAutomatically, !reportedMissingModel {
+            // Without a model to download, every attempt fails the same way.
+            reportedMissingModel = !configuration.embeddingModelDelivery.namesPublishedModel
             do {
                 try await SemanticEmbeddingAvailability.ensureModelAvailable(
                     configuration: configuration.embeddingModelDelivery
@@ -223,9 +230,8 @@ public actor ContextCoreMemory: Memory {
             } catch {
                 Log.memory.warning(
                     """
-                    Automatic MiniLM download failed (\(error.localizedDescription)). \
-                    Starting the session with embedding fallback. Call \
-                    SemanticEmbeddingAvailability.ensureModelAvailable() to retry.
+                    Automatic MiniLM download failed (\(error)). \
+                    Starting the session with embedding fallback.
                     """
                 )
             }

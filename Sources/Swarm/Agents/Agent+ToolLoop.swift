@@ -173,19 +173,28 @@ struct AgentTurnRunner: Sendable {
         let unplannedSchemas = await buildToolSchemasWithHandoffs()
         var plannedSchemas = unplannedSchemas
 
-        if let membraneAdapter = request.dependencies.membraneAdapter {
+        // A provider that owns the tool loop gets its tools once and can't load
+        // more, so it needs the whole list.
+        let providerOwnsToolLoop = request.dependencies.provider.capabilities.contains(.providerOwnedToolLoop)
+        if let membraneAdapter = request.dependencies.membraneAdapter, !providerOwnsToolLoop {
+            // Membrane may hide tools until the model loads them, but never handoffs.
+            let handoffNames = Set(agent._handoffs.map(\.effectiveToolName))
             do {
                 let plan = try await membraneAdapter.plan(
-                    prompt: buildPrompt(from: turnTranscript.conversationMessages),
-                    toolSchemas: unplannedSchemas,
+                    prompt: buildPrompt(from: turnTranscript.inferenceMessages.map(ConversationMessage.init)),
+                    toolSchemas: unplannedSchemas.filter { !handoffNames.contains($0.name) },
                     profile: agent.configuration.contextProfile
                 )
-                plannedSchemas = MembraneInternalTools.sortedSchemas(plan.toolSchemas)
+                plannedSchemas = MembraneInternalTools.sortedSchemas(
+                    plan.toolSchemas + unplannedSchemas.filter { handoffNames.contains($0.name) }
+                )
                 _ = request.resultBuilder.setMetadata("membrane.mode", .string(plan.mode))
             } catch {
                 _ = request.resultBuilder.setMetadata("membrane.fallback.used", .bool(true))
                 _ = request.resultBuilder.setMetadata("membrane.fallback.error", .string(agent.fallbackDiagnosticMessage(for: error)))
                 plannedSchemas = unplannedSchemas
+                // Without a plan, the model may have no tool to resolve pointers.
+                turnTranscript.restoreFullToolResults()
             }
         }
 
@@ -197,7 +206,7 @@ struct AgentTurnRunner: Sendable {
         // REQ-003: the turn mode is derived in exactly one place.
         let mode = try AgentTurnKernel.resolveMode(
             toolSchemasEmpty: toolSchemas.isEmpty,
-            providerOwnsToolLoop: request.dependencies.provider.capabilities.contains(.providerOwnedToolLoop),
+            providerOwnsToolLoop: providerOwnsToolLoop,
             streamsToolCalls: useToolStreaming,
             hasExecutionGate: request.executionGate != nil
         )
@@ -794,6 +803,7 @@ struct AgentTurnRunner: Sendable {
         var firstFailure: (toolName: String, message: String, error: (any Error)?)?
         for (parsedCall, outcome) in zip(calls, outcomes) {
             if outcome.result.isSuccess {
+                var shortenedOutputText: String?
                 var toolOutputText = Agent.toolOutputText(for: outcome.result.output)
                 if let membraneAdapter = request.dependencies.membraneAdapter {
                     do {
@@ -806,10 +816,12 @@ struct AgentTurnRunner: Sendable {
                                 profile: agent.configuration.contextProfile
                             )
                         }
-                        toolOutputText = transformed.textForConversation
                         if let pointerID = transformed.pointerID {
+                            shortenedOutputText = transformed.textForConversation
                             _ = resultBuilder.setMetadata("membrane.pointerized", .bool(true))
                             _ = resultBuilder.setMetadata("membrane.pointer.last_id", .string(pointerID))
+                        } else {
+                            toolOutputText = transformed.textForConversation
                         }
                     } catch {
                         _ = resultBuilder.setMetadata("membrane.fallback.used", .bool(true))
@@ -820,6 +832,7 @@ struct AgentTurnRunner: Sendable {
                 turnTranscript.appendToolResult(
                     toolName: parsedCall.name,
                     result: toolOutputText,
+                    shortened: shortenedOutputText,
                     toolCallID: parsedCall.id
                 )
                 // A replayed durable call wrote its memory entry when it executed.

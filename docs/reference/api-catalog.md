@@ -1401,7 +1401,7 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | 21 | var | public | WebSearchTool.description | `public let description: String` |
 | 21 | func | public | WebSearchTool.execute(arguments:) | `public func execute(arguments: [String : SendableValue]) async throws -> SendableValue` |
 | 21 | var | public | WebSearchTool.name | `public let name: String` |
-| 21 | var | public | WebSearchTool.parameters | `public let parameters: [ToolParameter]` |
+| 21 | var | public | WebSearchTool.parameters | `public var parameters: [ToolParameter] { get }` |
 | 22 | struct | public | WebSearchTool | `public struct WebSearchTool` |
 | 57 | func | public | WebSearchTool.init(apiKey:) | `public init(apiKey: String)` |
 | 68 | func | public | WebSearchTool.execute() | `public func execute() async throws -> String` |
@@ -1545,9 +1545,9 @@ Refresh the header counts with `scripts/ci/refresh-api-catalog-header.sh`. That 
 | Line | Kind | Access | Name | Signature |
 |------|------|--------|------|-----------|
 | — | struct | public | ContextCoreEmbeddingAdapter | Bridges Swarm `EmbeddingProvider` into ContextCore |
-| — | enum | public | SemanticEmbeddingAvailability | `ensureModelAvailable()`, `isAvailable`, `reprobe()`, `isKnownDegradedDefault(for:)` |
+| — | enum | public | SemanticEmbeddingAvailability | `ensureModelAvailable(configuration:progressHandler:)`, `isAvailable`, `reprobe()`, `isKnownDegradedDefault(for:)` |
 | — | struct | public | EmbeddingModelDeliveryConfiguration | Download URL, pinned SHA-256, cache directory |
-| — | enum | public | EmbeddingModelCatalog | Publishing-target URL + `expectedSHA256` |
+| — | enum | public | EmbeddingModelCatalog | Publishing-target URL + placeholder `expectedSHA256`; no default model is published yet |
 | — | var | public | ContextCoreMemoryConfiguration.downloadsEmbeddingModelAutomatically | Default `false`; failed auto-download does not block session start |
 | — | var | public | ContextCoreMemoryConfiguration.embeddingModelDelivery | Delivery config used when auto-download is on |
 

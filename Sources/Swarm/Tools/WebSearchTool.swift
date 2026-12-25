@@ -142,97 +142,101 @@ public struct WebSearchTool: AnyJSONTool, Sendable {
     without polluting small-context agent prompts.
     """
 
-    public let parameters: [ToolParameter] = [
-        ToolParameter(
-            name: "mode",
-            description: "Operation mode: search, fetch, ground, recall, expand, or refresh.",
-            type: .oneOf(Mode.allCases.map(\.rawValue)),
-            isRequired: false,
-            defaultValue: .string(Mode.search.rawValue)
-        ),
-        ToolParameter(
-            name: "query",
-            description: "Query for search, ground, or recall.",
-            type: .string,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "url",
-            description: "URL for fetch or refresh.",
-            type: .string,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "goal",
-            description: "Task-specific extraction goal used for section ranking and grounding.",
-            type: .string,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "maxResults",
-            description: "Maximum number of search hits to return.",
-            type: .int,
-            isRequired: false,
-            defaultValue: .int(5)
-        ),
-        ToolParameter(
-            name: "domains",
-            description: "Optional domain allowlist.",
-            type: .array(elementType: .string),
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "recencyDays",
-            description: "Optional recency filter in days for live search.",
-            type: .int,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "detail",
-            description: "How much context to inline: compact, standard, deep, or raw.",
-            type: .oneOf(Detail.allCases.map(\.rawValue)),
-            isRequired: false,
-            defaultValue: .string(Detail.compact.rawValue)
-        ),
-        ToolParameter(
-            name: "preferCached",
-            description: "Prefer a close cached artifact before live fetch.",
-            type: .bool,
-            isRequired: false,
-            defaultValue: .bool(true)
-        ),
-        ToolParameter(
-            name: "persist",
-            description: "Persist fetched artifacts and evidence bundles.",
-            type: .bool,
-            isRequired: false,
-            defaultValue: .bool(true)
-        ),
-        ToolParameter(
-            name: "artifact_id",
-            description: "Artifact identifier for expand.",
-            type: .string,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "section_ids",
-            description: "Section identifiers for expand.",
-            type: .array(elementType: .string),
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "bundle_id",
-            description: "Evidence bundle identifier for expand.",
-            type: .string,
-            isRequired: false
-        ),
-        ToolParameter(
-            name: "includeRawContent",
-            description: "Legacy alias for detail=raw.",
-            type: .bool,
-            isRequired: false
-        ),
-    ]
+    /// The defaults are this tool's own settings. Agent runs fill in the default
+    /// of every argument the model leaves out, so a fixed one would override them.
+    public var parameters: [ToolParameter] {
+        [
+            ToolParameter(
+                name: "mode",
+                description: "Operation mode: search, fetch, ground, recall, expand, or refresh.",
+                type: .oneOf(Mode.allCases.map(\.rawValue)),
+                isRequired: false,
+                defaultValue: .string(nonEmpty(mode)?.lowercased() ?? Mode.search.rawValue)
+            ),
+            ToolParameter(
+                name: "query",
+                description: "Query for search, ground, or recall.",
+                type: .string,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "url",
+                description: "URL for fetch or refresh.",
+                type: .string,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "goal",
+                description: "Task-specific extraction goal used for section ranking and grounding.",
+                type: .string,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "maxResults",
+                description: "Maximum number of search hits to return.",
+                type: .int,
+                isRequired: false,
+                defaultValue: .int(max(1, maxResults))
+            ),
+            ToolParameter(
+                name: "domains",
+                description: "Optional domain allowlist.",
+                type: .array(elementType: .string),
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "recencyDays",
+                description: "Optional recency filter in days for live search.",
+                type: .int,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "detail",
+                description: "How much context to inline: compact, standard, deep, or raw.",
+                type: .oneOf(Detail.allCases.map(\.rawValue)),
+                isRequired: false,
+                defaultValue: .string(defaultDetail)
+            ),
+            ToolParameter(
+                name: "preferCached",
+                description: "Prefer a close cached artifact before live fetch.",
+                type: .bool,
+                isRequired: false,
+                defaultValue: .bool(preferCached)
+            ),
+            ToolParameter(
+                name: "persist",
+                description: "Persist fetched artifacts and evidence bundles.",
+                type: .bool,
+                isRequired: false,
+                defaultValue: .bool(persist)
+            ),
+            ToolParameter(
+                name: "artifact_id",
+                description: "Artifact identifier for expand.",
+                type: .string,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "section_ids",
+                description: "Section identifiers for expand.",
+                type: .array(elementType: .string),
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "bundle_id",
+                description: "Evidence bundle identifier for expand.",
+                type: .string,
+                isRequired: false
+            ),
+            ToolParameter(
+                name: "includeRawContent",
+                description: "Legacy alias for detail=raw.",
+                type: .bool,
+                isRequired: false
+            ),
+        ]
+    }
 
     public var executionSemantics: ToolExecutionSemantics {
         ToolExecutionSemantics(
@@ -384,6 +388,10 @@ public struct WebSearchTool: AnyJSONTool, Sendable {
         #endif
     }
 
+    private var defaultDetail: String {
+        includeRawContent ? Detail.raw.rawValue : nonEmpty(detail)?.lowercased() ?? Detail.compact.rawValue
+    }
+
     private var resolvedConfiguration: Configuration {
         if let configuration {
             return configuration
@@ -398,10 +406,7 @@ public struct WebSearchTool: AnyJSONTool, Sendable {
         if arguments["includeRawContent"]?.boolValue == true {
             parsedDetail = .raw
         } else {
-            parsedDetail = try parseDetail(
-                arguments["detail"],
-                fallback: includeRawContent ? Detail.raw.rawValue : detail
-            )
+            parsedDetail = try parseDetail(arguments["detail"], fallback: defaultDetail)
         }
 
         return WebToolRequest(

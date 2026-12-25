@@ -151,6 +151,8 @@ public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
         profile: ContextProfile
     ) async throws -> MembranePlannedBoundary {
         let sortedSchemas = MembraneInternalTools.sortedSchemas(toolSchemas)
+        availableTools = sortedSchemas
+        self.profile = profile
         var selectedSchemas = sortedSchemas
         var mode = "allowAll"
 
@@ -187,8 +189,15 @@ public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
             nextPlan = ToolPlan.jit(normalized: index, loaded: loadedToolNames)
             let loadedNames = Set(loadedToolNames)
             selectedSchemas = sortedSchemas.filter { loadedNames.contains($0.name) }
-            selectedSchemas.append(contentsOf: MembraneInternalTools.schemaSet())
-            selectedSchemas = MembraneInternalTools.sortedSchemas(selectedSchemas)
+            selectedSchemas.append(contentsOf: MembraneInternalTools.schemaSet(
+                hiddenTools: sortedSchemas.filter { !loadedNames.contains($0.name) },
+                profile: profile
+            ))
+        }
+
+        // Pointers are created in every mode, so the model needs the tool that opens them.
+        if mode != "jit", !pointerIDs.isEmpty {
+            selectedSchemas.append(MembraneInternalTools.resolvePointerSchema)
         }
 
         toolPlan = nextPlan
@@ -252,23 +261,36 @@ public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
                 )
             }
 
+            guard MembraneInternalTools.partition([toolName], in: availableTools).unknown.isEmpty else {
+                return MembraneInternalTools.unknownToolReply(for: [toolName], in: availableTools, profile: profile)
+            }
             loadedToolNames.append(toolName)
             loadedToolNames = Array(Set(loadedToolNames)).sorted()
             return "Loaded tool schema: \(toolName)"
 
         case MembraneInternalToolName.addTools:
-            let names = parseToolNames(arguments["tool_names"])
+            let names = MembraneInternalTools.parseToolNames(arguments["tool_names"])
             guard !names.isEmpty else {
                 throw MembraneAgentAdapterError.invalidInternalToolArguments(
                     name: name,
                     reason: "Missing required array argument: tool_names"
                 )
             }
-            loadedToolNames = Array(Set(loadedToolNames + names)).sorted()
-            return "Added tools: \(names.sorted().joined(separator: ", "))"
+            let (known, unknown) = MembraneInternalTools.partition(names, in: availableTools)
+            loadedToolNames = Array(Set(loadedToolNames + known)).sorted()
+            var replies: [String] = []
+            if !known.isEmpty {
+                replies.append("Added tools: \(known.sorted().joined(separator: ", "))")
+            }
+            if !unknown.isEmpty {
+                replies.append(
+                    MembraneInternalTools.unknownToolReply(for: unknown, in: availableTools, profile: profile)
+                )
+            }
+            return replies.joined(separator: "\n")
 
         case MembraneInternalToolName.removeTools:
-            let names = parseToolNames(arguments["tool_names"])
+            let names = MembraneInternalTools.parseToolNames(arguments["tool_names"])
             guard !names.isEmpty else {
                 throw MembraneAgentAdapterError.invalidInternalToolArguments(
                     name: name,
@@ -326,6 +348,9 @@ public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
     }
 
     private let configuration: MembraneFeatureConfiguration
+    /// Tools and profile of the latest plan.
+    private var availableTools: [ToolSchema] = []
+    private var profile: ContextProfile = .balanced
     private var loadedToolNames: [String] = []
     private var allowListToolNames: [String] = []
     private var pointerIDs: [String] = []
@@ -334,21 +359,6 @@ public actor DefaultMembraneAgentAdapter: MembraneAgentAdapter {
     private let pointerStore: InMemoryPointerStore
     private let pointerResolver: PointerResolver
     private var toolPlan: ToolPlan
-
-    private func parseToolNames(_ value: SendableValue?) -> [String] {
-        guard let value else { return [] }
-        switch value {
-        case let .array(elements):
-            return elements.compactMap(\.stringValue).filter { !$0.isEmpty }
-        case let .string(raw):
-            return raw
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-        default:
-            return []
-        }
-    }
 
     private func distillPromptIfNeeded(
         prompt: String,

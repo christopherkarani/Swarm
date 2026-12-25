@@ -1,6 +1,13 @@
 #if SWARM_INTEGRATIONS
 import Foundation
 import Wax
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 internal actor WaxWebArtifactStore {
     private let configuration: WebSearchTool.Configuration
@@ -9,11 +16,16 @@ internal actor WaxWebArtifactStore {
     private let rawURL: URL
     private let bundlesURL: URL
     private let indexURL: URL
+    private let lock: WebStoreLock
     private var memory: Wax.Memory
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(configuration: WebSearchTool.Configuration) async throws {
+    /// - Parameter lockTimeout: How long to wait for another process that has the store open.
+    init(
+        configuration: WebSearchTool.Configuration,
+        lockTimeout: Duration = .seconds(5)
+    ) async throws {
         self.configuration = configuration
         rootURL = configuration.storeURL
         manifestsURL = rootURL.appendingPathComponent("artifacts", isDirectory: true)
@@ -24,6 +36,19 @@ internal actor WaxWebArtifactStore {
         try SecureFileIO.createDirectory(at: manifestsURL)
         try SecureFileIO.createDirectory(at: rawURL)
         try SecureFileIO.createDirectory(at: bundlesURL)
+
+        // Wax waits for its own file lock without a limit. This lock keeps other
+        // processes out for as long as the store is open, also while the index
+        // file is being replaced.
+        lock = try await WebStoreLock.acquire(
+            at: rootURL.appendingPathComponent("web-index.lock"),
+            storeURL: rootURL,
+            timeout: lockTimeout
+        )
+        if FileManager.default.fileExists(atPath: indexURL.path) {
+            // Earlier Swarm versions only lock the index itself.
+            _ = try await WebStoreLock.acquire(at: indexURL, storeURL: rootURL, timeout: lockTimeout)
+        }
 
         var waxConfig = Wax.Memory.Config.default
         waxConfig.enableVectorSearch = false
@@ -348,5 +373,52 @@ internal actor WaxWebArtifactStore {
 internal struct SectionSearchMatch: Sendable {
     var hit: WebSearchHit
     var section: WebSectionChunk
+}
+
+/// An exclusive lock on a file, held until it is deallocated or the process ends.
+final class WebStoreLock: Sendable {
+    private let descriptor: Int32
+
+    private init(descriptor: Int32) {
+        self.descriptor = descriptor
+    }
+
+    deinit {
+        // Closing the only descriptor of the open file also releases its lock.
+        _ = close(descriptor)
+    }
+
+    /// - Parameter storeURL: The store that `url` belongs to, for error messages.
+    static func acquire(at url: URL, storeURL: URL, timeout: Duration) async throws -> WebStoreLock {
+        let descriptor = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else {
+            throw failure("can't be opened (\(String(cString: strerror(errno))))", storeURL: storeURL)
+        }
+        let lock = WebStoreLock(descriptor: descriptor)
+
+        let deadline = ContinuousClock.now + timeout
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            guard code == EWOULDBLOCK || code == EINTR else {
+                throw failure("can't be locked (\(String(cString: strerror(code))))", storeURL: storeURL)
+            }
+            guard ContinuousClock.now < deadline else {
+                throw failure(
+                    "is in use by another process. Quit that process, or give this one its own store with WebSearchTool.Configuration(storeURL:)",
+                    storeURL: storeURL
+                )
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return lock
+    }
+
+    private static func failure(_ reason: String, storeURL: URL) -> AgentError {
+        .toolFailure(
+            toolName: "websearch",
+            message: "The web store at \(storeURL.path) \(reason).",
+            cause: nil
+        )
+    }
 }
 #endif
