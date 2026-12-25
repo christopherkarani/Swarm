@@ -214,12 +214,15 @@ public actor WaxMemory: Memory {
     private static func loadPersistedMessages(from frameStore: FrameStore) async -> [MemoryMessage] {
         let frames = (try? await frameStore.frames()) ?? []
         let timestampFormatter = ISO8601DateFormatter()
-        var messages: [MemoryMessage] = []
-        messages.reserveCapacity(frames.count)
+        var messages: [UUID: MemoryMessage] = [:]
 
+        // Wax stores a long message as one frame with the full text, followed by
+        // a search frame per chunk that repeats its metadata. Frames are in the
+        // order they were written, so the first one of a message is complete.
         for frame in frames where frame.status == .active {
             guard let messageIDString = frame.metadata["message_id"],
-                  let messageID = UUID(uuidString: messageIDString) else {
+                  let messageID = UUID(uuidString: messageIDString),
+                  messages[messageID] == nil else {
                 continue
             }
             guard let roleRaw = frame.metadata["role"],
@@ -239,22 +242,16 @@ public actor WaxMemory: Memory {
             let timestamp = frame.metadata["timestamp"]
                 .flatMap { timestampFormatter.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
 
-            messages.append(
-                MemoryMessage(
-                    id: messageID,
-                    role: role,
-                    content: content,
-                    timestamp: timestamp,
-                    metadata: metadata
-                )
+            messages[messageID] = MemoryMessage(
+                id: messageID,
+                role: role,
+                content: content,
+                timestamp: timestamp,
+                metadata: metadata
             )
         }
 
-        let uniqueMessages = messages.reduce(into: [UUID: MemoryMessage]()) { partialResult, message in
-            partialResult[message.id] = message
-        }
-
-        return uniqueMessages.values.sorted {
+        return messages.values.sorted {
             if $0.timestamp != $1.timestamp {
                 return $0.timestamp < $1.timestamp
             }
