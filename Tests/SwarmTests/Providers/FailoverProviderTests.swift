@@ -151,6 +151,59 @@ struct FailoverProviderTests {
         #expect(chunks.joined() == "streamed fallback")
     }
 
+    @Test("A failure after a tool ran rethrows instead of running the tool again", arguments: [false, true])
+    func failureAfterToolRunRethrows(streams: Bool) async throws {
+        let toolRuns = TestRecorder<String>()
+        let failovers = TestRecorder<Int>()
+        let provider = FailoverProvider(
+            primary: OwnedLoopProvider(failure: .generationFailed(reason: "dropped")),
+            fallbacks: [OwnedLoopProvider(failure: nil)],
+            shouldFailover: { _ in true },
+            onFailover: { index, _ in await failovers.append(index) }
+        )
+        let executor = ToolCallExecutor { name, _ in
+            await toolRuns.append(name)
+            return .string("paid")
+        }
+
+        await #expect(throws: AgentError.generationFailed(reason: "dropped")) {
+            if streams {
+                for try await _ in provider.streamWithToolCalls(
+                    messages: [.user("pay")], tools: [], options: .default, toolExecutor: executor
+                ) {}
+            } else {
+                _ = try await provider.generateWithToolCalls(
+                    messages: [.user("pay")], tools: [], options: .default, toolExecutor: executor
+                )
+            }
+        }
+
+        #expect(await toolRuns.getAll() == ["pay"])
+        #expect(await failovers.count() == 0)
+    }
+
+    @Test("A provider that runs tools still fails over before the first tool")
+    func failureBeforeToolRunAdvances() async throws {
+        let toolRuns = TestRecorder<String>()
+        let provider = FailoverProvider(
+            primary: OwnedLoopProvider(failure: .generationFailed(reason: "dropped"), runsTool: false),
+            fallbacks: [OwnedLoopProvider(failure: nil)]
+        )
+
+        let response = try await provider.generateWithToolCalls(
+            messages: [.user("pay")],
+            tools: [],
+            options: .default,
+            toolExecutor: ToolCallExecutor { name, _ in
+                await toolRuns.append(name)
+                return .string("paid")
+            }
+        )
+
+        #expect(response.content == "done")
+        #expect(await toolRuns.getAll() == ["pay"])
+    }
+
     @Test("Capabilities come from the primary provider")
     func capabilitiesComeFromPrimary() async throws {
         let primary = MockInferenceProvider(capabilities: [.conversationMessages, .structuredOutputs])
@@ -209,5 +262,31 @@ private struct ScriptedCapabilities: InferenceProvider {
 
     func generate(messages _: [InferenceMessage], options _: InferenceOptions) async throws -> String {
         "sent"
+    }
+}
+
+/// Runs the `pay` tool itself, then fails or finishes the turn.
+private struct OwnedLoopProvider: InferenceProvider {
+    let capabilities: InferenceProviderCapabilities = [.conversationMessages, .providerOwnedToolLoop]
+    let failure: AgentError?
+    var runsTool = true
+
+    func generate(messages _: [InferenceMessage], options _: InferenceOptions) async throws -> String {
+        throw AgentError.generationFailed(reason: "Unexpected generate() call")
+    }
+
+    func generateWithToolCalls(
+        messages _: [InferenceMessage],
+        tools _: [ToolSchema],
+        options _: InferenceOptions,
+        toolExecutor: ToolCallExecutor?
+    ) async throws -> InferenceResponse {
+        if runsTool {
+            _ = try await toolExecutor?.executeTool(named: "pay", arguments: [:])
+        }
+        if let failure {
+            throw failure
+        }
+        return InferenceResponse(content: "done", finishReason: .completed)
     }
 }
