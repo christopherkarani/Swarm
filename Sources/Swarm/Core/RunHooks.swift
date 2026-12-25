@@ -510,10 +510,10 @@ package struct CompositeObserver: AgentObserver {
         }
     }
 
-    // MARK: Private
+    // MARK: Internal
 
     /// The observer to delegate to.
-    private let observers: [any AgentObserver]
+    let observers: [any AgentObserver]
 }
 
 // MARK: - LoggingObserver

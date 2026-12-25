@@ -150,6 +150,14 @@ extension Agent {
     /// display. Without output guardrails, tokens stream live as before.
     /// A user-supplied `observer` always receives tokens live.
     ///
+    /// ## Handoffs
+    ///
+    /// The stream has one `.lifecycle(.started)` and one terminal event, both
+    /// for this agent. A handoff shows up as a `.handoff` event, followed by the
+    /// target's tokens, tool calls, and iterations, but not by the target's own
+    /// start and end. When the target has output guardrails, its tokens are held
+    /// until those pass too. A user-supplied `observer` sees every agent's run.
+    ///
     /// - Parameters:
     ///   - input: The user's input/query.
     ///   - session: Optional session for conversation history management.
