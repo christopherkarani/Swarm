@@ -633,7 +633,8 @@ execution each approval covers one matching call. Concurrent resumes of one chec
 or another process sharing the store) execute once; the loser throws
 `WorkflowResumeConflict`. The resumed step replays from its start, but tool
 calls the step already executed return their journaled result instead of running
-again, and their memory writes are not repeated. A replay that keeps diverging
+again, and their memory writes are not repeated. That also holds when a resume
+fails, is cancelled, or times out and the pause is approved again. A replay that keeps diverging
 from the approved call throws `WorkflowApprovalReplayDiverged` after
 `WorkflowApprovalReplayDiverged.maxAttempts` approve-resumes. No edited-arguments
 resume, no approval timeout. Pauses surface on the `AgentEvent` stream as

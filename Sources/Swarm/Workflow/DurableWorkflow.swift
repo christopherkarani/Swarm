@@ -84,11 +84,13 @@ public struct DurableWorkflow: Sendable {
     /// ``WorkflowApprovalReplayDiverged/maxAttempts`` such resumes in a row
     /// throws ``WorkflowApprovalReplayDiverged`` before the step runs.
     ///
-    /// A resumed step that fails (for example an inference error after the
-    /// approved call ran) keeps its journal in the released pause, so retrying
-    /// the resume replays the calls that already executed. The guarantee
-    /// relies on that release being saved: if the process crashes mid-resume,
-    /// or the release cannot be written, calls since the pause are
+    /// A resume that fails, is cancelled, or times out keeps the resumed step's
+    /// journal in the released pause, also when a later step is the one that
+    /// failed, so approving again replays the calls that already executed. An
+    /// approved call that was interrupted mid-run is journaled as a failure with
+    /// an unknown outcome, and running it again takes a new approval. The
+    /// guarantee relies on that release being saved: if the process crashes
+    /// mid-resume, or the release cannot be written, calls since the pause are
     /// at-least-once, and a resume after the claim lease expires runs them
     /// again.
     ///
