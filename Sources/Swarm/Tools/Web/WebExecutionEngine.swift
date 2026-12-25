@@ -5,7 +5,17 @@ import Wax
 internal actor WebToolRuntime {
     static let shared = WebToolRuntime()
 
-    private var stores: [String: WaxWebArtifactStore] = [:]
+    private let openStore: @Sendable (WebSearchTool.Configuration) async throws -> WaxWebArtifactStore
+    /// Open stores, and stores that are being opened.
+    private var stores: [String: Task<WaxWebArtifactStore, any Error>] = [:]
+
+    init(
+        openStore: @escaping @Sendable (WebSearchTool.Configuration) async throws -> WaxWebArtifactStore = {
+            try await WaxWebArtifactStore(configuration: $0)
+        }
+    ) {
+        self.openStore = openStore
+    }
 
     func execute(
         request: WebToolRequest,
@@ -17,15 +27,23 @@ internal actor WebToolRuntime {
         return try await engine.execute(request: request)
     }
 
-    private func store(for configuration: WebSearchTool.Configuration) async throws -> WaxWebArtifactStore {
+    /// Returns the store for `configuration`. Concurrent callers share one, because
+    /// a second open of the same file would wait for the first one's lock.
+    func store(for configuration: WebSearchTool.Configuration) async throws -> WaxWebArtifactStore {
         let key = configuration.storeURL.path
-        if let existing = stores[key] {
-            return existing
+        if let task = stores[key] {
+            return try await task.value
         }
 
-        let store = try await WaxWebArtifactStore(configuration: configuration)
-        stores[key] = store
-        return store
+        // Detached so that a cancelled caller doesn't fail the others.
+        let task = Task.detached { [openStore] in try await openStore(configuration) }
+        stores[key] = task
+        do {
+            return try await task.value
+        } catch {
+            stores[key] = nil
+            throw error
+        }
     }
 }
 
