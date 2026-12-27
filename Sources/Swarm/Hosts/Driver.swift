@@ -1,0 +1,224 @@
+import Foundation
+
+extension Event {
+    init(_ run: SavedRun, _ fact: Fact, at step: String = "", line: Int = 0, madeFrom: [Int] = [], offset: Int = 0) {
+        self.init(id: run.events.count + offset, step: step, line: line, at: Date(), madeFrom: madeFrom, fact: fact)
+    }
+}
+
+/// The part that touches the world: it asks `next` what to do, does it, and saves what happened.
+extension World {
+    /// Takes the run, works on it, and lets it go.
+    func claiming(_ id: String, _ body: (inout SavedRun, Lease) async throws -> Void) async throws {
+        var lease: Lease?
+        // Someone who is just saving an answer or a pause will be done in a moment.
+        for wait in [0.05, 0.1, 0.2, 0.4, 0] {
+            lease = try await store.claim(id, for: leaseSeconds)
+            if lease != nil || wait == 0 { break }
+            try await Task.sleep(for: .seconds(wait))
+        }
+        guard let lease else { throw StoreError.busy(id) }
+        do {
+            guard var saved = try await store.load(id) else { throw StoreError.notFound(id) }
+            guard saved.format <= 1 else { throw StoreError.damaged("run \(id) was saved by a newer Swarm") }
+            try await body(&saved, lease)
+        } catch {
+            // Letting go must work even when this task was cancelled.
+            await Task { try? await store.release(lease) }.value
+            throw error
+        }
+        await Task { try? await store.release(lease) }.value
+    }
+
+    func add(_ events: [Event], to run: inout SavedRun, _ lease: Lease) async throws {
+        let updated = SavedRun(run, adding: events)
+        try await store.append(events, wakeAt: updated.wakeAt, holding: lease)
+        run = updated
+        watching?(updated, events)
+    }
+
+    /// Runs until the agent is done, needs a person or has to stop.
+    public func drive(_ id: String) async throws -> SavedRun {
+        var result: SavedRun?
+        try await claiming(id) { run, lease in
+            result = run
+            guard run.status != .done, run.status != .failed else { return }
+            let missing = check(run.agent)
+            if !missing.isEmpty { throw Problems(missing) }
+
+            let renewing = Task { [store, leaseSeconds] in
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .seconds(leaseSeconds / 3))
+                    try await store.renew(lease, for: leaseSeconds)
+                }
+            }
+            defer { renewing.cancel() }
+            try await go(&run, lease)
+            result = run
+        }
+        return result!
+    }
+
+    private func go(_ run: inout SavedRun, _ lease: Lease) async throws {
+        while true {
+            if let reason = stopSignal.reason { return try await add([Event(run, .stopped(reason, retryAt: nil))], to: &run, lease) }
+            if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
+            switch next(run, rules) {
+            case .finish(let value, let madeFrom):
+                if let problem = run.agent.gives.mismatch(value) {
+                    let failure = Failure(problem: "\(run.agent.name) returned the wrong thing: \(problem)")
+                    return try await add([Event(run, .ended(failure))], to: &run, lease)
+                }
+                return try await add([Event(run, .finished(value), madeFrom: madeFrom)], to: &run, lease)
+            case .fail(let failure):
+                return try await add([Event(run, .ended(failure), line: failure.line)], to: &run, lease)
+            case .wait(let question):
+                if run.question == question { return }
+                return try await add([Event(run, .waiting(question), line: question.changes.first?.line ?? 0)], to: &run, lease)
+            case .perform(let work):
+                if let stop = try await perform(Array(work.prefix(atOnce)), &run, lease) {
+                    if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
+                    return try await add([Event(run, stop)], to: &run, lease)
+                }
+            }
+        }
+    }
+
+    /// Saving the pause has to work inside a cancelled task, so it gets a task of its own.
+    private func stopAfterCancel(_ run: inout SavedRun, _ lease: Lease) async throws {
+        let before = run
+        run = try await Task {
+            var copy = before
+            try await add([Event(copy, .stopped("Cancelled", retryAt: nil))], to: &copy, lease)
+            return copy
+        }.value
+    }
+
+    private enum Done: Sendable {
+        case saved(Work, Event.Fact)
+        /// Nothing to save. The run stops, or looks again.
+        case stop(Event.Fact?)
+        case late
+    }
+
+    /// Does the work together. Returns why the run has to stop, or nil to go on.
+    private func perform(_ work: [Work], _ run: inout SavedRun, _ lease: Lease) async throws -> Event.Fact? {
+        if case .change(let call)? = work.first {
+            try await add([Event(run, .began(call), at: call.step, line: call.line, madeFrom: call.madeFrom)], to: &run, lease)
+        }
+        let (results, send) = AsyncStream.makeStream(of: Done.self)
+        let context = (person: run.person, id: run.id)
+        let tasks = work.map { item in
+            Task { send.yield(await attempt(item, context.person, context.id)) }
+        }
+        let watcher = Task { [stopSignal] in
+            await stopSignal.deadline()
+            if !Task.isCancelled { send.yield(.late) }
+        }
+        defer {
+            watcher.cancel()
+            for task in tasks { task.cancel() }
+        }
+        return try await withTaskCancellationHandler {
+            var left = work.count
+            var stop: Event.Fact?
+            for await done in results {
+                switch done {
+                case .saved(let item, let fact):
+                    try await add([Event(run, fact, at: item.step, line: item.line, madeFrom: item.madeFrom)], to: &run, lease)
+                case .stop(let why): stop = stop ?? why
+                case .late: return .stopped(stopSignal.reason ?? "Cancelled", retryAt: nil)
+                }
+                left -= 1
+                if left == 0 { break }
+            }
+            return stop
+        } onCancel: {
+            send.yield(.late)
+        }
+    }
+
+    private func attempt(_ work: Work, _ person: Person, _ id: String) async -> Done {
+        switch work {
+        case .reply(let request, let role, _, _, _): return await reply(work, request, role)
+        case .read(let call), .change(let call), .settle(let call):
+            guard let tool = provided[call.tool] else { return .stop(.stopped("\(name) doesn't provide \(call.tool)", retryAt: nil)) }
+            let context = Context(person: person, run: id, key: "\(id).\(call.fingerprint)")
+            do {
+                if case .settle = work {
+                    guard let settle = tool.settle else { return .stop(nil) }
+                    guard let value = try await settle(call.input, context) else { return .saved(work, .didNotHappen(call: call.fingerprint)) }
+                    return .saved(work, .returned(value, call: call.fingerprint, change: true))
+                }
+                let value = try await tool.run(call.input, context)
+                let isChange = if case .change = work { true } else { false }
+                return .saved(work, .returned(value, call: call.fingerprint, change: isChange))
+            } catch is CancellationError {
+                return .stop(.stopped("Cancelled", retryAt: nil))
+            } catch is OutcomeUnknown {
+                // `began` is saved and nothing else is, so `next` finds out or asks.
+                if case .change = work { return .stop(nil) }
+                return .saved(work, .failed("The outcome isn't known", call: call.fingerprint))
+            } catch {
+                if case .settle = work {
+                    return .stop(.stopped("Couldn't find out whether \(call.tool) happened: \(error)", retryAt: Date(timeIntervalSinceNow: 60)))
+                }
+                return .saved(work, .failed("\(error)", call: call.fingerprint))
+            }
+        }
+    }
+
+    private func reply(_ work: Work, _ original: ModelRequest, _ role: Role) async -> Done {
+        guard let model = models[role] else { return .stop(.stopped("\(name) has no model for .\(role.rawValue)", retryAt: nil)) }
+        let fingerprint = Fingerprint(of: original)
+        var request = original
+        var busy = 0
+        while true {
+            do {
+                let reply = try await model.reply(to: request)
+                guard case .answer(let value) = reply.content, let problem = request.wants.mismatch(value) else {
+                    if case .calls = reply.content, request.tools.isEmpty { return .saved(work, .failed("The model used a tool, and there are none", call: fingerprint)) }
+                    return .saved(work, .replied(reply, request: fingerprint))
+                }
+                guard request.correction == nil else { return .saved(work, .failed("The model's reply doesn't fit \(request.wants.name): \(problem)", call: fingerprint)) }
+                request.correction = problem
+            } catch ModelError.unavailable(let why, let after) {
+                busy += 1
+                let wait = after ?? pow(2, Double(busy))
+                guard busy < 4, wait <= 20 else {
+                    return .stop(.stopped("The model is unavailable: \(why)", retryAt: Date(timeIntervalSinceNow: max(wait, 60))))
+                }
+                do { try await Task.sleep(for: .seconds(wait * Double.random(in: 0.7 ... 1.3))) } catch { return .stop(.stopped("Cancelled", retryAt: nil)) }
+            } catch is CancellationError {
+                return .stop(.stopped("Cancelled", retryAt: nil))
+            } catch ModelError.misconfigured(let why) {
+                return .stop(.stopped("The model connection is set up wrongly: \(why)", retryAt: Date(timeIntervalSinceNow: 3600)))
+            } catch {
+                return .saved(work, .failed("\(error)", call: fingerprint))
+            }
+        }
+    }
+}
+
+extension Work {
+    var step: String {
+        switch self {
+        case .reply(_, _, let step, _, _): step
+        case .read(let call), .change(let call), .settle(let call): call.step
+        }
+    }
+
+    var line: Int {
+        switch self {
+        case .reply(_, _, _, let line, _): line
+        case .read(let call), .change(let call), .settle(let call): call.line
+        }
+    }
+
+    var madeFrom: [Int] {
+        switch self {
+        case .reply(_, _, _, _, let madeFrom): madeFrom
+        case .read(let call), .change(let call), .settle(let call): call.madeFrom
+        }
+    }
+}

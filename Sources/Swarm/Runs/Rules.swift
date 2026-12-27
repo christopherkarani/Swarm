@@ -1,0 +1,20 @@
+/// What a host allows, as data, so that deciding the next step needs nothing else from it.
+public struct Rules: Codable, Sendable, Hashable {
+    /// Changes that need no yes.
+    var allowed: Set<String> = []
+    /// Reads that need a yes.
+    var askFirst: Set<String> = []
+    /// Changes the host can look up after a crash.
+    var canSettle: Set<String> = []
+    /// Where each model sends what it is given.
+    var models: [Role: Reach] = [:]
+    /// Where the input and tool results may go, unless a tool sets its own limit.
+    var mayReach: Reach = .nowhere
+
+    func needsYes(_ contract: Contract) -> Bool {
+        contract.does == .changes ? !allowed.contains(contract.name) : askFirst.contains(contract.name)
+    }
+
+    /// Whether a use of this tool is saved before it starts and never repeated.
+    func isOnce(_ contract: Contract) -> Bool { contract.does == .changes || askFirst.contains(contract.name) }
+}

@@ -1,0 +1,447 @@
+import Foundation
+
+/// What a run needs next.
+public enum Action: Sendable, Hashable {
+    /// Model replies and reads that can happen together, or a single change.
+    case perform([Work])
+    case wait(Question)
+    case finish(Value, madeFrom: [Int])
+    case fail(Failure)
+}
+
+public enum Work: Sendable, Hashable {
+    case reply(ModelRequest, by: Role, step: String, line: Int, madeFrom: [Int])
+    case read(Call)
+    case change(Call)
+    /// Find out whether a change that was cut off was made.
+    case settle(Call)
+}
+
+/// Decides what a run does next.
+///
+/// This uses no clock, network, storage or randomness: the same run and rules always give the same
+/// action. It walks the agent from the start each time, taking every result it can from the saved
+/// events, and stops where something has to happen in the world.
+///
+/// When it meets a change that needs a yes, it notes the change and keeps walking, so that one
+/// question covers everything the agent is about to do.
+public func next(_ run: SavedRun, _ rules: Rules) -> Action {
+    var walk = Walk(run: run, rules: rules)
+    return walk.action()
+}
+
+private struct Walk {
+    enum Flow {
+        case next
+        case finished(Tracked)
+        case failed(Failure)
+        /// Nothing further can be known yet.
+        case blocked
+    }
+
+    enum Outcome {
+        case known(Tracked)
+        case unknown
+        case failed(Failure)
+        case blocked
+    }
+
+    let run: SavedRun
+    let rules: Rules
+    let history: History
+
+    /// Changes already made, among the steps walked so far.
+    var changesMade = 0
+    var pending: [Work] = []
+    /// Changes waiting for a yes.
+    var held: [Call] = []
+    var cutOff: Call?
+    /// Whether something after a held change couldn't be worked out.
+    var isPartial = false
+    /// What decided that these steps run at all.
+    var reason = Tracked(value: .null)
+
+    init(run: SavedRun, rules: Rules) {
+        self.run = run
+        self.rules = rules
+        history = History(run)
+    }
+
+    mutating func action() -> Action {
+        var locals = [run.agent.input: Tracked(value: run.input, from: [0], limit: rules.mayReach)]
+        let flow = walk(run.agent.steps, "", &locals)
+        if !pending.isEmpty { return .perform(pending) }
+        if let cutOff { return .wait(question(.didItHappen, [cutOff], complete: true)) }
+        if !held.isEmpty {
+            var complete = !isPartial
+            if case .failed = flow { complete = false }
+            if case .blocked = flow { complete = false }
+            return .wait(question(.approve, held, complete: complete))
+        }
+        switch flow {
+        case .next: return .finish(.null, madeFrom: [])
+        case .finished(let result):
+            guard let value = result.value else { break }
+            return .finish(value, madeFrom: result.from.sorted())
+        case .failed(let failure): return .fail(failure)
+        case .blocked: break
+        }
+        return .fail(Failure(problem: "The run can't go on, because a step needs a value that no step gives", fix: "Run World.check on this agent"))
+    }
+
+    private func question(_ kind: Question.Kind, _ changes: [Call], complete: Bool) -> Question {
+        let id = Fingerprint(of: [kind.rawValue, "\(history.answers)"] + changes.map(\.fingerprint.description))
+        return Question(id: "\(run.id).\(id)", kind: kind, person: run.person, agent: run.agent.name, changes: changes, isComplete: complete)
+    }
+
+    // MARK: Steps
+
+    private mutating func walk(_ steps: [Step], _ path: String, _ locals: inout [String: Tracked]) -> Flow {
+        for (index, step) in steps.enumerated() {
+            let before = reason
+            let flow = take(step, "\(path)\(index)", &locals)
+            // If this step could have ended the run, everything after it depends on what it looked at.
+            if !step.canLeave { reason = before }
+            if case .next = flow { continue }
+            return flow
+        }
+        return .next
+    }
+
+    /// Something needed here isn't known. More may be known once the pending work is done.
+    private mutating func stuck() -> Flow {
+        isPartial = true
+        return .blocked
+    }
+
+    private mutating func take(_ step: Step, _ id: String, _ locals: inout [String: Tracked]) -> Flow {
+        do {
+            return try steps(step, id, &locals)
+        } catch let failure as Failure {
+            return fail(Failure(line: failure.line == 0 ? step.line : failure.line, problem: failure.problem, fix: failure.fix))
+        } catch {
+            return fail(Failure(line: step.line, problem: "\(error)"))
+        }
+    }
+
+    private mutating func fail(_ failure: Failure) -> Flow {
+        // An earlier step may still change what happens here.
+        pending.isEmpty ? .failed(failure) : stuck()
+    }
+
+    private mutating func save(_ outcome: Outcome, as name: String?, _ locals: inout [String: Tracked]) -> Flow {
+        switch outcome {
+        case .known(let value):
+            if let name { locals[name] = value }
+            return .next
+        case .unknown:
+            if let name { locals[name] = .unknown }
+            return .next
+        case .failed(let failure): return fail(failure)
+        case .blocked: return .blocked
+        }
+    }
+
+    private mutating func steps(_ step: Step, _ id: String, _ locals: inout [String: Tracked]) throws -> Flow {
+        switch step {
+        case .set(let name, let value):
+            locals[name] = try value.evaluate(locals)
+            return .next
+        case .finish(let value):
+            var result = try value.evaluate(locals)
+            result.absorb(reason)
+            return .finished(result)
+        case .require(let test, let why, let line):
+            let result = try test.evaluate(locals)
+            guard let met = result.value else { return stuck() }
+            reason.absorb(result)
+            if met == true { return .next }
+            let text = try why.evaluate(locals).value?.text ?? ""
+            return fail(Failure(line: line, problem: text.isEmpty ? "A requirement wasn't met" : text))
+
+        case .call(let callee, let input, let name, let line):
+            let argument = try input.evaluate(locals)
+            switch callee {
+            case .tool(let contract):
+                return save(use(contract, argument, id, line), as: name, &locals)
+            case .agent(let agent):
+                var inner = [agent.input: argument]
+                return finish(walk(agent.steps, "\(id)/", &inner), as: name, &locals)
+            }
+        case .ask(let prompt, let about, let shape, let role, let name, let line):
+            let text = try prompt.evaluate(locals), material = try about?.evaluate(locals)
+            let outcome = reply(text, material, shape, [], [], false, role, id, line)
+            return save(outcome.0.map(\.answer), as: name, &locals)
+        case .pursue(let goal, let about, let tools, let limit, let shape, let role, let name, let line):
+            let text = try goal.evaluate(locals), material = try about?.evaluate(locals)
+            return save(pursue(text, material, shape, tools, limit, role, id, line), as: name, &locals)
+
+        case .when(let conditions, let then, let otherwise, _):
+            var inner = locals
+            var met = true
+            for condition in conditions where met {
+                switch condition {
+                case .test(let test):
+                    let result = try test.evaluate(inner)
+                    guard let value = result.value else { return stuck() }
+                    reason.absorb(result)
+                    met = value == true
+                case .bind(let name, let value):
+                    let result = try value.evaluate(inner)
+                    guard let found = result.value else { return stuck() }
+                    reason.absorb(result)
+                    inner[name] = result
+                    met = found != .null
+                }
+            }
+            // `guard let` keeps its names for the steps after it.
+            if met, then.isEmpty { locals = inner; return .next }
+            var branch = met ? inner : locals
+            return walk(met ? then : otherwise, met ? "\(id).then." : "\(id).else.", &branch)
+        case .choose(let subject, let cases, let otherwise, _):
+            let result = try subject.evaluate(locals)
+            guard let value = result.value else { return stuck() }
+            reason.absorb(result)
+            var inner = locals
+            for (index, choice) in cases.enumerated() {
+                for candidate in choice.values {
+                    guard let match = try candidate.evaluate(locals).value else { return stuck() }
+                    if match == value { return walk(choice.steps, "\(id).case\(index).", &inner) }
+                }
+            }
+            return walk(otherwise ?? [], "\(id).default.", &inner)
+        case .each(let name, let items, let body, let line):
+            let list = try items.evaluate(locals)
+            guard let value = list.value else { return stuck() }
+            guard case .list(let all) = value else { throw Failure(line: line, problem: "This isn't a list: \(value.json.prefix(60))") }
+            reason.absorb(list)
+            for (index, item) in all.enumerated() {
+                var inner = locals
+                inner[name] = list.with(item)
+                let flow = walk(body, "\(id)[\(index)].", &inner)
+                guard case .next = flow else { return flow }
+            }
+            return .next
+
+        case .improve(let start, let limit, let parameter, let body, let name, _):
+            var current = try start.evaluate(locals)
+            rounds: for round in 0 ..< max(0, limit) {
+                var inner = locals
+                inner[parameter] = current
+                switch walk(body, "\(id)[\(round)].", &inner) {
+                case .next: break rounds
+                case .finished(let better):
+                    guard let value = better.value else { return stuck() }
+                    current.absorb(better)
+                    if value == .null { break rounds }
+                    current.value = value
+                case .failed(let failure): return fail(failure)
+                case .blocked: return .blocked
+                }
+            }
+            if let name { locals[name] = current }
+            return .next
+        case .attempt(let first, let second, let name, _):
+            var inner = locals
+            let flow = walk(first, "\(id).try.", &inner)
+            guard case .failed = flow else { return finish(flow, as: name, &locals) }
+            inner = locals
+            return finish(walk(second, "\(id).otherwise.", &inner), as: name, &locals)
+        }
+    }
+
+    /// Ends a nested list of steps, and names what it returned.
+    private mutating func finish(_ flow: Flow, as name: String?, _ locals: inout [String: Tracked]) -> Flow {
+        switch flow {
+        case .next: if let name { locals[name] = Tracked(value: .null) }
+        case .finished(let value): if let name { locals[name] = value }
+        case .failed, .blocked: return flow
+        }
+        return .next
+    }
+
+    // MARK: Models
+
+    private enum Replied {
+        case known(ModelReply, Tracked)
+        case unknown
+        case failed(Failure)
+
+        func map(_ answer: (ModelReply) -> Value?) -> Outcome {
+            switch self {
+            case .known(let reply, let source): .known(source.with(answer(reply) ?? .null))
+            case .unknown: .unknown
+            case .failed(let failure): .failed(failure)
+            }
+        }
+    }
+
+    private mutating func reply(
+        _ prompt: Tracked, _ about: Tracked?, _ wants: Shape, _ tools: [Contract], _ turns: [ModelRequest.Turn], _ mustAnswer: Bool,
+        _ role: Role, _ id: String, _ line: Int
+    ) -> (Replied, Tracked) {
+        var source = prompt
+        source.absorb(reason)
+        if let about { source.absorb(about) }
+        guard let text = prompt.value?.text, about == nil || about?.value != nil else {
+            if pending.isEmpty { isPartial = true }
+            return (.unknown, source)
+        }
+        let request = ModelRequest(prompt: text, about: about?.value, wants: wants, tools: tools, turns: turns, mustAnswer: mustAnswer)
+        let fingerprint = Fingerprint(of: request)
+        switch history.reply(at: id, to: fingerprint) {
+        case .replied(let reply, let event):
+            source.from = [event]
+            return (.known(reply, source), source)
+        case .failed(let why): return (.failed(Failure(line: line, problem: why)), source)
+        case nil: break
+        }
+        if let reach = rules.models[role], !reach.isSubset(of: source.limit) {
+            return (.failed(Privacy.blocked("the .\(role.rawValue) model", reach, source.limit, line)), source)
+        }
+        pending.append(.reply(request, by: role, step: id, line: line, madeFrom: source.from.sorted()))
+        return (.unknown, source)
+    }
+
+    private mutating func pursue(
+        _ goal: Tracked, _ about: Tracked?, _ wants: Shape, _ tools: [Contract], _ limit: Int, _ role: Role, _ id: String, _ line: Int
+    ) -> Outcome {
+        var goal = goal
+        var turns: [ModelRequest.Turn] = []
+        for turn in 0 ..< max(1, limit) {
+            let last = turn == max(1, limit) - 1
+            let (replied, source) = reply(goal, about, wants, tools, turns, last, role, "\(id)#\(turn)", line)
+            guard case .known(let reply, _) = replied else { return replied.map { _ in nil } }
+            goal.absorb(source)
+            guard case .calls(let calls) = reply.content else { return .known(source.with(reply.answer)) }
+            if last { return .failed(Failure(line: line, problem: "The goal wasn't met in \(limit) replies", fix: "Raise `atMost`, or split the goal")) }
+
+            var results: [ModelRequest.Result] = []
+            var isWaiting = false
+            for (index, call) in calls.enumerated() {
+                func answer(_ text: String, error: Bool) { results.append(.init(id: call.id, text: text, isError: error)) }
+                guard let contract = tools.first(where: { $0.name == call.tool }) else {
+                    answer("There is no tool called \(call.tool).", error: true)
+                    continue
+                }
+                if let problem = contract.takes.mismatch(call.input) {
+                    answer("Wrong input: \(problem).", error: true)
+                    continue
+                }
+                switch use(contract, source.with(call.input), "\(id)#\(turn).\(index)", line) {
+                case .known(let value):
+                    goal.absorb(value)
+                    // A held change has no result yet, and the model must not be told that it was made.
+                    if held.isEmpty || !held.contains(where: { $0.step == "\(id)#\(turn).\(index)" }) {
+                        answer(contract.gives == .nothing ? "Done." : value.value?.json ?? "", error: false)
+                    } else {
+                        isWaiting = true
+                    }
+                case .failed(let failure): answer(failure.problem, error: true)
+                case .unknown: isWaiting = true
+                case .blocked: return .blocked
+                }
+            }
+            if isWaiting {
+                isPartial = true
+                return .unknown
+            }
+            turns.append(.init(reply: reply, results: results))
+        }
+        return .blocked
+    }
+
+    // MARK: Tools
+
+    private mutating func use(_ contract: Contract, _ input: Tracked, _ id: String, _ line: Int) -> Outcome {
+        var source = input
+        source.absorb(reason)
+        let isOnce = rules.isOnce(contract)
+        guard let value = input.value else {
+            if pending.isEmpty { isPartial = true }
+            // What this change would be isn't known, so nothing after it can be promised either.
+            return isOnce && pending.isEmpty ? .blocked : .unknown
+        }
+        let leaves = !contract.sends.isSubset(of: source.limit)
+        let call = Call(step: id, line: line, contract: contract, input: value, leaves: leaves, madeFrom: source.from.sorted())
+        var result = Tracked(value: nil, from: source.from, limit: source.limit.intersection(contract.resultMayReach ?? rules.mayReach))
+
+        if leaves, !rules.needsYes(contract) { return .failed(Privacy.blocked(contract.name, contract.sends, source.limit, line)) }
+        if isOnce { return change(call, contract, &result) }
+        switch history.read(call, changesMade: changesMade) {
+        case .returned(let value, let event):
+            result.value = value
+            result.from = [event]
+            return .known(result)
+        case .failed(let why): return .failed(Failure(line: line, problem: "\(contract.name) failed: \(why)"))
+        case nil:
+            pending.append(.read(call))
+            return .unknown
+        }
+    }
+
+    private mutating func change(_ call: Call, _ contract: Contract, _ result: inout Tracked) -> Outcome {
+        switch history.change(call) {
+        case .returned(let value, let event):
+            changesMade += 1
+            result.value = value
+            result.from = [event]
+            return .known(result)
+        case .failed(let why): return .failed(Failure(line: call.line, problem: "\(contract.name) failed: \(why)"))
+        case .cutOff:
+            guard pending.isEmpty, held.isEmpty else { return .blocked }
+            if rules.canSettle.contains(contract.name) { pending = [.settle(call)] } else { cutOff = call }
+            return .blocked
+        case .declined: return .failed(Failure(line: call.line, problem: "\(run.person) said no to \(contract.name)"))
+        case nil: break
+        }
+        guard pending.isEmpty else {
+            // Look ahead for one complete question, unless this one was answered and is about to run.
+            return rules.needsYes(contract) && !history.wasApproved(step: call.step) ? .unknown : .blocked
+        }
+        if held.isEmpty, !rules.needsYes(contract) || history.isApproved(call) {
+            pending = [.change(call)]
+            return .blocked
+        }
+        held.append(call)
+        if contract.gives == .nothing {
+            result.value = .null
+            return .known(result)
+        }
+        return .unknown
+    }
+}
+
+enum Privacy {
+    static func blocked(_ what: String, _ reach: Reach, _ limit: Reach, _ line: Int) -> Failure {
+        Failure(
+            line: line,
+            problem: "\(what) sends this to \(reach), and it may go \(limit == .nowhere ? "nowhere" : "only to \(limit)")",
+            fix: "Create the World with `mayReach:` that includes it, use a model on this device, or let a person approve the tool")
+    }
+}
+
+extension ModelReply {
+    var answer: Value? { if case .answer(let value) = content { value } else { nil } }
+}
+
+extension Step {
+    var line: Int {
+        switch self {
+        case .set, .finish: 0
+        case .call(_, _, _, let line), .ask(_, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .when(_, _, _, let line),
+             .choose(_, _, _, let line), .each(_, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
+        }
+    }
+
+    /// Whether this step can end the steps around it, so that reaching the next one says something.
+    var canLeave: Bool {
+        switch self {
+        case .finish, .require: true
+        case .when(_, let then, let otherwise, _): (then + otherwise).contains(where: \.canLeave)
+        case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).contains(where: \.canLeave)
+        case .each(_, _, let steps, _): steps.contains(where: \.canLeave)
+        case .set, .call, .ask, .pursue, .improve, .attempt: false
+        }
+    }
+}

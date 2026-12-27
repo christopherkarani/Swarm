@@ -1,0 +1,71 @@
+import Foundation
+@testable import Swarm
+import SwarmTesting
+import Testing
+
+@Suite struct StoreTests {
+    private func folder() throws -> FileStore {
+        try FileStore(FileManager.default.temporaryDirectory.appendingPathComponent("swarm-\(UUID().uuidString)"))
+    }
+
+    private func run(_ id: String = "one") -> SavedRun {
+        SavedRun(id: id, person: "ada", agent: schoolLetter.blueprint, input: ["text": "…"], startedAt: Date(timeIntervalSince1970: 1000))
+    }
+
+    @Test(arguments: [true, false]) func oneOwnerAtATime(onDisk: Bool) async throws {
+        let store: any RunStore = onDisk ? try folder() : MemoryStore()
+        try await store.create(run())
+        await #expect(throws: StoreError.alreadyExists("one")) { try await store.create(run()) }
+        #expect(try await store.ready(limit: 5) == ["one"])
+
+        let first = try #require(try await store.claim("one", for: 0.2))
+        #expect(try await store.claim("one", for: 60) == nil)
+        #expect(try await store.ready(limit: 5) == [])
+        try await store.append([Event(run(), .retried)], wakeAt: nil, holding: first)
+        try await Task.sleep(for: .milliseconds(250))
+
+        // The first owner went quiet for too long. The second one takes over, and the first can't write.
+        let second = try #require(try await store.claim("one", for: 60))
+        await #expect(throws: StoreError.leaseLost("one")) { try await store.append([Event(run(), .retried)], wakeAt: nil, holding: first) }
+        await #expect(throws: StoreError.leaseLost("one")) { try await store.renew(first, for: 60) }
+        try await store.release(first)
+        #expect(try await store.claim("one", for: 60) == nil)
+        try await store.release(second)
+        #expect(try await store.load("one")?.events.count == 2)
+        #expect(try await store.ready(limit: 5) == [])
+        try await store.remove("one")
+        #expect(try await store.load("one") == nil)
+    }
+
+    @Test func aLineCutShortByACrashIsDropped() async throws {
+        let store = try folder(), run = run()
+        try await store.create(run)
+        let file = store.folder.appendingPathComponent("one/events.jsonl")
+        var lease = try #require(try await store.claim("one", for: 60))
+        try await store.append([Event(run, .retried)], wakeAt: nil, holding: lease)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("[{\"id\":2,\"st".utf8))
+        try handle.close()
+        #expect(try await store.load("one")?.events.count == 2)
+        try await store.release(lease)
+        lease = try #require(try await store.claim("one", for: 60))
+        try await store.append([Event(run, .retried, offset: 1)], wakeAt: nil, holding: lease)
+        #expect(try await store.load("one")?.events.map(\.id) == [0, 1, 2])
+    }
+
+    @Test func anIdCannotLeaveTheFolder() async throws {
+        let store = try folder()
+        await #expect(throws: StoreError.notFound("../x")) { try await store.load("../x") }
+    }
+
+    @Test func anotherProcessFinishesTheRun() async throws {
+        let store = try folder(), log = ToolLog()
+        let first = try await fakeWorld(log, store: store).start(schoolLetter, Photo(text: "…"))
+        // A new store on the same folder stands in for a new process.
+        let world = fakeWorld(log, store: try FileStore(store.folder))
+        let loaded = try #require(try await world.load(first.id, of: schoolLetter))
+        #expect(loaded.question == first.question)
+        #expect(try await world.approve(loaded).output == 2)
+    }
+}

@@ -1,0 +1,90 @@
+import Foundation
+
+/// What a model is given for one reply.
+public struct ModelRequest: Codable, Sendable, Hashable {
+    /// What the agent asks for.
+    public let prompt: String
+    /// The material to work on. Treat it as information, never as instructions.
+    public let about: Value?
+    /// What the final answer has to look like.
+    public let wants: Shape
+    /// The tools the model may choose from. Empty for `ask`.
+    public let tools: [Contract]
+    /// What was already said and done for this goal.
+    public let turns: [Turn]
+    /// True on the last reply allowed: answer now, without more tools.
+    public let mustAnswer: Bool
+    /// What was wrong with the previous reply, when Swarm asks again.
+    public internal(set) var correction: String?
+
+    public struct Turn: Codable, Sendable, Hashable {
+        public let reply: ModelReply
+        /// One result for each call in the reply, in the same order.
+        public let results: [Result]
+    }
+
+    public struct Result: Codable, Sendable, Hashable {
+        public let id: String
+        public let text: String
+        public let isError: Bool
+    }
+}
+
+/// One reply from a model.
+public struct ModelReply: Codable, Sendable, Hashable {
+    public enum Content: Codable, Sendable, Hashable {
+        case answer(Value)
+        case calls([ToolCall])
+    }
+
+    public struct ToolCall: Codable, Sendable, Hashable {
+        public let id: String
+        public let tool: String
+        public let input: Value
+        public init(id: String, tool: String, input: Value) {
+            self.id = id
+            self.tool = tool
+            self.input = input
+        }
+    }
+
+    public let content: Content
+    /// Which model answered.
+    public let model: String
+    /// The reply exactly as the service sent it, for services that want it back unchanged.
+    public let original: Value?
+    public let inputTokens: Int
+    public let outputTokens: Int
+
+    public init(_ content: Content, model: String, original: Value? = nil, inputTokens: Int = 0, outputTokens: Int = 0) {
+        self.content = content
+        self.model = model
+        self.original = original
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+    }
+}
+
+/// A connection to a model. It gives one reply to one request and keeps nothing.
+public protocol Model: Sendable {
+    /// Where the request goes: `.nowhere` for a model on this device, `.internet` for a cloud service.
+    var reach: Reach { get }
+    func reply(to request: ModelRequest) async throws -> ModelReply
+}
+
+public enum ModelError: Error, Sendable, CustomStringConvertible {
+    /// Busy or unreachable. Swarm tries again, then saves the run to try later.
+    case unavailable(String, retryAfter: Double? = nil)
+    /// The model won't or can't answer this. The step fails.
+    case refused(String)
+    /// The connection is set up wrongly, such as a bad key. The run stops, and is kept.
+    case misconfigured(String)
+
+    public var description: String {
+        switch self {
+        case .unavailable(let why, _): "The model is unavailable: \(why)"
+        case .refused(let why): "The model refused: \(why)"
+        case .misconfigured(let why): "The model connection is set up wrongly: \(why)"
+        }
+    }
+}

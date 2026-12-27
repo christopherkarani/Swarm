@@ -1,0 +1,72 @@
+import Swarm
+
+/// A model that says what you tell it to, so agents can be tested without a real one.
+///
+/// ```swift
+/// let model = Scripted([.answer(Letter(dates: [], summary: "No dates")), .answer("Thanks")])
+/// ```
+public struct Scripted: Model {
+    public enum Reply: Sendable {
+        case value(Value)
+        case use([(tool: String, input: Value)])
+        case fail(ModelError)
+
+        public static func answer(_ value: some Generable) -> Reply { .value((try? Value(encoding: value)) ?? .null) }
+        /// Uses one tool. Only `pursue` allows this.
+        public static func call<Input: Generable, Output>(_ tool: Tool<Input, Output>, _ input: Input) -> Reply {
+            .use([(tool.contract.name, (try? Value(encoding: input)) ?? .null)])
+        }
+    }
+
+    private actor Script {
+        var replies: [Reply]
+        var requests: [ModelRequest] = []
+        init(_ replies: [Reply]) { self.replies = replies }
+        func next(_ request: ModelRequest) throws -> Reply {
+            requests.append(request)
+            guard !replies.isEmpty else { throw ModelError.refused("The script has no reply left for: \(request.prompt)") }
+            return replies.removeFirst()
+        }
+
+        func note(_ request: ModelRequest) { requests.append(request) }
+    }
+
+    public let reach: Reach
+    private let script: Script
+    private let decide: (@Sendable (ModelRequest) throws -> Reply)?
+
+    /// Gives these replies in order. Steps that run together may ask in any order: decide by the
+    /// request instead when that matters.
+    public init(_ replies: [Reply], reach: Reach = .nowhere) {
+        self.reach = reach
+        script = Script(replies)
+        decide = nil
+    }
+
+    /// Decides each reply from the request.
+    public init(reach: Reach = .nowhere, _ decide: @escaping @Sendable (ModelRequest) throws -> Reply) {
+        self.reach = reach
+        script = Script([])
+        self.decide = decide
+    }
+
+    /// Everything the model was asked.
+    public var requests: [ModelRequest] { get async { await script.requests } }
+
+    public func reply(to request: ModelRequest) async throws -> ModelReply {
+        let reply: Reply
+        if let decide {
+            await script.note(request)
+            reply = try decide(request)
+        } else {
+            reply = try await script.next(request)
+        }
+        switch reply {
+        case .value(let value): return ModelReply(.answer(value), model: "scripted")
+        case .use(let calls):
+            let all = calls.enumerated().map { ModelReply.ToolCall(id: "\(request.turns.count).\($0.offset)", tool: $0.element.tool, input: $0.element.input) }
+            return ModelReply(.calls(all), model: "scripted")
+        case .fail(let error): throw error
+        }
+    }
+}
