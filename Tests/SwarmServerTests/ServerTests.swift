@@ -32,7 +32,7 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
 @Suite struct WorkerTests {
     @Test(.timeLimit(.minutes(1))) func finishesWhatPeopleAnswer() async throws {
         let log = ToolLog(), store = MemoryStore(), world = world(log, store)
-        let workers = (0 ..< 2).map { _ in Worker(world, checkingEvery: 0.02) }
+        let workers = (0 ..< 2).map { _ in Worker(world, agents: [errand], checkingEvery: 0.02) }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for worker in workers { group.addTask { try await worker.run(stoppingOn: []) } }
             for index in 0 ..< 20 { _ = try await world.create(errand, ["a", "b"], for: "ada", id: "run-\(index)") }
@@ -50,7 +50,7 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
     @Test(.timeLimit(.minutes(1))) func aStopSavesWhatIsUnderWay() async throws {
         let log = ToolLog(), store = MemoryStore()
         let slow = world(log, store).allowing(send).providing(send) { _ in try await Task.sleep(for: .milliseconds(100)); return Nothing() }
-        let worker = Worker(slow, checkingEvery: 0.02)
+        let worker = Worker(slow, agents: [errand], checkingEvery: 0.02)
         let running = Task { try await worker.run(stoppingOn: []) }
         _ = try await slow.create(errand, ["a", "b", "c"], for: "ada", id: "one")
         #expect(try await eventually { try await store.load("one")?.events.contains { if case .began = $0.fact { true } else { false } } == true })
@@ -127,7 +127,7 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
             let log = ToolLog(), world = world(log, store).allowing(send)
             var ids: [String] = []
             for _ in 0 ..< 30 { try await ids.append(world.create(errand, ["a", "b"], for: "ada")) }
-            let workers = (0 ..< 3).map { _ in Worker(world, checkingEvery: 0.05) }
+            let workers = (0 ..< 3).map { _ in Worker(world, agents: [errand], checkingEvery: 0.05) }
             let running = Task { try await withThrowingTaskGroup(of: Void.self) { group in
                 for worker in workers { group.addTask { try await worker.run(stoppingOn: []) } }
                 try await group.waitForAll()

@@ -33,6 +33,8 @@ public struct Facts: Codable, Sendable, Hashable {
     /// Tools that change something, and may be used.
     public internal(set) var changes: Set<String> = []
     public internal(set) var reads: Set<String> = []
+    /// Ordinary functions. They run in this process and are trusted to only work something out.
+    public internal(set) var calculates: Set<String> = []
     /// Everything that sends information out of this app or server.
     public internal(set) var leaves: [Leaving] = []
     /// The fewest model replies a run needs.
@@ -260,6 +262,10 @@ private struct Inspector {
 
     private mutating func use(_ contract: Contract, _ before: Reach, _ line: Int) {
         let limit = before.intersection(reason)
+        if contract.does == .calculates {
+            facts.calculates.insert(contract.name)
+            return
+        }
         if contract.does == .changes { facts.changes.insert(contract.name) } else { facts.reads.insert(contract.name) }
         if contract.sends != .nowhere { leave(line, contract.name, contract.sends, afterYes: world.rules.needsYes(contract)) }
         if let provided = world.provided[contract.name] {
@@ -347,12 +353,12 @@ private struct Inspector {
             if let found = fields.first(where: { $0.name == name }) {
                 return base.isOptional && !found.shape.isOptional ? .optional(found.shape) : found.shape
             }
-            add(line, "\(type).\(name) is computed, so a saved step can't read it", "Use a stored field (\(fields.map(\.name).joined(separator: ", "))), or work it out in a Tool")
+            add(line, "\(type).\(name) is computed, so a saved step can't read it", "Use a stored field (\(fields.map(\.name).joined(separator: ", "))), or work it out in an ordinary function")
         case (.list, "count"), (.text, "count"): return .integer
         case (.list, "isEmpty"), (.text, "isEmpty"): return .bool
         case (.list(let item), "first"), (.list(let item), "last"): return item.isOptional ? item : .optional(item)
         default:
-            add(line, "`.\(name)` can't be read from \(base.name) in a step", "Lists have count, isEmpty, first and last. Work anything else out in a Tool")
+            add(line, "`.\(name)` can't be read from \(base.name) in a step", "Lists have count, isEmpty, first and last. Work anything else out in an ordinary function")
         }
         return nil
     }

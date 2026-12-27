@@ -72,7 +72,7 @@ private func world(_ reach: Reach, mayReach: Reach? = nil) -> World {
     }
 
     @Test func aPersonSeesWhatLeaves() async throws {
-        let model = Scripted { _ in .answer(twoDates) }
+        let model = Scripted(reach: .nowhere) { _ in .answer(twoDates) }
         let world = fakeWorld(ToolLog(), model, mayReach: .nowhere)
         let run = try await world.start(schoolLetter, Photo(text: "…"))
         #expect(run.question?.changes.map(\.leaves) == [false, false, true])
@@ -82,8 +82,8 @@ private func world(_ reach: Reach, mayReach: Reach? = nil) -> World {
         let facts = fakeWorld(ToolLog()).facts(schoolLetter)
         #expect(facts.changes == ["add_event", "text_sam"])
         #expect(facts.reads == ["find_clash"])
-        #expect(facts.leaves.map(\.by) == ["text_sam"])
-        #expect(facts.leaves.first?.afterYes == true)
+        #expect(facts.leaves.map(\.by) == ["the .standard model", "text_sam"])
+        #expect(facts.leaves.map(\.afterYes) == [false, true])
         #expect(facts.fewestReplies == 1 && facts.mostReplies == 1)
 
         let looped = #Agent("many") { (words: [String]) in

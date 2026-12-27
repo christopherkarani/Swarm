@@ -12,6 +12,12 @@ private let look = Tool<String, String>("look", "Looks something up.", does: .re
 private let book = Tool<String, String>("book", "Books a table and gives its number.", does: .changes, sends: .nowhere)
 private let sam = "Sam"
 
+private func shout(_ text: String) -> String { text.uppercased() }
+private func total(_ prices: [Double], _ label: String) throws -> String {
+    if prices.isEmpty { throw Failure(problem: "Nothing to add") }
+    return "\(label): \(prices.reduce(0, +))"
+}
+
 private enum Shared {
     static let limit = 3
     static let look = Tool<String, String>("look", "Looks something up.", does: .reads, sends: .nowhere)
@@ -76,6 +82,30 @@ private func result<Input, Output>(_ agent: Agent<Input, Output>, _ input: Input
         #expect(output == "<y>")
         #expect(notes == ["<<a \"b\"\n>>", "<x>", "Two \"lines\"\nfor 2"])
         #expect(try await result(agent, []).0 == "<nobody>")
+    }
+
+    @Test func ordinaryFunctionsAreSteps() async throws {
+        let agent = #Agent("bill") { (prices: [Double]) in
+            let text = try await attempt { return try total(prices, "Sum") } otherwise: { return nil }
+            guard let text else { return "none" }
+            try await note(shout(text))
+            return text
+        }
+        #expect(try await result(agent, [1.5, 2]) == ("Sum: 3.5", ["SUM: 3.5"]))
+        #expect(try await result(agent, []).0 == "none")
+        let world = World("test", models: [:]).faking(note, ToolLog())
+        #expect(world.check(agent).isEmpty)
+        #expect(world.facts(agent).calculates == ["shout", "total"])
+        // The run still knows where the text came from, and a changed agent uses the functions as they are now.
+        let run = try await world.start(agent, [1.5, 2])
+        #expect(run.question?.changes.first?.input == "SUM: 3.5")
+        let changed = #Agent("bill") { (prices: [Double]) in
+            let text = try total(prices, "Total")
+            try await note(text)
+            return text
+        }
+        let done = try await world.approve(run)
+        #expect(try world.replay(#require(await world.store.load(done.id)), with: changed).changesNew.map(\.input) == ["Total: 3.5"])
     }
 
     @Test func collectsAResultForEachItem() async throws {

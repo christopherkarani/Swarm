@@ -57,19 +57,29 @@ public func improve<Thing: Generable>(_ value: Thing, atMost: Int, _ rework: (Th
 
 /// Tries the first steps, and runs the second ones if a tool, a model or a `require` fails.
 /// Changes the first steps already made stay made.
+///
+/// `return` gives this value, and doesn't end the agent:
+///
+/// ```swift
+/// let price = try await attempt { return try await getPrice(name) } otherwise: { return nil }
+/// ```
 @discardableResult
 public func attempt<Output>(_ steps: () async throws -> Output, otherwise: () async throws -> Output) async throws -> Output { throw OnlyInAgent("attempt") }
+
+/// Tries the first steps. The second ones may return nil.
+@discardableResult
+public func attempt<Output: Generable>(_ steps: () async throws -> Output, otherwise: () async throws -> Output?) async throws -> Output? { throw OnlyInAgent("attempt") }
 
 /// Goes on only if the condition is true. Otherwise the run fails, or an `attempt` around it falls back.
 public func require(_ condition: Bool, _ why: String = "") throws { throw OnlyInAgent("require") }
 
 // MARK: Used by the code #Agent writes
 
-public func __callee(_ tool: some AnyTool, line: Int) -> Callee { .tool(tool.contract) }
-public func __callee(_ agent: some AnyAgent, line: Int) -> Callee { .agent(agent.blueprint) }
+public func __callee(_ tool: some AnyTool, _ name: String, _ file: String, line: Int) -> Callee { .tool(tool.contract) }
+public func __callee(_ agent: some AnyAgent, _ name: String, _ file: String, line: Int) -> Callee { .agent(agent.blueprint) }
 
-@available(*, unavailable, message: "Only a Tool or another agent can be a step. Declare one: let myTool = Tool<Input, Output>(\"my_tool\", \"What it does.\", does: .reads, sends: .nowhere), and put this function's code in World.providing(myTool)")
-public func __callee<each Argument, Result>(_ function: (repeat each Argument) async throws -> Result, line: Int) -> Callee { fatalError() }
+@available(*, unavailable, message: "This function can't be a step. If it does something outside, or waits for something, declare a Tool: let myTool = Tool<Input, Output>(\"my_tool\", \"What it does.\", does: .reads, sends: .nowhere), and put its code in World.providing(myTool). If it only works something out, make it an ordinary function without `async`, whose inputs and result are @Generable")
+public func __callee<each Argument, Result>(_ function: (repeat each Argument) async throws -> Result, _ name: String, _ file: String, line: Int) -> Callee { fatalError() }
 
 public func __contracts(_ tools: [any AnyTool]) -> [Contract] { tools.map(\.contract) }
 public func __shape<T: Generable>(_ type: T.Type) -> Shape { T.shape }

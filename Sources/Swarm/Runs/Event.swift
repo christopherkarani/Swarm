@@ -25,6 +25,7 @@ public struct Call: Codable, Sendable, Hashable {
     public let tool: String
     public let about: String
     public let input: Value
+    public let does: Effect
     public let sends: Reach
     /// True if approving this sends out information that otherwise has to stay here.
     public let leaves: Bool
@@ -38,6 +39,7 @@ public struct Call: Codable, Sendable, Hashable {
         tool = contract.name
         about = contract.about
         self.input = input
+        does = contract.does
         sends = contract.sends
         self.leaves = leaves
         self.madeFrom = madeFrom

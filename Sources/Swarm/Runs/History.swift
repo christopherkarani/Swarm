@@ -54,9 +54,9 @@ struct History {
     func wasApproved(step: String) -> Bool { approvedSteps.contains(step) }
 
     /// A read counts only if the same changes had been made then as now, because a change can alter
-    /// what a read finds.
-    func read(_ call: Call, changesMade: Int) -> Result? {
-        for event in (byStep[call.step] ?? []).reversed() where changes.count(where: { $0 < event.id }) == changesMade {
+    /// what a read finds. Nil for a function, which always finds the same.
+    func read(_ call: Call, changesMade: Int?) -> Result? {
+        for event in (byStep[call.step] ?? []).reversed() where changesMade == nil || changes.count(where: { $0 < event.id }) == changesMade {
             switch event.fact {
             case .returned(let value, let made, _) where made.fingerprint == call.fingerprint: return .returned(value, event: event.id)
             case .failed(let why, call.fingerprint) where event.id > lastRetry: return .failed(why)

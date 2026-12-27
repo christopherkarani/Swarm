@@ -390,7 +390,7 @@ private struct Walk {
 
         if leaves, !rules.needsYes(contract) { return .failed(Privacy.blocked(contract.name, contract.sends, source.limit, line)) }
         if isOnce { return change(call, contract, &result) }
-        switch history.read(call, changesMade: changesMade) {
+        switch history.read(call, changesMade: contract.does == .calculates ? nil : changesMade) {
         case .returned(let value, let event):
             result.value = value
             result.from = [event]

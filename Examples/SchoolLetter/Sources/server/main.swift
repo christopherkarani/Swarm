@@ -49,7 +49,7 @@ let world = World("server", models: [.standard: claude], store: store)
     }
 
 if CommandLine.arguments.dropFirst().first == "work" {
-    try await Worker(world).run()
+    try await Worker(world, agents: [schoolLetter]).run()
     exit(0)
 }
 await Commands(world, agents: [schoolLetter]).main()

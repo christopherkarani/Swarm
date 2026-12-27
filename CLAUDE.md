@@ -14,7 +14,7 @@ the only code with effects: it does that work, saves the events, and asks `next`
 Sources/
   SwarmMacros/       #Agent and @Generable. StepCompiler turns Swift syntax into steps
   Swarm/Values/      Value, Shape, @Generable, fingerprints
-  Swarm/Language/    Tool, Step, Expr, Blueprint, Agent, and the words ask, pursue, collect, improve, attempt, require
+  Swarm/Language/    Function (ordinary functions as steps), Tool, Step, Expr, Blueprint, Agent, and the words ask, pursue, collect, improve, attempt, require
   Swarm/Runs/        Events, next(), history for `why`, replay. Pure: no clock, no files, no network
   Swarm/Hosts/       World, Driver, stores, check, stopping
   Swarm/Models/      Claude and OpenAI-compatible services, over plain HTTP

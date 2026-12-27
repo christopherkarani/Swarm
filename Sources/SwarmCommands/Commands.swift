@@ -138,6 +138,7 @@ public struct Commands: Sendable {
             "problems": (try? Value(encoding: world.check(agent))) ?? [],
             "changes": .list(facts.changes.sorted().map(Value.string)),
             "reads": .list(facts.reads.sorted().map(Value.string)),
+            "own functions": .list(facts.calculates.sorted().map(Value.string)),
             "sends": .list(facts.leaves.map { ["line": .int($0.line), "by": .string($0.by), "to": .string($0.to.description), "after a yes": .bool($0.afterYes)] }),
             "model replies": .string("\(facts.fewestReplies) to \(facts.mostReplies.map(String.init) ?? "as many as its lists need")"),
         ]

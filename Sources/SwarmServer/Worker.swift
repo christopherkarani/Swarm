@@ -8,7 +8,7 @@ import Swarm
 /// Start one in every server process. They share the work through the store.
 ///
 /// ```swift
-/// try await Worker(world).run()     // returns after SIGTERM, with every run saved
+/// try await Worker(world, agents: [schoolLetter]).run()     // returns after SIGTERM, with every run saved
 /// ```
 public struct Worker: Sendable {
     private let world: World
@@ -19,11 +19,12 @@ public struct Worker: Sendable {
     private let logger: Logger
 
     /// - Parameters:
+    ///   - agents: Every agent whose runs this process carries on. Their ordinary functions come with them.
     ///   - runs: How many runs this process works on at the same time.
     ///   - checkingEvery: Seconds between looks for new work when there is none.
     ///   - grace: Seconds that work under way gets after a stop. Keep it below what your platform allows
     ///     before it kills the process, which is often 30.
-    public init(_ world: World, runs atOnce: Int = 16, checkingEvery pause: Double = 1, grace: Double = 20, logger: Logger = Logger(label: "swarm.worker")) {
+    public init(_ world: World, agents: [any AnyAgent], runs atOnce: Int = 16, checkingEvery pause: Double = 1, grace: Double = 20, logger: Logger = Logger(label: "swarm.worker")) {
         signal = StopSignal()
         self.world = world.stopping(on: signal)
         self.atOnce = atOnce

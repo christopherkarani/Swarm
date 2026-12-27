@@ -35,16 +35,16 @@ public struct Scripted: Model {
     private let script: Script
     private let decide: (@Sendable (ModelRequest) throws -> Reply)?
 
-    /// Gives these replies in order. Steps that run together may ask in any order: decide by the
+    /// Gives these replies in order. It stands for a cloud model. For one on the device, add `reach: .nowhere`. Steps that run together may ask in any order: decide by the
     /// request instead when that matters.
-    public init(_ replies: [Reply], reach: Reach = .nowhere) {
+    public init(_ replies: [Reply], reach: Reach = .internet) {
         self.reach = reach
         script = Script(replies)
         decide = nil
     }
 
     /// Decides each reply from the request.
-    public init(reach: Reach = .nowhere, _ decide: @escaping @Sendable (ModelRequest) throws -> Reply) {
+    public init(reach: Reach = .internet, _ decide: @escaping @Sendable (ModelRequest) throws -> Reply) {
         self.reach = reach
         script = Script([])
         self.decide = decide

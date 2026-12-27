@@ -142,6 +142,16 @@ extension World {
         switch work {
         case .reply(let request, let role, _, _, _): return await reply(work, request, role)
         case .read(let call), .change(let call), .settle(let call):
+            if call.does == .calculates {
+                guard let code = Functions.find(call) else {
+                    return .stop(.stopped("This process doesn't have the function \(call.tool). Give its agent to Worker(…, agents:), or use the agent here first", retryAt: nil))
+                }
+                do {
+                    return .saved(work, .returned(try code(call.input), call: call, change: false))
+                } catch {
+                    return .saved(work, .failed("\(error)", call: call.fingerprint))
+                }
+            }
             guard let tool = provided[call.tool] else { return .stop(.stopped("\(name) doesn't provide \(call.tool)", retryAt: nil)) }
             let context = Context(person: person, run: id, key: "\(id).\(call.fingerprint)")
             do {

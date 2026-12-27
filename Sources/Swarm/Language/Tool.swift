@@ -6,6 +6,8 @@ public enum Effect: String, Codable, Sendable, Hashable {
     case reads
     /// Adds, sends, deletes or pays. Waits for a person's yes unless the `World` allows it.
     case changes
+    /// An ordinary function, called as a step. It only works something out.
+    case calculates
 }
 
 /// The places information can go once it leaves this process.

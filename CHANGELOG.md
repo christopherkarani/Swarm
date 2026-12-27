@@ -14,6 +14,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 ### Added
 
 - `#Agent`: ordinary Swift, checked by the compiler and kept as data. `ask`, `pursue`, `collect`, `improve`, `attempt`, `require`.
+- Ordinary functions as steps, for sums, sorting and formatting.
 - `Tool`: a promise about what an agent can do, without code. A `World` supplies the code, the models and the store.
 - One question that lists every change an agent is about to make. A yes covers exactly those.
 - Runs saved after every step in memory, in files or in Postgres (`SwarmServer`), carried on by any other process.

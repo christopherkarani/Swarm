@@ -24,6 +24,10 @@ final class StepCompiler {
         context.location(of: node, at: .afterLeadingTrivia, filePathMode: .fileID)?.line.trimmedDescription ?? "0"
     }
 
+    private func file(_ node: some SyntaxProtocol) -> String {
+        context.location(of: node, at: .afterLeadingTrivia, filePathMode: .fileID)?.file.trimmedDescription ?? "\"\""
+    }
+
     // MARK: Statements
 
     /// A closure's statements. A closure with a single expression returns it, as in Swift.
@@ -53,7 +57,7 @@ final class StepCompiler {
             return []
         }
         guard variable.bindingSpecifier.text == "let" else {
-            fail(variable.bindingSpecifier, "var", "An agent has no `var`, because every step is saved. Use `let` with a new name, `improve(value, atMost: 3) { … }` to rework something, or count in a Tool.")
+            fail(variable.bindingSpecifier, "var", "An agent has no `var`, because every step is saved. Use `let` with a new name, `improve(value, atMost: 3) { … }` to rework something, or work it out in an ordinary function next to the agent, and call that.")
             return []
         }
         var steps: [String] = []
@@ -141,7 +145,7 @@ final class StepCompiler {
         } else if statement.is(BreakStmtSyntax.self) || statement.is(ContinueStmtSyntax.self) {
             fail(statement, "jump", "`break` and `continue` aren't steps. Put the condition in an `if` around the work.")
         } else {
-            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, collect, improve, attempt and require. Put anything else in a Tool, which is ordinary Swift.")
+            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, collect, improve, attempt and require. Put calculations in an ordinary function next to the agent, and everything else in a Tool.")
         }
         return []
     }
@@ -282,7 +286,7 @@ final class StepCompiler {
     }
 
     private static let ordinaryFunctions: Set<String> = [
-        "print", "debugPrint", "dump", "NSLog", "sleep", "fatalError", "precondition", "assert", "min", "max", "abs", "zip",
+        "print", "debugPrint", "dump", "NSLog", "sleep", "fatalError", "precondition", "assert",
     ]
 
     /// A model call, a tool call or another agent: one saved step.
@@ -330,16 +334,21 @@ final class StepCompiler {
         case "require":
             fail(call, "require-value", "`require` stands on its own line: `try require(condition, \"why\")`.")
             return nil
+        case "min", "max", "abs", "zip", "stride":
+            fail(call, "generic-function", "`\(name)` can't be a step by itself. Call it in an ordinary function next to the agent, and call that.")
+            return nil
         case let ordinary where Self.ordinaryFunctions.contains(ordinary):
-            fail(call, "plain-function", "`\(ordinary)` can't be a step. Every step is already recorded in the run, so remove it, or call it inside a Tool.")
+            fail(call, "ordinary-function", "`\(ordinary)` can't be a step. Every step is already recorded in the run, so remove it, or call it inside a Tool.")
             return nil
         default:
-            guard call.arguments.count <= 1, call.trailingClosure == nil else {
-                fail(call, "one-argument", "A tool takes one value. Give `\(name)` one `@Generable` struct that holds these fields.")
+            guard call.trailingClosure == nil else {
+                fail(call, "closure", "A closure can't be saved as a step. Move this work into an ordinary function next to the agent, and call that.")
                 return nil
             }
-            let input = call.arguments.first.map { expression($0.expression, &steps) } ?? ".literal(.null)"
-            return ".call(Swarm.__callee(\(name), line: \(at)), \(input), save: \(save), line: \(at))"
+            // A tool and an agent take one value. An ordinary function can take several, saved as a list.
+            let inputs = call.arguments.map { expression($0.expression, &steps) }
+            let input = inputs.isEmpty ? ".literal(.null)" : inputs.count == 1 ? inputs[0] : ".list([\(inputs.joined(separator: ", "))])"
+            return ".call(Swarm.__callee(\(name), \"\(name)\", \(file(raw)), line: \(at)), \(input), save: \(save), line: \(at))"
         }
     }
 
@@ -393,9 +402,9 @@ final class StepCompiler {
         if value.is(ForceUnwrapExprSyntax.self) {
             fail(value, "unwrap", "Use `if let`, `guard let` or `?? fallback` instead of `!`, so the agent has a step for the empty case.")
         } else if value.is(ClosureExprSyntax.self) {
-            fail(value, "closure", "A closure can't be saved as a step. Move this work into a Tool.")
+            fail(value, "closure", "A closure can't be saved as a step. Move this work into an ordinary function next to the agent, and call that.")
         } else {
-            fail(value, "expression", "`\(value.trimmedDescription)` can't be saved as a step. Move it into a Tool.")
+            fail(value, "expression", "`\(value.trimmedDescription)` can't be saved as a step. Move it into an ordinary function next to the agent, and call that.")
         }
         return ".literal(.null)"
     }
@@ -436,7 +445,7 @@ final class StepCompiler {
                 if !content.isEmpty { parts.append(".literal(.string(\(pounds)\"\(content)\"\(pounds)))") }
             case .expressionSegment(let inserted):
                 guard inserted.expressions.count == 1, let only = inserted.expressions.first, only.label == nil else {
-                    fail(inserted, "format", "Formatting can't run in a step. Give the Tool the value and format it there.")
+                    fail(inserted, "format", "Formatting can't run in a step. Format the value in an ordinary function next to the agent, and call that.")
                     return ".literal(.null)"
                 }
                 parts.append(expression(only.expression, &steps))
@@ -449,7 +458,7 @@ final class StepCompiler {
 
     private func combine(_ infix: InfixOperatorExprSyntax, _ steps: inout [String]) -> String {
         guard let op = infix.operator.as(BinaryOperatorExprSyntax.self)?.operator.text else {
-            fail(infix, "operator", "`\(infix.operator.trimmedDescription)` can't be used in a step. Move this into a Tool.")
+            fail(infix, "operator", "`\(infix.operator.trimmedDescription)` can't be used in a step. Move this into an ordinary function next to the agent, and call that.")
             return ".literal(.null)"
         }
         let left = expression(infix.leftOperand, &steps)
@@ -471,7 +480,7 @@ final class StepCompiler {
         case "-": return ".math(.minus, \(left), \(right()))"
         case "*": return ".math(.times, \(left), \(right()))"
         default:
-            fail(infix.operator, "operator", "`\(op)` can't be used in a step. Do this calculation in a Tool.")
+            fail(infix.operator, "operator", "`\(op)` can't be used in a step. Do this calculation in an ordinary function next to the agent, and call that.")
             return ".literal(.null)"
         }
     }
@@ -483,7 +492,7 @@ final class StepCompiler {
             return ".literal(.null)"
         }
         guard let root = root(call.calledExpression), !scope.contains(root) else {
-            fail(call, "method", "Methods can't run in a step, because the step is saved as data. Move `\(call.trimmedDescription)` into a Tool.")
+            fail(call, "method", "Methods can't run in a step, because the step is saved as data. Move `\(call.trimmedDescription)` into an ordinary function next to the agent, and call that.")
             return ".literal(.null)"
         }
         if let fixedOrder {
@@ -493,7 +502,7 @@ final class StepCompiler {
         temporaries += 1
         let name = "_\(temporaries)"
         guard let effect = effect(ExprSyntax(call), save: "\"\(name)\"", &steps) else {
-            if !failed { fail(call, "call", "`\(call.trimmedDescription)` can't be saved as a step. Move it into a Tool.") }
+            if !failed { fail(call, "call", "`\(call.trimmedDescription)` can't be saved as a step. Move it into an ordinary function next to the agent, and call that.") }
             return ".literal(.null)"
         }
         steps.append(effect)
@@ -511,7 +520,7 @@ final class StepCompiler {
             if arguments.allSatisfy({ $0.expression.is(IntegerLiteralExprSyntax.self) || $0.expression.is(StringLiteralExprSyntax.self) || $0.expression.is(FloatLiteralExprSyntax.self) }), type != "Date" {
                 return "Swarm.__constant(\(call.trimmedDescription))"
             }
-            fail(call, "conversion", "`\(call.trimmedDescription)` can't be saved as a step. Steps can create `@Generable` structs with labelled fields. Do conversions in a Tool.")
+            fail(call, "conversion", "`\(call.trimmedDescription)` can't be saved as a step. Steps can create `@Generable` structs with labelled fields. Do conversions in an ordinary function next to the agent, and call that.")
             return ".literal(.null)"
         }
         let fields = arguments.map { "(\"\($0.label!.text)\", \(expression($0.expression, &steps)))" }

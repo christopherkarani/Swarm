@@ -70,6 +70,11 @@ extension World {
                         let made = Replay.Made(tool: call.tool, input: call.input)
                         let isChange = if case .read = item { false } else { true }
                         if isChange { now.append(made) }
+                        if call.does == .calculates, let value = try? Functions.find(call)?(call.input) {
+                            // The function as it is written now.
+                            run.events.append(Event(id: run.events.count, step: item.step, line: item.line, at: old.startedAt, madeFrom: item.madeFrom, fact: .returned(value, call: call, change: false)))
+                            continue
+                        }
                         // Used in the order they happened. The last one also stands for any more.
                         if var values = results[made] {
                             fact = .returned(values[0], call: call, change: isChange)
@@ -91,7 +96,7 @@ extension World {
     /// This world with one written model for every role, and `result` in place of all real tools.
     package func scripted(_ model: any Model, store: any RunStore, agent: some AnyAgent, _ result: @escaping @Sendable (Contract) async throws -> Value) -> World {
         var copy = World(name, models: [.small: model, .standard: model, .careful: model], mayReach: rules.mayReach.union(model.reach), store: store)
-        for (contract, _) in agent.blueprint.steps.flatMap(\.tools) {
+        for (contract, _) in agent.blueprint.steps.flatMap(\.tools) where contract.does != .calculates {
             copy.provided[contract.name] = Provided(contract: contract, run: { _, _ in
                 let value = try await result(contract)
                 if let problem = contract.gives.mismatch(value) { throw Failure(problem: "The scripted result for \(contract.name) is wrong: \(problem)") }

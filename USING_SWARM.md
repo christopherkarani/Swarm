@@ -60,20 +60,31 @@ print(run.output)                         // Int?
 | `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
 | `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String` |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
+| `let x = total(prices)` | An ordinary function of yours, for anything Swift can work out |
 | `try await otherAgent(input)` | Another agent as one step |
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
 | `let xs = try await collect(list) { item in … return x }` | The same steps for each item. Gives the results in order. To leave some out, write `collect(list, as: T.self)` and return `nil` |
-| `try await improve(draft, atMost: 3) { draft in … }` | Rework a value. Return the new one, or `nil` to keep it |
-| `try await attempt { … } otherwise: { … }` | Fall back when a tool, a model or a `require` fails |
+| `try await improve(draft, atMost: 3) { draft in … }` | Rework a value up to 3 times. Return the new one, or `nil` to keep it |
+| `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails |
 | `try require(condition, "why")` | Stop here, or fall to `otherwise` |
 
 Inside a step you can use fields, `list[0]`, `.count`, `.isEmpty`, `.first`, `.last`, string interpolation,
 `== != < > <= >= && || ! ?? + - *`, `a ? b : c`, constants from outside, and `Type(field: value)` with every
 field written out.
 
-You can't use `var`, `while`, methods, closures such as `.map`, computed properties, `do`/`catch`, `print` or
-ordinary functions, because every step is saved as data. **Put that work in a tool**, also sums, sorting and dates. The compiler names each of
-these and says what to write.
+You can't use `var`, `while`, methods, closures such as `.map`, computed properties, `do`/`catch` or `print`, because
+every step is saved as data. The compiler names each of these and says what to write. **Put sums, sorting, matching
+and formatting in an ordinary function next to the agent, and call it:**
+
+```swift
+func cheapest(_ offers: [Offer], _ count: Int) -> [Offer] { Array(offers.sorted { $0.cents < $1.cents }.prefix(count)) }
+```
+
+Such a function takes and returns the types below, isn't `async`, gives the same answer for the same input, and
+touches nothing outside. Files, network, the clock and random numbers belong in a tool.
+
+`return` inside `attempt`, `collect` and `improve` gives that block's value. It doesn't end the agent. To do that, write
+`return try await attempt { … return "sent" } otherwise: { … return "failed" }`.
 
 `by:` picks a kind of model: `.small` for quick sorting, `.standard`, or `.careful` for hard judgement. The World
 says which model each one is.
@@ -100,7 +111,8 @@ Prefer plain steps to `pursue`. Use `pursue` only when you can't know the order 
 
 ## Rules of a World
 
-- Changes ask first. `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read.
+- Changes ask first, and run one at a time. After a no, the run ends without them, unless `attempt` catches it.
+  `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read.
 - The input and results may go where the World's own models are, and nowhere else. `mayReach:` changes that.
 - `world.check(agent)` returns every problem with its line and fix. `start` runs it for you.
 - `world.facts(agent)` says what an agent can change, read and send, before it runs.
@@ -118,8 +130,12 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 #expect(await log.inputs(of: addEvent).map(\.title) == ["Trip"])
 ```
 
-Use `Scripted { request in … }` to decide by `request.prompt`. In `pursue`, `.call(tool, input)` makes the model
-use a tool. One `Scripted` can serve several roles.
+- Reads and model replies that don't depend on each other run together, also in `collect` and `for`. With several, decide
+  by the request: `Scripted { request in request.about?.text == "a" ? .answer("yes") : .answer(3) }`. `request.prompt` is
+  your instruction, `request.about` the material, and `request.turns` what was done so far in `pursue`.
+- In `pursue`, `.call(tool, input)` makes the model use a tool. `.fail(.refused("why"))` makes the reply fail.
+- A tool that fails: `.faking(sendEmail, log) { _ in throw SomeError() }`.
+- `Scripted` stands for a cloud model. For one on the device, write `Scripted([…], reach: .nowhere)`.
 
 ## Commands
 
@@ -151,8 +167,8 @@ let id = try await world.create(schoolLetter, text, for: Person(user.id), id: re
 // What someone has to decide, and their answer.
 let questions = try await world.questions(for: Person(user.id))
 try await world.answer(question.id, .yes, by: Person(user.id))   // .accepted, .stale or .notAllowed
-// In every server process. Returns after SIGTERM, with every run saved.
-try await Worker(world).run()
+// In every server process, with all your agents. Returns after SIGTERM, with every run saved.
+try await Worker(world, agents: [schoolLetter]).run()
 ```
 
 A server that dies loses nothing: another one carries its runs on after 30 seconds, and a change that was under
