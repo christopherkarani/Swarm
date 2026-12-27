@@ -42,6 +42,5 @@ as public documentation.
 - Preserve unrelated dirty worktree changes.
 - Keep edits surgical and matched to the requested behavior.
 - Use tests for behavioral changes.
-- For public API changes, update source DocC and the remaining public reference
-  docs: `README.md`, `docs/guide/*`, `docs/reference/overview.md`,
-  `docs/reference/front-facing-api.md`, and `docs/reference/api-catalog.md`.
+- For public API changes, update the doc comments, `USING_SWARM.md`, `README.md` and `CHANGELOG.md`.
+- How the code is laid out, and what must stay true, is in [CLAUDE.md](CLAUDE.md).

@@ -68,7 +68,7 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
 /// Needs a database. Set SWARM_TEST_POSTGRES=1 with one on localhost:5432, user, password and database `swarm`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SWARM_TEST_POSTGRES"] != nil)) struct PostgresTests {
     private func with(_ body: (PostgresStore) async throws -> Void) async throws {
-        let client = PostgresClient(configuration: .init(host: "127.0.0.1", port: 5432, username: "swarm", password: "swarm", database: "swarm", tls: .disable))
+        let client = PostgresClient(configuration: .init(host: ProcessInfo.processInfo.environment["POSTGRES_HOST"] ?? "127.0.0.1", port: 5432, username: "swarm", password: "swarm", database: "swarm", tls: .disable))
         let running = Task { await client.run() }
         defer { running.cancel() }
         let store = PostgresStore(client)

@@ -58,7 +58,7 @@ struct History {
     func read(_ call: Call, changesMade: Int) -> Result? {
         for event in (byStep[call.step] ?? []).reversed() where changes.count(where: { $0 < event.id }) == changesMade {
             switch event.fact {
-            case .returned(let value, call.fingerprint, _): return .returned(value, event: event.id)
+            case .returned(let value, let made, _) where made.fingerprint == call.fingerprint: return .returned(value, event: event.id)
             case .failed(let why, call.fingerprint) where event.id > lastRetry: return .failed(why)
             default: continue
             }
@@ -69,7 +69,7 @@ struct History {
     func change(_ call: Call) -> Change? {
         for event in (byStep[call.step] ?? []).reversed() {
             switch event.fact {
-            case .returned(let value, call.fingerprint, _): return .returned(value, event: event.id)
+            case .returned(let value, let made, _) where made.fingerprint == call.fingerprint: return .returned(value, event: event.id)
             case .failed(let why, call.fingerprint): return event.id > lastRetry ? .failed(why) : nil
             case .didNotHappen(call.fingerprint): return nil
             case .began(let begun) where begun.fingerprint == call.fingerprint: return .cutOff

@@ -148,11 +148,11 @@ extension World {
                 if case .settle = work {
                     guard let settle = tool.settle else { return .stop(nil) }
                     guard let value = try await settle(call.input, context) else { return .saved(work, .didNotHappen(call: call.fingerprint)) }
-                    return .saved(work, .returned(value, call: call.fingerprint, change: true))
+                    return .saved(work, .returned(value, call: call, change: true))
                 }
                 let value = try await tool.run(call.input, context)
                 let isChange = if case .change = work { true } else { false }
-                return .saved(work, .returned(value, call: call.fingerprint, change: isChange))
+                return .saved(work, .returned(value, call: call, change: isChange))
             } catch is CancellationError {
                 return .stop(.stopped("Cancelled", retryAt: nil))
             } catch is OutcomeUnknown {

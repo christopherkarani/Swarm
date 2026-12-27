@@ -15,6 +15,7 @@ public struct Claude: Model {
     private let apiKey: String
     private let effort: String?
     private let maxTokens: Int
+    private let canFallBack: Bool
     private let url: URL
     private let transport: Transport
 
@@ -22,22 +23,20 @@ public struct Claude: Model {
     ///   - model: A model id from Anthropic's documentation. The default needs 30-day data retention.
     ///   - effort: How hard it works: `low`, `medium`, `high`, `xhigh` or `max`. Nil uses the model's default.
     ///   - maxTokens: The longest reply, including its thinking.
+    ///   - fallback: Newer models can decline a harmless request by mistake. If true, Anthropic may then answer
+    ///     with another Claude model.
     public init(
-        apiKey: String, model: String = "claude-opus-5-6", effort: String? = nil, maxTokens: Int = 16000,
+        apiKey: String, model: String = "claude-opus-5-6", effort: String? = nil, maxTokens: Int = 16000, fallback: Bool = true,
         url: URL = URL(string: "https://api.anthropic.com/v1/messages")!, transport: Transport? = nil
     ) {
         self.apiKey = apiKey
         self.model = model
         self.effort = effort
         self.maxTokens = maxTokens
+        // Only these models take the setting.
+        canFallBack = fallback && ["claude-opus-5", "claude-fable-5-", "claude-sonnet-5-5", "claude-sonnet-5-6"].contains { model.hasPrefix($0) }
         self.url = url
         self.transport = transport ?? HTTP.session
-    }
-
-    /// Newer models can decline a harmless request by mistake. For these, Anthropic can pass the same
-    /// request to another Claude model.
-    private var canFallBack: Bool {
-        ["claude-opus-5", "claude-fable-5-", "claude-sonnet-5-5", "claude-sonnet-5-6"].contains { model.hasPrefix($0) }
     }
 
     public func reply(to request: ModelRequest) async throws -> ModelReply {

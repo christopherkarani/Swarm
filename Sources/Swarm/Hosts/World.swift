@@ -146,9 +146,14 @@ public struct World: Sendable {
     /// - Parameter id: Give your own, such as the id of the request, so that a request sent twice makes one run.
     @discardableResult
     public func create<Input, Output>(_ agent: Agent<Input, Output>, _ input: Input, for person: Person, id: String? = nil) async throws -> String {
+        try await create(agent.blueprint, Value(encoding: input), for: person, id: id)
+    }
+
+    package func create(_ agent: Blueprint, _ input: Value, for person: Person, id: String? = nil) async throws -> String {
         let problems = check(agent)
         if !problems.isEmpty { throw Problems(problems) }
-        let run = try SavedRun(id: id ?? UUID().uuidString.lowercased(), person: person, agent: agent.blueprint, input: Value(encoding: input), startedAt: Date())
+        if let problem = agent.takes.mismatch(input) { throw Failure(problem: "Wrong input for \(agent.name): \(problem)", fix: "Give a \(agent.takes.name)") }
+        let run = SavedRun(id: id ?? UUID().uuidString.lowercased(), person: person, agent: agent, input: input, startedAt: Date())
         try await store.create(run)
         return run.id
     }
@@ -198,7 +203,7 @@ public struct World: Sendable {
             var events = [Event(saved, .answered(answer, question: question, by: person))]
             if open.kind == .didItHappen, let call = open.changes.first {
                 let fact: Event.Fact = answer == .yes
-                    ? .returned(.null, call: call.fingerprint, change: true)
+                    ? .returned(.null, call: call, change: true)
                     : .didNotHappen(call: call.fingerprint)
                 events.append(Event(saved, fact, at: call.step, line: call.line, offset: 1))
             }

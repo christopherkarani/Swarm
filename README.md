@@ -1,269 +1,57 @@
 # Swarm
 
-### Build production AI agents in Swift.
+Agents in Swift that you can read, check and run anywhere: in an iPhone app, on a Mac or on a Linux server.
 
-Swarm is a Swift-native agent runtime for type-safe tools, on-device Apple
-Foundation Models, composable workflows, memory, guardrails, and streaming.
-Build for iOS, macOS, and Linux with the same agent loop.
-
-[![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://swift.org)
-[![Platforms](https://img.shields.io/badge/Platforms-iOS%2026%2B%20%7C%20macOS%2026%2B%20%7C%20Linux-blue.svg)](https://swift.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![SPM](https://img.shields.io/badge/SPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
-
-[Get started](docs/guide/getting-started.md) · [Browse examples](Examples) ·
-[For coding agents](USING_SWARM.md) ·
-[⭐ Star on GitHub](https://github.com/christopherkarani/Swarm)
+> This is the `rewrite` branch. It has nothing in common with 0.7, which is on `main`, and its API will change.
+> See [CHANGELOG.md](CHANGELOG.md) for what is here and what isn't yet.
 
 ```swift
-import Swarm
-
-@Tool("Looks up a stock price")
-struct PriceTool {
-    @Parameter("Ticker symbol") var ticker: String
-
-    func execute() async throws -> String {
-        "AAPL: $182.50"
+public let schoolLetter = #Agent("school_letter", "Puts a letter's dates on the calendar.") { (text: String) in
+    let letter = try await ask("Read this school letter.", about: text, as: Letter.self)
+    for date in letter.dates {
+        if let clash = try await findClash(date.day) {
+            try await textSam("\(date.title) is on the same day as \(clash)")
+        }
+        try await addEvent(date)
     }
+    return letter.dates.count
 }
-
-let agent = try Agent(
-    "Answer finance questions using available tools.",
-    configuration: .default.name("Analyst"),
-    inferenceProvider: .foundationModels()
-) {
-    PriceTool()
-}
-
-let result = try await agent.run("What is AAPL trading at?")
-print(result.output)
 ```
 
-The example uses Apple Foundation Models on supported devices. Use an
-OpenAI-compatible provider, Ollama, a mock provider, or the deterministic
-examples when Foundation Models is unavailable.
+This is ordinary Swift, checked by the compiler, and then kept as data. That is what makes the rest possible:
 
-## Install
+- **It stops before it changes anything** and shows every change it is about to make, in one list. After a yes it
+  makes exactly those.
+- **It survives.** Every step is saved. If the app or server dies, the run carries on where it was, on any machine,
+  and a change is never made twice. If nobody can know whether a change was made, it asks.
+- **You know what it can do before it runs**: what it changes, what it reads, and what leaves the device. Results
+  marked private can't reach a cloud model.
+- **It runs anywhere.** An agent names tools and kinds of model. Each app or server supplies its own.
+- **It can be explained and replayed.** `why` shows only what led to a change. `replay` runs your edited agent
+  against yesterday's run.
+- **Coding agents can write it.** One page to read, one `check` command, and compiler errors that say what to
+  write instead.
 
-Add Swarm with Swift Package Manager:
+## Start
 
-```swift
-dependencies: [
-    .package(
-        url: "https://github.com/christopherkarani/Swarm.git",
-        from: "0.6.6"
-    )
-]
+```sh
+git clone -b rewrite https://github.com/christopherkarani/Swarm && cd Swarm
+swift run swarm-cli new MyAgents
+cd MyAgents && swift run agents check && swift test
 ```
 
-The default package is lean: core Swarm, Foundation Models, and macros.
-Lean resolve pins **swift-syntax** (via the default-on Macros trait) and
-**swift-log** only — not the MCP Swift SDK or OpenTelemetry. Add traits for
-optional surfaces:
+Then read [USING_SWARM.md](USING_SWARM.md). It is one page, for people and for coding agents.
+[Examples/SchoolLetter](Examples/SchoolLetter) runs the agent above on Linux with Claude and Postgres.
 
-```swift
-// Workflows that checkpoint and resume (0.7.0; in 0.6 use Integrations)
-.package(
-    url: "https://github.com/christopherkarani/Swarm.git",
-    branch: "main",
-    traits: ["Durable"]
-)
-
-// ContextCore/Wax memory, Membrane, web helpers. Includes Durable.
-.package(
-    url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
-    traits: ["Integrations"]
-)
-
-// MCP server adapter (SwarmMCP + MCP Swift SDK). Also enables Macros.
-.package(
-    url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
-    traits: ["MCP"]
-)
-
-// OpenTelemetry wrappers (SwarmOpenTelemetry). Also enables Macros.
-.package(
-    url: "https://github.com/christopherkarani/Swarm.git",
-    from: "0.6.6",
-    traits: ["OpenTelemetry"]
-)
-```
-
-Macros are enabled by default. If you want a macro-free build, use
-`traits: []` and define tools with `FunctionTool`. Specifying traits replaces
-defaults, so combine as needed — for example
-`traits: ["Integrations", "MCP", "OpenTelemetry"]`.
-
-## Why Swarm
-
-Swarm uses Swift 6.2 strict concurrency, so values crossing actor boundaries
-must pass compiler checks.
-
-Apple Foundation Models gives supported devices an on-device inference path.
-When you need a local HTTP model or a cloud API, the same agent loop works with
-Ollama, LM Studio, OpenAI-compatible providers, or your own provider.
-
-The `@Tool` macro generates tool schemas from Swift types at compile time.
-`FunctionTool` is available when you do not want macros.
-
-`Workflow` lets you chain, parallelize, route, repeat, and time out agent work.
-`Job` is the other composition tool: a shared notes box and helpers that each
-get their own brief, including when you only know how many helpers you need
-after an earlier step.
-
-| Need | Use |
-| --- | --- |
-| Last agent's answer becomes the next agent's input | `Workflow` |
-| Shared notes, different briefs, N decided after a step | `Job` |
-
-Job-as-product adds tasks with an expected-output contract
-(`JobTask`), results keyed by task name plus a merged summary
-(`Job.run(_:tasks:merge:observer:)`), observer forwarding into helpers,
-and a manager-delegation recipe (`Job.delegate`, where a manager drafts
-briefs from notes before one fan-out). See
-[Job as Product](docs/guide/job-as-product.md).
-
-Add memory, guardrails, retries, fallbacks, streaming, tracing, MCP, and
-optional checkpoint/resume as your application grows.
-
-## Build a workflow
-
-Agents compose into sequential, parallel, and routed workflows:
-
-```swift
-let researcher = try Agent(
-    "Research the topic and extract key facts.",
-    inferenceProvider: .foundationModels()
-)
-
-let writer = try Agent(
-    "Write a concise summary from the research.",
-    inferenceProvider: .foundationModels()
-)
-
-let result = try await Workflow()
-    .step(researcher)
-    .step(writer)
-    .run("Latest advances in on-device ML")
-```
-
-For fan-out and routing:
-
-```swift
-let result = try await Workflow()
-    .parallel([bullAgent, bearAgent, analystAgent], merge: .structured)
-    .run("Evaluate Apple's Q4 earnings.")
-
-let routed = try await Workflow()
-    .route { input in
-        input.contains("$") ? mathAgent : generalAgent
-    }
-    .run("What is 15% of $240?")
-```
-
-## Providers
-
-Every agent uses a pluggable `InferenceProvider`. The agent loop stays the
-same when you change models or deployment environments. Set a process-wide
-default with `await Swarm.configure(provider:)` when you do not want to pass
-a provider on every agent.
-
-| Provider | Use it when |
+| Library | For |
 |---|---|
-| Apple Foundation Models | You want on-device inference, OS 27 PCC via `.privateCloudCompute()`, image attachments, native profile sessions, owned-loop `reasoningLevel`, Swarm profile history seeded onto `Transcript`, or capture `Transcript` rehydration |
-| Ollama or LM Studio | You want a local HTTP model for development or private deployments |
-| OpenAI, Azure, or OpenRouter | You want a cloud model through an OpenAI-compatible API |
-| Custom provider | You need another model backend or an internal service |
+| `Swarm` | Writing and running agents. Needs only Foundation |
+| `SwarmTesting` | Tests with scripted models and recorded tools |
+| `SwarmServer` | Several servers sharing runs through Postgres, and clean shutdown |
+| `SwarmCommands` | `check`, `run`, `why`, `replay` and an MCP server for your agents |
 
-```swift
-let local = try Agent(
-    "Be helpful.",
-    inferenceProvider: .openAICompatible(.ollama(model: "llama3.2"))
-)
-```
+It is tested with Swift 6.4 on Linux. On Apple platforms it needs iOS 27 or macOS 27.
 
-See [Remote Providers](docs/guide/remote-providers.md) for configuration and
-privacy details.
+## License
 
-## Examples
-
-Copy a complete example, or run one in deterministic demo mode without API
-keys or Apple Intelligence:
-
-| Example | Shows |
-|---|---|
-| [`OnDeviceChat`](Examples/OnDeviceChat) | Tools, streaming, and multi-turn conversation |
-| [`MultiAgentPipeline`](Examples/MultiAgentPipeline) | Sequential and parallel workflows plus checkpoint/resume |
-| [`WaxChat`](Examples/WaxChat) | Durable memory and web search with Integrations |
-| [`CodeReviewer`](Examples/CodeReviewer) | A small CLI built on Swarm |
-| [`ChatScreen`](Examples/ChatScreen) | A SwiftUI chat for iOS and macOS, with Stop, Try again and history |
-
-```bash
-cd Examples/OnDeviceChat
-swift run OnDeviceChat --demo
-```
-
-## More capabilities
-
-| Capability | What it does |
-|---|---|
-| Conversation and memory | Preserve multi-turn state with `Conversation`; choose conversation, sliding-window, vector, summary, or hybrid memory. Sessions snapshot to portable JSON or `FileSession` files. |
-| Resilience | Retry with backoff and `Retry-After`, circuit breakers, rate limits, `FailoverProvider` chains, and tool-loop detection. |
-| Guardrails | Validate inputs, outputs, and tool arguments before they reach your application. |
-| Streaming | Observe lifecycle, tool, thinking, and output events through `AsyncThrowingStream`. With Apple Foundation Models, an agent that has tools gets its answer in one piece. |
-| Durable execution | Checkpoint workflow progress and resume after a process restart when the `Durable` trait is enabled. Approval-required tools pause for human review. |
-| Tool approval | Ask the user before a tool that sends, buys or deletes something runs, with `withToolApproval(_:)`. |
-| MCP | Discover and bridge Model Context Protocol tools. |
-| Observability | Export agent and inference traces with OpenTelemetry or Swift logging. |
-
-## Requirements
-
-| Platform | Minimum |
-|---|---|
-| Swift | 6.2+ |
-| iOS / macOS / tvOS | 26.0+ |
-| Linux | Ubuntu 22.04+ with Swift 6.2 |
-| Xcode (to build for Apple platforms) | 27, for the OS 27 SDK |
-
-Foundation Models and some platform integrations are Apple-only. The
-Integrations memory/Membrane stack builds on Linux with portable CPU/hash
-backends (Metal/CoreML/MetalANNS accelerate on Apple). On Linux, Integrations
-also needs the lz4 and zlib headers (`apt-get install liblz4-dev zlib1g-dev`
-on Ubuntu).
-The default Swarm graph is CI-tested on Ubuntu with Swift 6.2. Apple-only features such as Foundation Models, SwiftData, OSLog, and some built-in tool behavior are unavailable or different on Linux; use an OpenAI-compatible provider, inject a mock, or run the deterministic examples.
-
-## Documentation
-
-| Guide | Covers |
-|---|---|
-| [Using Swarm in an app](USING_SWARM.md) | One page for developers and coding agents: a chat, a tool, a test and common mistakes |
-| [Getting Started](docs/guide/getting-started.md) | Installation and first agent |
-| [Why Swarm?](docs/guide/why-swarm.md) | Design choices and architecture |
-| [Remote Providers](docs/guide/remote-providers.md) | OpenAI, Azure, OpenRouter, Ollama, and LM Studio |
-| [Secret Storage](docs/guide/secret-storage.md) | Keychain-backed API keys, redaction, checkpoint file permissions |
-| [Foundation Models](docs/guide/foundation-models.md) | Capture and native session modes |
-| [Voice](docs/guide/voice.md) | Turn-based `VoiceSession` around an existing Agent |
-| [Durable Execution](docs/guide/durable-execution.md) | Checkpoint and resume semantics, run inspection, fork-from-checkpoint, tool approvals |
-| [OpenTelemetry Tracing](docs/guide/opentelemetry-tracing.md) | Traces and propagation |
-| [Front-Facing API](docs/reference/front-facing-api.md) | Public API overview |
-| [API Catalog](docs/reference/api-catalog.md) | Complete symbol reference |
-
-## Contributing
-
-```bash
-./scripts/ci/lean-build-test.sh
-swiftformat Sources Tests --lint --config .swiftformat
-```
-
-All public types are expected to be `Sendable`. Bug reports and feature
-requests belong in [GitHub Issues](https://github.com/christopherkarani/Swarm/issues).
-
-If Swarm helps you ship, [star the repository](https://github.com/christopherkarani/Swarm)
-and share what you built.
-
-## Community and license
-
-[Discussions](https://github.com/christopherkarani/Swarm/discussions) ·
-[@ckarani7](https://x.com/ckarani7) · [MIT License](LICENSE)
+MIT. See [LICENSE](LICENSE).

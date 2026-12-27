@@ -12,7 +12,7 @@ import Foundation
 ///     public var summary: String
 /// }
 /// ```
-public protocol Generable: Codable, Sendable {
+public protocol Generable: Codable, Hashable, Sendable {
     static var shape: Shape { get }
 }
 

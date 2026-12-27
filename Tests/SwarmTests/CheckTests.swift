@@ -66,7 +66,7 @@ private func world(_ reach: Reach, mayReach: Reach? = nil) -> World {
         }
         var run = SavedRun(id: "r", person: .owner, agent: agent.blueprint, input: "Tue", startedAt: .now)
         guard case .perform(let work) = next(run, world(.internet).rules), case .read(let call)? = work.first else { Issue.record("no read"); return }
-        run.events.append(Event(run, .returned("72 bpm", call: call.fingerprint, change: false), at: call.step))
+        run.events.append(Event(run, .returned("72 bpm", call: call, change: false), at: call.step))
         guard case .fail(let failure) = next(run, world(.internet).rules) else { Issue.record("it leaked"); return }
         #expect(failure.problem.contains("sends this to the internet"))
     }

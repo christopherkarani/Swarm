@@ -104,7 +104,7 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
         case replied(ModelReply, request: Fingerprint)
         /// Saved before a change is made, so a crash can't hide it.
         case began(Call)
-        case returned(Value, call: Fingerprint, change: Bool)
+        case returned(Value, call: Call, change: Bool)
         case failed(String, call: Fingerprint)
         /// A change that was cut off turned out not to have been made.
         case didNotHappen(call: Fingerprint)
@@ -172,6 +172,14 @@ public struct SavedRun: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+extension SavedRun {
+    package static func copy(_ run: SavedRun, events: [Event]) -> SavedRun {
+        var copy = run
+        copy.events = events
+        return copy
+    }
+}
+
 /// A run with its output type.
 public struct Run<Output: Generable>: Sendable, Identifiable {
     public let saved: SavedRun
@@ -193,8 +201,6 @@ public struct Run<Output: Generable>: Sendable, Identifiable {
 
     /// Every change this run made, in order.
     public var changes: [Call] {
-        let done = Set(events.compactMap { if case .returned(_, let call, true) = $0.fact { call } else { nil } })
-        return events.compactMap { if case .began(let call) = $0.fact, done.contains(call.fingerprint) { call } else { nil } }
-            .reduce(into: []) { all, call in if !all.contains(where: { $0.fingerprint == call.fingerprint }) { all.append(call) } }
+        events.compactMap { if case .returned(_, let call, true) = $0.fact { call } else { nil } }
     }
 }

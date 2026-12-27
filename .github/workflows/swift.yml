@@ -1,0 +1,46 @@
+name: Swift CI
+
+on:
+  push:
+    branches: ["main", "rewrite"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Build & Test (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.4.0-noble
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: swarm
+          POSTGRES_PASSWORD: swarm
+        options: --health-cmd "pg_isready -U swarm" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --build-tests
+      - name: Tests
+        run: swift test --skip-build
+        env:
+          SWARM_TEST_POSTGRES: "1"
+          POSTGRES_HOST: postgres
+      - name: Compiler messages
+        run: scripts/ci/check-mistakes.sh
+      - name: Server example
+        run: |
+          apt-get update -q && apt-get install -yq python3
+          (cd Examples/SchoolLetter && swift test)
+          scripts/ci/check-server-example.sh
+        env:
+          POSTGRES_HOST: postgres

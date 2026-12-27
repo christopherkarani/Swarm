@@ -83,7 +83,11 @@ public macro Agent<Input: Generable, Output: Generable>(
     _ name: String, _ about: String = "", _ body: (Input) async throws -> Output
 ) -> Agent<Input, Output> = #externalMacro(module: "SwarmMacros", type: "AgentMacro")
 
+/// The same for an agent that gives nothing back.
+///
+/// `Ignored` is always `Void` in practice. Spelling out `Void` would make a body that ends in a `switch` whose
+/// cases are all calls ambiguous, because then neither macro is the more specific one.
 @freestanding(expression)
-public macro Agent<Input: Generable>(
-    _ name: String, _ about: String = "", _ body: (Input) async throws -> Void
+public macro Agent<Input: Generable, Ignored>(
+    _ name: String, _ about: String = "", _ body: (Input) async throws -> Ignored
 ) -> Agent<Input, Nothing> = #externalMacro(module: "SwarmMacros", type: "AgentMacro")

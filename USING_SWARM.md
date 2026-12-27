@@ -1,0 +1,162 @@
+# Using Swarm
+
+This page is all you need to write an agent. It is for people and for coding agents.
+
+An **agent** is a list of steps written as ordinary Swift. A **tool** is a promise about something the
+agent can do, with no code in it. A **World** is one place the agent runs: an app, a server or a test. It
+supplies the models and the code behind each tool. A **run** is one use of an agent, saved after every step.
+
+## A whole agent
+
+```swift
+import Swarm
+
+@Generable public struct Letter {
+    /// Every date the letter mentions.
+    public var dates: [SchoolDate]
+    public var summary: String
+}
+
+@Generable public struct SchoolDate {
+    public var title: String
+    /// Such as 2027-01-31.
+    public var day: String
+}
+
+public let findClash = Tool<String, String?>("find_clash", "What is already on one day.", does: .reads, sends: .nowhere)
+public let addEvent = Tool<SchoolDate, Nothing>("add_event", "Adds one calendar event.", does: .changes, sends: .nowhere)
+public let textSam = Tool<String, Nothing>("text_sam", "Texts Sam.", does: .changes, sends: .internet)
+
+public let schoolLetter = #Agent("school_letter", "Puts a letter's dates on the calendar.") { (text: String) in
+    let letter = try await ask("Read this school letter.", about: text, as: Letter.self)
+    for date in letter.dates {
+        if let clash = try await findClash(date.day) {
+            try await textSam("\(date.title) is on the same day as \(clash)")
+        }
+        try await addEvent(date)
+    }
+    return letter.dates.count
+}
+```
+
+```swift
+let world = World("server", models: [.standard: Claude(apiKey: key)], store: store)
+    .providing(findClash) { day in try await calendar.clash(on: day) }
+    .providing(addEvent) { date in try await calendar.add(date); return Nothing() }
+    .providing(textSam) { text in try await sms.send(text); return Nothing() }
+
+var run = try await world.start(schoolLetter, text)
+if let question = run.question {          // Every change it is about to make, in one list.
+    show(question.changes)
+    run = try await world.approve(run)    // Makes exactly those changes.
+}
+print(run.output)                         // Int?
+```
+
+## What a step can be
+
+| Write | For |
+|---|---|
+| `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
+| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String` |
+| `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
+| `try await otherAgent(input)` | Another agent as one step |
+| `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
+| `try await improve(draft, atMost: 3) { draft in … }` | Rework a value. Return the new one, or `nil` to keep it |
+| `try await attempt { … } otherwise: { … }` | Fall back when a tool, a model or a `require` fails |
+| `try require(condition, "why")` | Stop here, or fall to `otherwise` |
+
+Inside a step you can use fields, `list[0]`, `.count`, `.isEmpty`, `.first`, `.last`, string interpolation,
+`== != < > <= >= && || ! ?? + - *`, `a ? b : c`, constants from outside, and `Type(field: value)` with every
+field written out.
+
+You can't use `var`, `while`, methods, closures such as `.map`, computed properties, `do`/`catch`, `print` or
+ordinary functions, because every step is saved as data. **Put that work in a tool.** The compiler names each of
+these and says what to write.
+
+`by:` picks a kind of model: `.small` for quick sorting, `.standard`, or `.careful` for hard judgement. The World
+says which model each one is.
+
+Prefer plain steps to `pursue`. Use `pursue` only when you can't know the order of the work in advance.
+
+## Types
+
+- `@Generable` goes on a struct, or on `enum Kind: String` with plain cases. Write `Kind.bill` as `.bill`.
+- `///` comments on fields are what the model reads. Use them to say what a field should hold.
+- Built in: `String`, `Int`, `Double`, `Bool`, `Date`, `URL`, `Image`, lists, optionals and `Nothing`.
+- Make a field optional when the answer may be missing. A model fills in a required field even if it has to guess.
+
+## Tools
+
+- `does: .changes` if anything outside the run is different afterwards: adding, sending, deleting, paying.
+- `sends: .internet` if the input leaves this device or server, even for a search.
+- `resultMayReach: .nowhere` for private results. They then can't reach a cloud model, and `check` proves it.
+- A change should throw only when it was certainly not made. After a timeout, throw `OutcomeUnknown()`.
+- Pass `happened:` to `providing` if you can look up whether a change was made. A crash in the middle of it then
+  settles itself. Without it, a person is asked.
+- For services with idempotency keys: `.providing(pay) { bill, context in … context.key … }`. `context.person`
+  is who the run is for.
+
+## Rules of a World
+
+- Changes ask first. `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read.
+- The input and results may go where the World's own models are, and nowhere else. `mayReach:` changes that.
+- `world.check(agent)` returns every problem with its line and fix. `start` runs it for you.
+- `world.facts(agent)` says what an agent can change, read and send, before it runs.
+
+## Test without a model
+
+```swift
+let log = ToolLog()
+let model = Scripted([.answer(Letter(dates: [SchoolDate(title: "Trip", day: "2027-01-31")], summary: "A trip"))])
+let world = World("test", models: [.standard: model])
+    .faking(findClash, log, returning: nil).faking(addEvent, log).faking(textSam, log)
+
+let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
+#expect(run.output == 1)
+#expect(await log.inputs(of: addEvent).map(\.title) == ["Trip"])
+```
+
+Use `Scripted { request in … }` to decide by `request.prompt`. In `pursue`, `.call(tool, input)` makes the model
+use a tool. One `Scripted` can serve several roles.
+
+## Commands
+
+`swift run swarm-cli new MyAgents` makes a package with an agent, a test and these commands. They print JSON.
+
+| Command | What it does |
+|---|---|
+| `swift run agents check` | Problems, with line and fix, and what each agent can do |
+| `swift run agents run <agent> '<input>' --scripted '{"replies": […], "tools": {"find_clash": [null]}}'` | A run that touches nothing real |
+| `swift run agents run <agent> '<input>'` | A real run |
+| `swift run agents why <run> [event]` | Only what led to the end, or to one event |
+| `swift run agents show <run>` | Everything that happened |
+| `swift run agents replay <run>` | What your edited agent would have done in that run |
+| `swift run agents mcp` | The same, as MCP tools |
+
+To fix a bad run: `why`, edit, `check`, `replay`, then add a test with the same replies.
+
+## On a server
+
+```swift
+import SwarmServer
+
+let store = PostgresStore(client)                       // a PostgresClient from PostgresNIO
+try await store.prepare()
+let world = World("server", models: …, store: store).providing(…)
+
+// When a request comes in. The same id twice makes one run.
+let id = try await world.create(schoolLetter, text, for: Person(user.id), id: request.id)
+// What someone has to decide, and their answer.
+let questions = try await world.questions(for: Person(user.id))
+try await world.answer(question.id, .yes, by: Person(user.id))   // .accepted, .stale or .notAllowed
+// In every server process. Returns after SIGTERM, with every run saved.
+try await Worker(world).run()
+```
+
+A server that dies loses nothing: another one carries its runs on after 30 seconds, and a change that was under
+way is looked up or asked about. It is never just made again. A run keeps the steps it started with, so a deploy
+doesn't change runs under way.
+
+`FileStore(folder)` does the same for several processes on one machine. `OpenAICompatible(url:model:)` connects
+to other services and to models on your own machine.
