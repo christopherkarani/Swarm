@@ -56,7 +56,7 @@ public func collect<Item: Generable, Result: Generable>(_ items: [Item], as type
 public func improve<Thing: Generable>(_ value: Thing, atMost: Int, _ rework: (Thing) async throws -> Thing?) async throws -> Thing { throw OnlyInAgent("improve") }
 
 /// Tries the first steps, and runs the second ones if a tool, a model or a `require` fails.
-/// Changes the first steps already made stay made.
+/// Changes the first steps already made stay made. A person's no isn't a failure: it ends the run.
 ///
 /// `return` gives this value, and doesn't end the agent:
 ///
@@ -67,6 +67,7 @@ public func improve<Thing: Generable>(_ value: Thing, atMost: Int, _ rework: (Th
 public func attempt<Output>(_ steps: () async throws -> Output, otherwise: () async throws -> Output) async throws -> Output { throw OnlyInAgent("attempt") }
 
 /// Tries the first steps. The second ones may return nil.
+@_disfavoredOverload // Without this, steps that already give an optional would give an optional of an optional.
 @discardableResult
 public func attempt<Output: Generable>(_ steps: () async throws -> Output, otherwise: () async throws -> Output?) async throws -> Output? { throw OnlyInAgent("attempt") }
 

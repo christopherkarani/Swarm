@@ -69,6 +69,11 @@ public struct World: Sendable {
         return providing(tool, happened: look, { @Sendable (input: Input, _: Context) in try await body(input) })
     }
 
+    /// Supplies the code behind a tool that takes nothing.
+    public func providing<Output>(_ tool: Tool<Nothing, Output>, _ body: @escaping @Sendable () async throws -> Output) -> World {
+        providing(tool) { @Sendable (_: Nothing) in try await body() }
+    }
+
     /// Supplies the code behind a tool that needs to know the person or the run.
     public func providing<Input, Output>(
         _ tool: Tool<Input, Output>, happened: (@Sendable (Input, Context) async throws -> Output?)? = nil,

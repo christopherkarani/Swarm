@@ -33,7 +33,7 @@ public struct Scripted: Model {
 
     public let reach: Reach
     private let script: Script
-    private let decide: (@Sendable (ModelRequest) throws -> Reply)?
+    private let decide: (@Sendable (ModelRequest) async throws -> Reply)?
 
     /// Gives these replies in order. It stands for a cloud model. For one on the device, add `reach: .nowhere`. Steps that run together may ask in any order: decide by the
     /// request instead when that matters.
@@ -44,7 +44,7 @@ public struct Scripted: Model {
     }
 
     /// Decides each reply from the request.
-    public init(reach: Reach = .internet, _ decide: @escaping @Sendable (ModelRequest) throws -> Reply) {
+    public init(reach: Reach = .internet, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
         self.reach = reach
         script = Script([])
         self.decide = decide
@@ -57,7 +57,7 @@ public struct Scripted: Model {
         let reply: Reply
         if let decide {
             await script.note(request)
-            reply = try decide(request)
+            reply = try await decide(request)
         } else {
             reply = try await script.next(request)
         }

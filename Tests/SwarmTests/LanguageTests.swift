@@ -108,6 +108,18 @@ private func result<Input, Output>(_ agent: Agent<Input, Output>, _ input: Input
         #expect(try world.replay(#require(await world.store.load(done.id)), with: changed).changesNew.map(\.input) == ["Total: 3.5"])
     }
 
+    @Test func aNoIsNotAFailureToWorkAround() async throws {
+        let agent = #Agent("notes") { (text: String) in
+            try await attempt { try await note(text) } otherwise: { try await note("Couldn't write \(text)") }
+        }
+        let log = ToolLog()
+        let world = World("test", models: [:]).faking(note, log)
+        let run = try await world.startAnswering(.no, agent, "a")
+        #expect(run.status == .failed)
+        #expect(run.failure?.problem.contains("said no") == true)
+        #expect(await log.uses.isEmpty)
+    }
+
     @Test func collectsAResultForEachItem() async throws {
         let agent = #Agent("digest") { (pages: [String]) in
             let notes = try await collect(pages, as: Review.self) { page in

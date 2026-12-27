@@ -37,7 +37,7 @@ public struct Commands: Sendable {
         "run <agent> <input JSON> [--person id] [--yes]": "Run it for real. --yes approves everything it asks",
         "run <agent> <input JSON> --scripted <file>": "Run it with written replies and tool results. Touches nothing real and needs no key",
         "show <run>": "Everything that happened in a run",
-        "why <run> [event]": "What led to an event. Without one, to the end of the run",
+        "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
         "answer <question> yes|no [--person id]": "Answer a question and carry on",
         "retry <run>": "Try a failed run again from the step that failed",
@@ -85,7 +85,7 @@ public struct Commands: Sendable {
                 }
                 return try await report(finish(world.create(agent.blueprint, input, for: person), in: world, person, yes))
             case "show": return try await (show(load(word(1, "a run id"))), true)
-            case "why": return try await (why(load(word(1, "a run id")), words.count > 2 ? Int(words[2]) : nil), true)
+            case "why": return try await (why(load(word(1, "a run id")), words.count > 2 ? words[2] : nil), true)
             case "questions": return try await (Value(encoding: world.questions(for: person)), true)
             case "answer":
                 let question = try word(1, "a question id"), answer = try word(2, "yes or no")
@@ -196,14 +196,15 @@ public struct Commands: Sendable {
     private func load(_ id: String) async throws -> SavedRun {
         if let run = try await world.store.load(id) { return run }
         if let run = try await FileStore(folder).load(id) { return run }
-        throw StoreError.notFound(id)
+        let place = (world.store as? FileStore).map { $0.folder.path } ?? "\(world.name)'s store"
+        throw Failure(problem: "There is no run called \(id) in \(place) or \(folder.path)", fix: "Check the store that main.swift gives the World")
     }
 
     private func report(_ run: SavedRun) -> (Value, Bool) {
         var fields: [String: Value] = ["run": .string(run.id), "agent": .string(run.agent.name), "status": .string(run.status.rawValue)]
         let changes: [Value] = run.events.compactMap { event in
             guard case .returned(_, let call, true) = event.fact else { return nil }
-            return ["line": .int(call.line), "tool": .string(call.tool), "input": call.input]
+            return ["event": .int(event.id), "line": .int(call.line), "tool": .string(call.tool), "input": call.input]
         }
         fields["changes made"] = .list(changes)
         switch run.events.last?.fact {
@@ -225,13 +226,19 @@ public struct Commands: Sendable {
         ["run": .string(run.id), "agent": .string(run.agent.name), "status": .string(run.status.rawValue), "events": .list(run.events.map { explain($0, run) })]
     }
 
-    private func why(_ run: SavedRun, _ id: Int?) throws -> Value {
-        guard let end = id ?? run.events.last?.id, run.events.indices.contains(end) else { throw Failure(problem: "Run \(run.id) has no event \(id ?? 0)", fix: "Use 0 to \(run.events.count - 1)") }
-        var wanted: Set<Int> = [end], open = [end]
+    private func why(_ run: SavedRun, _ target: String?) throws -> Value {
+        var ends = [run.events.count - 1]
+        if let target {
+            ends = Int(target).map { [$0] } ?? run.events.filter { if case .returned(_, let call, _) = $0.fact { call.tool == target } else { false } }.map(\.id)
+        }
+        guard !ends.isEmpty, ends.allSatisfy(run.events.indices.contains) else {
+            throw Failure(problem: "Run \(run.id) has no event \(target ?? "")", fix: "Use 0 to \(run.events.count - 1), or the name of a tool it used")
+        }
+        var wanted = Set(ends), open = ends
         while let next = open.popLast() {
             var causes = run.events[next].madeFrom
             // A failure doesn't say what it came from, so show what happened just before it.
-            if causes.isEmpty, next == end, next > 0 { causes = [next - 1] }
+            if causes.isEmpty, ends.contains(next), next > 0 { causes = [next - 1] }
             for cause in causes where wanted.insert(cause).inserted { open.append(cause) }
         }
         return ["run": .string(run.id), "because": .list(wanted.sorted().map { explain(run.events[$0], run) })]

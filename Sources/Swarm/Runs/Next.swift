@@ -58,6 +58,8 @@ private struct Walk {
     var cutOff: Call?
     /// Whether something after a held change couldn't be worked out.
     var isPartial = false
+    /// Whether the failure under way is a person's no. Nothing works around that, except a model in `pursue`.
+    var saidNo = false
     /// What decided that these steps run at all.
     var reason = Tracked(value: .null)
 
@@ -266,7 +268,7 @@ private struct Walk {
         case .attempt(let first, let second, let name, _):
             var inner = locals
             let flow = walk(first, "\(id).try.", &inner)
-            guard case .failed = flow else { return finish(flow, as: name, &locals) }
+            guard case .failed = flow, !saidNo else { return finish(flow, as: name, &locals) }
             inner = locals
             return finish(walk(second, "\(id).otherwise.", &inner), as: name, &locals)
         }
@@ -359,7 +361,9 @@ private struct Walk {
                     } else {
                         isWaiting = true
                     }
-                case .failed(let failure): answer(failure.problem, error: true)
+                case .failed(let failure):
+                    saidNo = false
+                    answer(failure.problem, error: true)
                 case .unknown: isWaiting = true
                 case .blocked: return .blocked
                 }
@@ -414,7 +418,9 @@ private struct Walk {
             guard pending.isEmpty, held.isEmpty else { return .blocked }
             if rules.canSettle.contains(contract.name) { pending = [.settle(call)] } else { cutOff = call }
             return .blocked
-        case .declined: return .failed(Failure(line: call.line, problem: "\(run.person) said no to \(contract.name)"))
+        case .declined:
+            saidNo = true
+            return .failed(Failure(line: call.line, problem: "\(run.person) said no to \(contract.name)"))
         case nil: break
         }
         guard pending.isEmpty else {

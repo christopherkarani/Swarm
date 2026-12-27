@@ -15,9 +15,9 @@ public struct FileStore: RunStore {
     }
 
     public let folder: URL
+    /// - Parameter folder: Made when the first run is saved.
     public init(_ folder: URL) throws {
         self.folder = folder
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     private func path(_ id: String) throws -> URL {
@@ -30,7 +30,7 @@ public struct FileStore: RunStore {
         guard !FileManager.default.fileExists(atPath: place.path) else { throw StoreError.alreadyExists(run.id) }
         // Built beside its final place and then renamed, so nobody sees half a run.
         let draft = folder.appendingPathComponent(".\(run.id)-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: draft, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: draft, withIntermediateDirectories: true)
         do {
             try write(Value.encoder.encode(run), to: draft.appendingPathComponent("run.json"))
             try write(Data(), to: draft.appendingPathComponent("events.jsonl"))

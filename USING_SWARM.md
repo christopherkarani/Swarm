@@ -64,7 +64,7 @@ print(run.output)                         // Int?
 | `try await otherAgent(input)` | Another agent as one step |
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
 | `let xs = try await collect(list) { item in … return x }` | The same steps for each item. Gives the results in order. To leave some out, write `collect(list, as: T.self)` and return `nil` |
-| `try await improve(draft, atMost: 3) { draft in … }` | Rework a value up to 3 times. Return the new one, or `nil` to keep it |
+| `try await improve(draft, atMost: 3) { draft in … }` | Rework a value up to 3 times. Return the new one, or `nil` to keep it. The third version isn't looked at again |
 | `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails |
 | `try require(condition, "why")` | Stop here, or fall to `otherwise` |
 
@@ -91,6 +91,8 @@ says which model each one is.
 
 Prefer plain steps to `pursue`. Use `pursue` only when you can't know the order of the work in advance.
 
+An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs several values takes a `@Generable` struct.
+
 ## Types
 
 - `@Generable` goes on a struct, or on `enum Kind: String` with plain cases. Write `Kind.bill` as `.bill`.
@@ -111,7 +113,7 @@ Prefer plain steps to `pursue`. Use `pursue` only when you can't know the order 
 
 ## Rules of a World
 
-- Changes ask first, and run one at a time. After a no, the run ends without them, unless `attempt` catches it.
+- Changes ask first, and run one at a time. After a no, the run ends without them. `attempt` doesn't catch a no.
   `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read.
 - The input and results may go where the World's own models are, and nowhere else. `mayReach:` changes that.
 - `world.check(agent)` returns every problem with its line and fix. `start` runs it for you.
@@ -120,6 +122,9 @@ Prefer plain steps to `pursue`. Use `pursue` only when you can't know the order 
 ## Test without a model
 
 ```swift
+import SwarmTesting
+import Testing
+
 let log = ToolLog()
 let model = Scripted([.answer(Letter(dates: [SchoolDate(title: "Trip", day: "2027-01-31")], summary: "A trip"))])
 let world = World("test", models: [.standard: model])
@@ -146,7 +151,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents check` | Problems, with line and fix, and what each agent can do |
 | `swift run agents run <agent> '<input>' --scripted '{"replies": […], "tools": {"find_clash": [null]}}'` | A run that touches nothing real |
 | `swift run agents run <agent> '<input>'` | A real run |
-| `swift run agents why <run> [event]` | Only what led to the end, or to one event |
+| `swift run agents why <run> [event or tool]` | Only what led to the end, to one event, or to each use of a tool |
 | `swift run agents show <run>` | Everything that happened |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
 | `swift run agents mcp` | The same, as MCP tools |

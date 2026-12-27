@@ -61,7 +61,7 @@ extension Commands {
                 "script": ["type": "object", "description": "{\"replies\": [one JSON value per model reply, or {\"use\": [{\"tool\": …, \"input\": …}]}], \"tools\": {\"tool_name\": [results in order]}}"],
             ], ["agent", "input", "script"]),
             tool("swarm_show", "List everything that happened in a run.", ["run": run], ["run"]),
-            tool("swarm_why", "Show only what led to one event, or to the end of the run.", ["run": run, "event": ["type": "integer"]], ["run"]),
+            tool("swarm_why", "Show only what led to one event, to each use of a tool, or to the end of the run.", ["run": run, "event": ["type": "string", "description": "An event number or the name of a tool"]], ["run"]),
             tool("swarm_replay", "Compare a saved run with what the agent, as it is written now, would have done.", ["run": run, "agent": agent], ["run"]),
         ]
     }()
