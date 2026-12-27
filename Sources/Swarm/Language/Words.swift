@@ -26,6 +26,23 @@ public func pursue(
     _ goal: String, about: (some Generable)? = Nothing?.none, with tools: [any AnyTool], atMost: Int, by role: Role = .standard
 ) async throws -> String { throw OnlyInAgent("pursue") }
 
+/// Does the same steps for every item and returns the results in order.
+///
+/// To leave items out, say what comes back with `as:`, and return nil:
+///
+/// ```swift
+/// let summaries = try await collect(pages, as: Summary.self) { page in
+///     let summary = try await ask("Summarize this page.", about: page, as: Summary.self)
+///     return summary.isUseful ? summary : nil
+/// }
+/// ```
+@discardableResult
+public func collect<Item: Generable, Result: Generable>(_ items: [Item], _ steps: (Item) async throws -> Result?) async throws -> [Result] { throw OnlyInAgent("collect") }
+
+/// Does the same steps for every item and returns the results in order, without the ones that are nil.
+@discardableResult
+public func collect<Item: Generable, Result: Generable>(_ items: [Item], as type: Result.Type, _ steps: (Item) async throws -> Result?) async throws -> [Result] { throw OnlyInAgent("collect") }
+
 /// Reworks a value up to `atMost` times. Return the new version, or nil to keep the one you have.
 ///
 /// ```swift

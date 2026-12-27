@@ -66,6 +66,11 @@ private struct Inspector {
         /// Nil when a problem was already reported.
         var shape: Shape?
         var limit: Reach = .anywhere
+
+        /// The shape of two results that stand for one value. `return nil` says nothing about it.
+        static func shape(_ one: Known?, _ other: Known?) -> Shape? {
+            one?.shape == .nothing ? other?.shape ?? .nothing : one?.shape ?? other?.shape
+        }
     }
 
     let world: World
@@ -86,7 +91,7 @@ private struct Inspector {
         for step in steps {
             let before = reason
             if let found = take(step, &locals) {
-                result = Known(shape: result?.shape ?? found.shape, limit: (result?.limit ?? .anywhere).intersection(found.limit))
+                result = Known(shape: Known.shape(result, found), limit: (result?.limit ?? .anywhere).intersection(found.limit))
             }
             if !step.canLeave { reason = before }
         }
@@ -170,6 +175,13 @@ private struct Inspector {
             var fixed: Int?
             if case .range(.literal(.int(let low)), .literal(.int(let high)), let closed) = items { fixed = max(0, high - low + (closed ? 1 : 0)) }
             return times(fixed) { $0.walk(body, &inner) }
+        case .collect(let items, let parameter, let body, let name, _):
+            let list = look(items, locals, line)
+            var inner = locals
+            inner[parameter] = Known(shape: nil, limit: list.limit)
+            if case .list(let item)? = list.shape?.unwrapped { inner[parameter]?.shape = item }
+            let one = times(nil) { $0.walk(body, &inner) }
+            if let name { locals[name] = Known(shape: one?.shape.map { .list($0.unwrapped) }, limit: list.limit.intersection(one?.limit ?? .anywhere)) }
         case .improve(let start, let limit, let parameter, let body, let name, _):
             var known = look(start, locals, line)
             var inner = locals
@@ -184,7 +196,7 @@ private struct Inspector {
             facts.fewestReplies = before.fewestReplies
             let b = walk(second, &two)
             facts.fewestReplies = before.fewestReplies
-            if let name { locals[name] = Known(shape: a?.shape ?? b?.shape ?? .nothing, limit: (a?.limit ?? .anywhere).intersection(b?.limit ?? .anywhere)) }
+            if let name { locals[name] = Known(shape: Known.shape(a, b) ?? .nothing, limit: (a?.limit ?? .anywhere).intersection(b?.limit ?? .anywhere)) }
         }
         return nil
     }
@@ -206,7 +218,7 @@ private struct Inspector {
             facts.fewestReplies = 0
             facts.mostReplies = 0
             if let found = branch(&self) {
-                result = Known(shape: result?.shape ?? found.shape, limit: (result?.limit ?? .anywhere).intersection(found.limit))
+                result = Known(shape: Known.shape(result, found), limit: (result?.limit ?? .anywhere).intersection(found.limit))
             }
             low = min(low, facts.fewestReplies)
             high = high.flatMap { high in facts.mostReplies.map { max(high, $0) } }

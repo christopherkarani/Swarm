@@ -62,6 +62,7 @@ print(run.output)                         // Int?
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
 | `try await otherAgent(input)` | Another agent as one step |
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
+| `let xs = try await collect(list) { item in … return x }` | The same steps for each item. Gives the results in order. To leave some out, write `collect(list, as: T.self)` and return `nil` |
 | `try await improve(draft, atMost: 3) { draft in … }` | Rework a value. Return the new one, or `nil` to keep it |
 | `try await attempt { … } otherwise: { … }` | Fall back when a tool, a model or a `require` fails |
 | `try require(condition, "why")` | Stop here, or fall to `otherwise` |
@@ -71,7 +72,7 @@ Inside a step you can use fields, `list[0]`, `.count`, `.isEmpty`, `.first`, `.l
 field written out.
 
 You can't use `var`, `while`, methods, closures such as `.map`, computed properties, `do`/`catch`, `print` or
-ordinary functions, because every step is saved as data. **Put that work in a tool.** The compiler names each of
+ordinary functions, because every step is saved as data. **Put that work in a tool**, also sums, sorting and dates. The compiler names each of
 these and says what to write.
 
 `by:` picks a kind of model: `.small` for quick sorting, `.standard`, or `.careful` for hard judgement. The World

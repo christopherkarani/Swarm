@@ -51,6 +51,7 @@ public indirect enum Step: Codable, Sendable, Hashable {
     case when([Condition], then: [Step], else: [Step], line: Int)
     case choose(Expr, [Case], otherwise: [Step]?, line: Int)
     case each(String, in: Expr, do: [Step], line: Int)
+    case collect(Expr, as: String, do: [Step], save: String?, line: Int)
     case improve(Expr, atMost: Int, as: String, do: [Step], save: String?, line: Int)
     case attempt([Step], otherwise: [Step], save: String?, line: Int)
     case require(Expr, why: Expr, line: Int)
@@ -111,6 +112,7 @@ extension Step {
         case .choose(let subject, let cases, let otherwise, _):
             return .choose(subject, cases.map { Case($0.values, do: bare($0.steps)) }, otherwise: otherwise.map(bare), line: 0)
         case .each(let name, let items, let steps, _): return .each(name, in: items, do: bare(steps), line: 0)
+        case .collect(let items, let name, let steps, let save, _): return .collect(items, as: name, do: bare(steps), save: save, line: 0)
         case .improve(let start, let limit, let name, let steps, let save, _):
             return .improve(start, atMost: limit, as: name, do: bare(steps), save: save, line: 0)
         case .attempt(let first, let second, let save, _): return .attempt(bare(first), otherwise: bare(second), save: save, line: 0)

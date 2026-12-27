@@ -78,6 +78,27 @@ private func result<Input, Output>(_ agent: Agent<Input, Output>, _ input: Input
         #expect(try await result(agent, []).0 == "<nobody>")
     }
 
+    @Test func collectsAResultForEachItem() async throws {
+        let agent = #Agent("digest") { (pages: [String]) in
+            let notes = try await collect(pages, as: Review.self) { page in
+                let sorted = try await ask("Sort.", about: page, as: Sorted.self)
+                if sorted.kind == .bill { return nil }
+                return Review(isGood: true, problem: try await look(sorted.tags[0]))
+            }
+            for one in notes { try await note(one.problem) }
+            return notes.count
+        }
+        let model = Scripted { request in
+            let page = request.about?.text ?? ""
+            return .answer(Sorted(kind: page == "b" ? .bill : .card, amount: nil, tags: [page]))
+        }
+        let (output, notes) = try await result(agent, ["a", "b", "c"], model)
+        #expect(output == 2)
+        #expect(notes == ["<a>", "<c>"])
+        #expect(try await result(agent, [], model).0 == 0)
+        #expect(World("test", models: [.standard: model]).faking(note, ToolLog()).faking(look, ToolLog()) { $0 }.check(agent).isEmpty)
+    }
+
     @Test func improvesUntilItIsGood() async throws {
         let agent = #Agent("write") { (topic: String) in
             let draft = try await ask("Write about this.", about: topic, by: .small)

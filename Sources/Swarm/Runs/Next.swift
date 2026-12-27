@@ -223,6 +223,28 @@ private struct Walk {
             }
             return .next
 
+        case .collect(let items, let parameter, let body, let name, let line):
+            let list = try items.evaluate(locals)
+            guard let value = list.value else { return stuck() }
+            guard case .list(let all) = value else { throw Failure(line: line, problem: "This isn't a list: \(value.json.prefix(60))") }
+            var results: [Value]? = []
+            var collected = list
+            for (index, item) in all.enumerated() {
+                var inner = locals
+                inner[parameter] = list.with(item)
+                switch walk(body, "\(id)[\(index)].", &inner) {
+                case .next: break
+                case .finished(let result):
+                    // A result that is left out still says something about the list.
+                    collected.absorb(result)
+                    if let value = result.value { if value != .null { results?.append(value) } } else { results = nil }
+                case .failed(let failure): return fail(failure)
+                case .blocked: return .blocked
+                }
+            }
+            collected.value = results.map(Value.list)
+            if let name { locals[name] = collected }
+            return .next
         case .improve(let start, let limit, let parameter, let body, let name, _):
             var current = try start.evaluate(locals)
             rounds: for round in 0 ..< max(0, limit) {
@@ -430,7 +452,7 @@ extension Step {
         switch self {
         case .set, .finish: 0
         case .call(_, _, _, let line), .ask(_, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .when(_, _, _, let line),
-             .choose(_, _, _, let line), .each(_, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
+             .choose(_, _, _, let line), .each(_, _, _, let line), .collect(_, _, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
         }
     }
 
@@ -441,7 +463,7 @@ extension Step {
         case .when(_, let then, let otherwise, _): (then + otherwise).contains(where: \.canLeave)
         case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).contains(where: \.canLeave)
         case .each(_, _, let steps, _): steps.contains(where: \.canLeave)
-        case .set, .call, .ask, .pursue, .improve, .attempt: false
+        case .set, .call, .ask, .pursue, .collect, .improve, .attempt: false
         }
     }
 }

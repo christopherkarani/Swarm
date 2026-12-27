@@ -47,7 +47,7 @@ extension Step {
         case .pursue(_, _, let tools, _, _, _, _, let line): tools.map { ($0, line) }
         case .when(_, let then, let otherwise, _): (then + otherwise).flatMap(\.tools)
         case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).flatMap(\.tools)
-        case .each(_, _, let steps, _), .improve(_, _, _, let steps, _, _): steps.flatMap(\.tools)
+        case .each(_, _, let steps, _), .collect(_, _, let steps, _, _), .improve(_, _, _, let steps, _, _): steps.flatMap(\.tools)
         case .attempt(let first, let second, _, _): (first + second).flatMap(\.tools)
         case .set, .ask, .require, .finish: []
         }

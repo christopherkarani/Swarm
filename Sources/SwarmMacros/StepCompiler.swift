@@ -141,7 +141,7 @@ final class StepCompiler {
         } else if statement.is(BreakStmtSyntax.self) || statement.is(ContinueStmtSyntax.self) {
             fail(statement, "jump", "`break` and `continue` aren't steps. Put the condition in an `if` around the work.")
         } else {
-            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, improve, attempt and require. Put anything else in a Tool, which is ordinary Swift.")
+            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, collect, improve, attempt and require. Put anything else in a Tool, which is ordinary Swift.")
         }
         return []
     }
@@ -317,19 +317,15 @@ final class StepCompiler {
         case "attempt":
             guard let first = closure(nil), let second = closure("otherwise") else { return nil }
             return ".attempt([\(list(body(first.statements)))], otherwise: [\(list(body(second.statements)))], save: \(save), line: \(at))"
+        case "collect":
+            guard let items = call.arguments.first?.expression, let work = closure(nil) else { return nil }
+            let value = expression(items, &steps)
+            let (parameter, inner) = nested(work)
+            return ".collect(\(value), as: \"\(parameter)\", do: [\(list(inner))], save: \(save), line: \(at))"
         case "improve":
             guard let start = call.arguments.first?.expression, let rework = closure(nil) else { return nil }
             let value = expression(start, &steps)
-            var parameter = "$0"
-            if case .simpleInput(let names)? = rework.signature?.parameterClause, let first = names.first {
-                parameter = first.name.text
-            } else if case .parameterClause(let clause)? = rework.signature?.parameterClause, let first = clause.parameters.first {
-                parameter = (first.secondName ?? first.firstName).text
-            }
-            let outer = scope
-            scope.insert(parameter)
-            let inner = body(rework.statements)
-            scope = outer
+            let (parameter, inner) = nested(rework)
             return ".improve(\(value), atMost: \(argument("atMost")?.trimmedDescription ?? "3"), as: \"\(parameter)\", do: [\(list(inner))], save: \(save), line: \(at))"
         case "require":
             fail(call, "require-value", "`require` stands on its own line: `try require(condition, \"why\")`.")
@@ -345,6 +341,20 @@ final class StepCompiler {
             let input = call.arguments.first.map { expression($0.expression, &steps) } ?? ".literal(.null)"
             return ".call(Swarm.__callee(\(name), line: \(at)), \(input), save: \(save), line: \(at))"
         }
+    }
+
+    /// The name a closure gives its input, and its steps.
+    private func nested(_ closure: ClosureExprSyntax) -> (String, [String]) {
+        var parameter = "$0"
+        if case .simpleInput(let names)? = closure.signature?.parameterClause, let first = names.first {
+            parameter = first.name.text
+        } else if case .parameterClause(let clause)? = closure.signature?.parameterClause, let first = clause.parameters.first {
+            parameter = (first.secondName ?? first.firstName).text
+        }
+        let outer = scope
+        scope.insert(parameter)
+        defer { scope = outer }
+        return (parameter, body(closure.statements))
     }
 
     // MARK: Expressions
