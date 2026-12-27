@@ -18,21 +18,25 @@ import Testing
         await #expect(throws: StoreError.alreadyExists("one")) { try await store.create(run()) }
         #expect(try await store.ready(limit: 5) == ["one"])
 
+        let question = Question(id: "one.q", kind: .approve, person: "ada", agent: "school_letter", changes: [], isComplete: true)
+        let waiting = Event(run(), .waiting(question))
         let first = try #require(try await store.claim("one", for: 0.2))
         #expect(try await store.claim("one", for: 60) == nil)
         #expect(try await store.ready(limit: 5) == [])
-        try await store.append([Event(run(), .retried)], wakeAt: nil, holding: first)
+        try await store.append([waiting], to: SavedRun(run(), adding: [waiting]), holding: first)
         try await Task.sleep(for: .milliseconds(250))
 
         // The first owner went quiet for too long. The second one takes over, and the first can't write.
         let second = try #require(try await store.claim("one", for: 60))
-        await #expect(throws: StoreError.leaseLost("one")) { try await store.append([Event(run(), .retried)], wakeAt: nil, holding: first) }
+        await #expect(throws: StoreError.leaseLost("one")) { try await store.append([waiting], to: SavedRun(run(), adding: [waiting]), holding: first) }
         await #expect(throws: StoreError.leaseLost("one")) { try await store.renew(first, for: 60) }
         try await store.release(first)
         #expect(try await store.claim("one", for: 60) == nil)
         try await store.release(second)
         #expect(try await store.load("one")?.events.count == 2)
         #expect(try await store.ready(limit: 5) == [])
+        #expect(try await store.questions(for: "ada", limit: 5) == [question])
+        #expect(try await store.questions(for: "bob", limit: 5) == [])
         try await store.remove("one")
         #expect(try await store.load("one") == nil)
     }
@@ -42,7 +46,7 @@ import Testing
         try await store.create(run)
         let file = store.folder.appendingPathComponent("one/events.jsonl")
         var lease = try #require(try await store.claim("one", for: 60))
-        try await store.append([Event(run, .retried)], wakeAt: nil, holding: lease)
+        try await store.append([Event(run, .retried)], to: run, holding: lease)
         let handle = try FileHandle(forWritingTo: file)
         try handle.seekToEnd()
         try handle.write(contentsOf: Data("[{\"id\":2,\"st".utf8))
@@ -50,7 +54,7 @@ import Testing
         #expect(try await store.load("one")?.events.count == 2)
         try await store.release(lease)
         lease = try #require(try await store.claim("one", for: 60))
-        try await store.append([Event(run, .retried, offset: 1)], wakeAt: nil, holding: lease)
+        try await store.append([Event(run, .retried, offset: 1)], to: run, holding: lease)
         #expect(try await store.load("one")?.events.map(\.id) == [0, 1, 2])
     }
 

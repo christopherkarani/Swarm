@@ -40,11 +40,13 @@ public protocol RunStore: Sendable {
     /// Extends a claim. Throws `StoreError.leaseLost` if it is no longer held.
     func renew(_ lease: Lease, for seconds: Double) async throws
     func release(_ lease: Lease) async throws
-    /// Adds events, all or none, and sets when a worker should next look at the run.
+    /// Adds events, all or none. `run` already has them, and says when it can go on and what it asks.
     /// Throws `StoreError.leaseLost`, and writes nothing, if the claim is no longer held.
-    func append(_ events: [Event], wakeAt: Date?, holding lease: Lease) async throws
+    func append(_ events: [Event], to run: SavedRun, holding lease: Lease) async throws
     /// Runs that nobody is working on and that could go on now, oldest first.
     func ready(limit: Int) async throws -> [String]
+    /// What this person is being asked, oldest first.
+    func questions(for person: Person, limit: Int) async throws -> [Question]
     func remove(_ id: String) async throws
 }
 
@@ -93,10 +95,10 @@ public actor MemoryStore: RunStore {
         entries[lease.run] = entry
     }
 
-    public func append(_ events: [Event], wakeAt: Date?, holding lease: Lease) throws {
+    public func append(_ events: [Event], to run: SavedRun, holding lease: Lease) throws {
         var entry = try held(lease)
         entry.run.events += events
-        entry.wakeAt = wakeAt
+        entry.wakeAt = run.wakeAt
         entries[lease.run] = entry
     }
 
@@ -104,6 +106,11 @@ public actor MemoryStore: RunStore {
         let now = Date()
         return entries.values.filter { ($0.wakeAt ?? .distantFuture) <= now && $0.until <= now }
             .sorted { $0.wakeAt! < $1.wakeAt! }.prefix(limit).map(\.run.id)
+    }
+
+    public func questions(for person: Person, limit: Int) -> [Question] {
+        let asking = entries.values.map(\.run).filter { $0.person == person && $0.question != nil }
+        return asking.sorted { $0.events.last!.at < $1.events.last!.at }.prefix(limit).compactMap(\.question)
     }
 
     public func remove(_ id: String) { entries[id] = nil }

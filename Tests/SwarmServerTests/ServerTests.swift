@@ -1,1 +1,143 @@
+import Foundation
+import Logging
+import PostgresNIO
 import Swarm
+import SwarmServer
+import SwarmTesting
+import Testing
+
+private let find = Tool<String, String>("find", "Finds a thing.", does: .reads, sends: .nowhere)
+private let send = Tool<String, Nothing>("send", "Sends a thing.", does: .changes, sends: .nowhere)
+private let errand = #Agent("errand") { (words: [String]) in
+    for word in words {
+        let found = try await find(word)
+        try await send(found)
+    }
+    return words.count
+}
+
+private func world(_ log: ToolLog, _ store: any RunStore) -> World {
+    World("server", models: [:], store: store).faking(find, log) { "<\($0)>" }.faking(send, log)
+}
+
+private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool) async throws -> Bool {
+    let end = Date(timeIntervalSinceNow: seconds)
+    while Date() < end {
+        if try await test() { return true }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    return false
+}
+
+@Suite struct WorkerTests {
+    @Test(.timeLimit(.minutes(1))) func finishesWhatPeopleAnswer() async throws {
+        let log = ToolLog(), store = MemoryStore(), world = world(log, store)
+        let workers = (0 ..< 2).map { _ in Worker(world, checkingEvery: 0.02) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for worker in workers { group.addTask { try await worker.run(stoppingOn: []) } }
+            for index in 0 ..< 20 { _ = try await world.create(errand, ["a", "b"], for: "ada", id: "run-\(index)") }
+            await #expect(throws: StoreError.alreadyExists("run-3")) { try await world.create(errand, ["a"], for: "ada", id: "run-3") }
+            #expect(try await eventually { try await world.questions(for: "ada").count == 20 })
+            for question in try await world.questions(for: "ada") { #expect(try await world.answer(question.id, .yes, by: "ada") == .accepted) }
+            #expect(try await eventually { try await world.load("run-19", of: errand)?.status == .done })
+            #expect(try await eventually { await log.inputs(of: send).count == 40 })
+            for worker in workers { worker.stop() }
+            try await group.waitForAll()
+        }
+        #expect(await log.inputs(of: send).count == 40)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aStopSavesWhatIsUnderWay() async throws {
+        let log = ToolLog(), store = MemoryStore()
+        let slow = world(log, store).allowing(send).providing(send) { _ in try await Task.sleep(for: .milliseconds(100)); return Nothing() }
+        let worker = Worker(slow, checkingEvery: 0.02)
+        let running = Task { try await worker.run(stoppingOn: []) }
+        _ = try await slow.create(errand, ["a", "b", "c"], for: "ada", id: "one")
+        #expect(try await eventually { try await store.load("one")?.events.contains { if case .began = $0.fact { true } else { false } } == true })
+        worker.stop()
+        try await running.value
+        let run = try #require(try await slow.load("one", of: errand))
+        #expect(run.status == .stopped)
+        #expect(run.changes.count == 1)
+        // The next server finishes it.
+        #expect(try await world(log, store).allowing(send).resume(run).output == 3)
+        #expect(await log.inputs(of: send) == ["<b>", "<c>"])
+    }
+}
+
+/// Needs a database. Set SWARM_TEST_POSTGRES=1 with one on localhost:5432, user, password and database `swarm`.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SWARM_TEST_POSTGRES"] != nil)) struct PostgresTests {
+    private func with(_ body: (PostgresStore) async throws -> Void) async throws {
+        let client = PostgresClient(configuration: .init(host: "127.0.0.1", port: 5432, username: "swarm", password: "swarm", database: "swarm", tls: .disable))
+        let running = Task { await client.run() }
+        defer { running.cancel() }
+        let store = PostgresStore(client)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0 ..< 4 { group.addTask { try await store.prepare() } }
+            try await group.waitForAll()
+        }
+        try await body(store)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRunIsFinishedByAnotherServer() async throws {
+        try await with { store in
+            let log = ToolLog(), first = world(log, store), second = world(log, store)
+            let person = Person("ada-\(UUID().uuidString)")
+            let run = try await first.start(errand, ["it's", "b\n\u{0}"], for: person)
+            let question = try #require(try await second.questions(for: person).first)
+            #expect(question == run.question)
+            #expect(try await second.answer(question.id, .yes, by: person) == .accepted)
+            #expect(try await first.answer(question.id, .yes, by: person) == .stale)
+            #expect(try await second.resume(run).output == 2)
+            #expect(try await second.questions(for: person).isEmpty)
+            #expect(await log.inputs(of: send) == ["<it's>", "<b\n\u{0}>"])
+            try await store.remove(run.id)
+            #expect(try await store.load(run.id) == nil)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func onlyTheNewestOwnerCanWrite() async throws {
+        try await with { store in
+            let world = world(ToolLog(), store)
+            let id = try await world.create(errand, ["a"], for: "ada")
+            await #expect(throws: StoreError.alreadyExists(id)) { try await world.create(errand, ["a"], for: "ada", id: id) }
+            let claims = try await withThrowingTaskGroup(of: Lease?.self) { group in
+                for _ in 0 ..< 10 { group.addTask { try await store.claim(id, for: 0.5) } }
+                return try await group.reduce(into: [Lease]()) { all, lease in if let lease { all.append(lease) } }
+            }
+            #expect(claims.count == 1)
+            let old = try #require(claims.first)
+            try await store.renew(old, for: 0.2)
+            try await Task.sleep(for: .milliseconds(300))
+            let new = try #require(try await store.claim(id, for: 30))
+            let run = try #require(try await store.load(id))
+            await #expect(throws: StoreError.leaseLost(id)) { try await store.append([], to: run, holding: old) }
+            await #expect(throws: StoreError.leaseLost(id)) { try await store.renew(old, for: 1) }
+            try await store.release(old)
+            #expect(try await store.claim(id, for: 1) == nil)
+            try await store.release(new)
+            #expect(try await store.ready(limit: 1000).contains(id))
+            await #expect(throws: StoreError.notFound("nope")) { try await store.claim("nope", for: 1) }
+            try await store.remove(id)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func workersShareADatabase() async throws {
+        try await with { store in
+            let log = ToolLog(), world = world(log, store).allowing(send)
+            var ids: [String] = []
+            for _ in 0 ..< 30 { try await ids.append(world.create(errand, ["a", "b"], for: "ada")) }
+            let workers = (0 ..< 3).map { _ in Worker(world, checkingEvery: 0.05) }
+            let running = Task { try await withThrowingTaskGroup(of: Void.self) { group in
+                for worker in workers { group.addTask { try await worker.run(stoppingOn: []) } }
+                try await group.waitForAll()
+            } }
+            #expect(try await eventually(30) { await log.inputs(of: send).count >= 60 })
+            #expect(try await eventually { try await store.load(ids[29])?.status == .done })
+            for worker in workers { worker.stop() }
+            try await running.value
+            #expect(await log.inputs(of: send).count == 60)
+            for id in ids { try await store.remove(id) }
+        }
+    }
+}

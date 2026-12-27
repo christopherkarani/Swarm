@@ -10,6 +10,8 @@ public struct FileStore: RunStore {
         var number = 0
         var until = Date.distantPast
         var wakeAt: Date?
+        var question: Question?
+        var askedAt: Date?
     }
 
     public let folder: URL
@@ -88,7 +90,7 @@ public struct FileStore: RunStore {
         }
     }
 
-    public func append(_ events: [Event], wakeAt: Date?, holding lease: Lease) async throws {
+    public func append(_ events: [Event], to run: SavedRun, holding lease: Lease) async throws {
         try locked(lease.run) { place in
             var claim = try held(lease, place)
             let file = place.appendingPathComponent("events.jsonl")
@@ -99,7 +101,9 @@ public struct FileStore: RunStore {
             try handle.seekToEnd()
             try handle.write(contentsOf: Value.encoder.encode(events) + Data("\n".utf8))
             try handle.synchronize()
-            claim.wakeAt = wakeAt
+            claim.wakeAt = run.wakeAt
+            claim.question = run.question
+            claim.askedAt = run.question == nil ? nil : run.events.last?.at
             try save(claim, place)
         }
     }
@@ -111,6 +115,12 @@ public struct FileStore: RunStore {
             guard let place = try? path(name), let claim = try? read(place), claim.until <= now, let wakeAt = claim.wakeAt, wakeAt <= now else { return nil }
             return (name, wakeAt)
         }.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0)
+    }
+
+    public func questions(for person: Person, limit: Int) async throws -> [Question] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") }
+        let claims = names.compactMap { name in (try? path(name)).flatMap { try? read($0) } }.filter { $0.question?.person == person }
+        return claims.sorted { ($0.askedAt ?? .distantPast) < ($1.askedAt ?? .distantPast) }.prefix(limit).compactMap(\.question)
     }
 
     public func remove(_ id: String) async throws {

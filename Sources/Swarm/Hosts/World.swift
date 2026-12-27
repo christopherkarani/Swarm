@@ -182,6 +182,11 @@ public struct World: Sendable {
         case notAllowed
     }
 
+    /// What this person is being asked now, across all runs.
+    public func questions(for person: Person = .owner, limit: Int = 100) async throws -> [Question] {
+        try await store.questions(for: person, limit: limit)
+    }
+
     /// Saves an answer. It covers exactly what the question listed, and nothing happens until the run is resumed.
     ///
     /// - Parameter question: The question's id, from ``Question/id``.

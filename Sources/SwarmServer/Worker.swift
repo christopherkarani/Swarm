@@ -1,0 +1,99 @@
+import Dispatch
+import Foundation
+import Logging
+import Swarm
+
+/// Carries runs forward on a server: new ones, answered ones, paused ones, and ones whose server died.
+///
+/// Start one in every server process. They share the work through the store.
+///
+/// ```swift
+/// try await Worker(world).run()     // returns after SIGTERM, with every run saved
+/// ```
+public struct Worker: Sendable {
+    private let world: World
+    private let signal: StopSignal
+    private let atOnce: Int
+    private let pause: Double
+    private let grace: Double
+    private let logger: Logger
+
+    /// - Parameters:
+    ///   - runs: How many runs this process works on at the same time.
+    ///   - checkingEvery: Seconds between looks for new work when there is none.
+    ///   - grace: Seconds that work under way gets after a stop. Keep it below what your platform allows
+    ///     before it kills the process, which is often 30.
+    public init(_ world: World, runs atOnce: Int = 16, checkingEvery pause: Double = 1, grace: Double = 20, logger: Logger = Logger(label: "swarm.worker")) {
+        signal = StopSignal()
+        self.world = world.stopping(on: signal)
+        self.atOnce = atOnce
+        self.pause = pause
+        self.grace = grace
+        self.logger = logger
+    }
+
+    /// Stops taking on runs, and pauses the ones under way.
+    public func stop(_ reason: String = "The server is stopping") { signal.stop(reason, within: grace) }
+
+    /// Works until `stop()`, until the task is cancelled, or until the process gets one of these signals.
+    public func run(stoppingOn signals: [Int32] = [SIGTERM, SIGINT]) async throws {
+        let sources = signals.map { number in
+            Foundation.signal(number, SIG_IGN) // Otherwise it ends the process before anything is saved.
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { stop("The server got signal \(number)") }
+            source.resume()
+            return source
+        }
+        defer { for source in sources { source.cancel() } }
+
+        await withTaskCancellationHandler {
+            await withTaskGroup(of: String.self) { group in
+                var busy: Set<String> = []
+                /// Runs that can't go on here, such as after a tool was removed. They are left alone for a minute.
+                var troubled: [String: Date] = [:]
+                while signal.reason == nil {
+                    var added = false
+                    do {
+                        let now = Date()
+                        troubled = troubled.filter { $0.value > now }
+                        let free = atOnce - busy.count
+                        let found = free > 0 ? try await world.store.ready(limit: free + troubled.count) : []
+                        for id in found.filter({ !busy.contains($0) && troubled[$0] == nil }).prefix(free) {
+                            busy.insert(id)
+                            added = true
+                            group.addTask { await drive(id) ? id : "!" + id }
+                        }
+                    } catch {
+                        logger.error("Can't look for runs: \(error)")
+                    }
+                    // Wait for a run to finish, or for the next look.
+                    let wait = added ? 0.01 : pause
+                    group.addTask { try? await Task.sleep(for: .seconds(wait)); return "" }
+                    while let done = await group.next() {
+                        if done.isEmpty { break }
+                        let id = done.hasPrefix("!") ? String(done.dropFirst()) : done
+                        busy.remove(id)
+                        if done.hasPrefix("!") { troubled[id] = Date(timeIntervalSinceNow: 60) }
+                    }
+                }
+                await group.waitForAll()
+            }
+        } onCancel: {
+            stop("Cancelled")
+        }
+    }
+
+    /// Returns false if this run can't go on here now.
+    private func drive(_ id: String) async -> Bool {
+        do {
+            let run = try await world.drive(id)
+            logger.debug("Run \(id) is \(run.status.rawValue)")
+            return true
+        } catch StoreError.busy, StoreError.leaseLost {
+            return true // Another server has it.
+        } catch {
+            logger.error("Run \(id) can't go on: \(error)")
+            return false
+        }
+    }
+}

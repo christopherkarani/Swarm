@@ -32,7 +32,7 @@ extension World {
 
     func add(_ events: [Event], to run: inout SavedRun, _ lease: Lease) async throws {
         let updated = SavedRun(run, adding: events)
-        try await store.append(events, wakeAt: updated.wakeAt, holding: lease)
+        try await store.append(events, to: updated, holding: lease)
         run = updated
         watching?(updated, events)
     }
