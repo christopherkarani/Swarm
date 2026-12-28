@@ -8,6 +8,8 @@ let package = Package(
     products: [
         // Write agents, and run them anywhere. Needs only Foundation.
         .library(name: "Swarm", targets: ["Swarm"]),
+        // Apple's model on the device. Empty on Linux.
+        .library(name: "SwarmApple", targets: ["SwarmApple"]),
         // Scripted models and recorded tools, so agents are tested without a model.
         .library(name: "SwarmTesting", targets: ["SwarmTesting"]),
         // Runs shared by several Linux servers: Postgres storage, a worker, clean shutdown.
@@ -29,6 +31,7 @@ let package = Package(
             .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
         ]),
         .target(name: "Swarm", dependencies: ["SwarmMacros"]),
+        .target(name: "SwarmApple", dependencies: ["Swarm"]),
         .target(name: "SwarmTesting", dependencies: ["Swarm"]),
         .target(name: "SwarmServer", dependencies: [
             "Swarm",
@@ -38,6 +41,7 @@ let package = Package(
         .target(name: "SwarmCommands", dependencies: ["Swarm", "SwarmTesting"]),
         .executableTarget(name: "swarm-cli", path: "Sources/SwarmCLI"),
         .testTarget(name: "SwarmTests", dependencies: ["Swarm", "SwarmTesting", "SwarmCommands"]),
+        .testTarget(name: "SwarmAppleTests", dependencies: ["SwarmApple", "SwarmTesting"]),
         .testTarget(name: "SwarmServerTests", dependencies: ["Swarm", "SwarmServer", "SwarmTesting"]),
     ]
 )

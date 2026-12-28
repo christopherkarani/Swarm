@@ -17,6 +17,11 @@ let package = Package(
             .product(name: "SwarmCommands", package: "Swarm"),
             .product(name: "PostgresNIO", package: "postgres-nio"),
         ]),
+        .executableTarget(name: "mac", dependencies: [
+            "SchoolLetter",
+            .product(name: "SwarmApple", package: "Swarm"),
+            .product(name: "SwarmCommands", package: "Swarm"),
+        ]),
         .testTarget(name: "SchoolLetterTests", dependencies: ["SchoolLetter", .product(name: "SwarmTesting", package: "Swarm")]),
     ]
 )
