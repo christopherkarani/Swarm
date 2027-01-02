@@ -26,6 +26,8 @@ import SwiftUI
         /// Saved. ``carryOn()`` goes on.
         case paused(String)
         case done(Output)
+        /// The person said no. Nothing more was done.
+        case declined
         case failed(String)
     }
 
@@ -106,8 +108,10 @@ import SwiftUI
                 } else if let question = result.question {
                     phase = .asking(question)
                 } else if let failure = result.failure {
-                    phase = .failed(failure.problem)
+                    phase = failure.saidNo ? .declined : .failed(failure.problem)
                     run = nil
+                } else if case .stopped(let why, _)? = result.saved.events.last?.fact, why != "Stopped", why != "Cancelled" {
+                    phase = .paused("\(why). Everything is saved")
                 } else {
                     phase = .paused("Everything is saved")
                 }
@@ -153,6 +157,7 @@ public struct RunStatus<Input: Generable, Output: Generable, Result: View>: View
                 Button("Go on") { run.carryOn() }
             }
         case .done(let output): result(output)
+        case .declined: Label("OK, I won't do that.", systemImage: "hand.raised")
         case .failed(let problem): Label(problem, systemImage: "exclamationmark.triangle")
         }
     }

@@ -44,6 +44,7 @@ extension LongRunningIntent where Self: CancellableIntent {
                 signal.stop("It was stopped from outside the app", within: 3)
             }
             if let output = run.output { return output }
+            if run.failure?.saidNo == true { throw IntentProblem("OK, I won't do that.") }
             if let failure = run.failure { throw IntentProblem(failure.problem) }
             guard let question = run.question else { throw IntentProblem("This was paused, and everything is saved. Start it again to go on.") }
             guard question.person == person else { throw IntentProblem("\(question.person) has to agree first. Everything is saved.") }
@@ -70,7 +71,7 @@ public struct IntentProblem: Error, CustomLocalizedStringResourceConvertible, Se
 }
 
 /// A result as a person reads it.
-public func words(for output: some Generable) -> String { (try? Value(encoding: output))?.text ?? "" }
+public func words(for output: some Generable) -> String { (try? Value(encoding: output)).map(Call.words) ?? "" }
 
 extension Swarm.Image {
     /// A picture that was given to a Shortcut.

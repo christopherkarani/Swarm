@@ -25,9 +25,9 @@ func voiceFiles(_ name: String, _ docs: String, _ local: String?) -> [String: St
         import \(kit)
         import Swarm
         import SwarmCommands
-
+        \(commandModel)
         // For checks, and to type to the agent: swift run agents chat list_helper. The app has its own World, in App/World.swift.
-        let here = try World("this machine", models: [.standard: Claude(apiKey: ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "")], store: FileStore(URL(fileURLWithPath: ".swarm/runs")))
+        let here = try World("this machine", models: [.standard: model], store: FileStore(URL(fileURLWithPath: ".swarm/runs")))
             .providing(readList) { ["milk"] }
             .providing(addToList) { thing in
                 print("Added \\(thing)")

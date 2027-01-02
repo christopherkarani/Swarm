@@ -80,11 +80,11 @@ enum Intents {
         return Parameter(code: "    @Parameter(title: \(literal(title(name)))\(description)\(options)) var \(name): \(type)", use: use, type: extra)
     }
 
+    /// An agent that a Shortcut can't start is left out, with a comment that says why.
     static func write(_ agents: [Blueprint], world: String) throws -> String {
-        var parts: [String] = [], modules: Set<String> = [], shortcuts: [String] = []
-        for agent in agents {
+        var parts: [String] = [], modules: Set<String> = [], shortcuts: [String] = [], left: [String] = []
+        func write(_ agent: Blueprint) throws {
             let type = typeName(agent.name) + "Intent", name = title(agent.name)
-            modules.insert(agent.file.split(separator: "/").first.map(String.init) ?? "")
             var parameters: [Parameter] = [], input = ""
             func cannot(_ what: String) -> Failure {
                 Failure(problem: "\(agent.name) takes \(what), and a Shortcut can't ask for that", fix: "Give it an agent that takes text, numbers, dates, links, a picture, or a record of those")
@@ -115,6 +115,7 @@ enum Intents {
                     let result = \(call)
                     return .result(value: \(value), dialog: "\\(words(for: result))")
             """
+            modules.insert(agent.file.split(separator: "/").first.map(String.init) ?? "")
             parts.append(parameters.map(\.type).joined() + """
 
             \(line(agent))
@@ -140,11 +141,17 @@ enum Intents {
                     )
             """)
         }
+        for agent in agents {
+            do { try write(agent) } catch let failure as Failure {
+                guard agents.count > 1 else { throw failure }
+                left.append("// Left out: \(failure.problem). \(failure.fix).\n")
+            }
+        }
         let imports = (["AppIntents", "Swarm", "SwarmApple"] + modules.filter { !$0.isEmpty }).sorted().map { "import \($0)" }.joined(separator: "\n")
         return """
         // Written by `swift run agents intents`. It is ordinary code: change titles, phrases and answers as you like.
         // `swift run agents check` says so when an agent takes or gives something else than its intent here.
-        \(imports)
+        \(left.joined())\(imports)
         \(parts.joined())
         /// Shows the agents in Shortcuts, in Spotlight and on the Action button, and lets Siri start them by these phrases.
         struct AgentShortcuts: AppShortcutsProvider {

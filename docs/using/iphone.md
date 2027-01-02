@@ -31,8 +31,11 @@ RunStatus(letter) { count in Text("Found \(count) dates") }   // Progress with a
     .task { letter.carryOn() }                                 // What was open when the app last closed.
 ```
 
-`letter.phase` is there for a screen of your own, with `letter.answer(.yes)` and `letter.stop()`. `QuestionCard(question)`
+`letter.phase` is there for a screen of your own (`.declined` after a no, `.failed(why)` after a mistake), with `letter.answer(.yes)` and `letter.stop()`. `QuestionCard(question)`
 lists exactly what the agent wants to do.
+
+A finished run keeps what it was given. Delete old ones with `try await world.clearRuns(endedBefore: monthAgo)`. To never do the
+same thing twice, such as for a letter that is chosen again, let a tool look up whether it was done, as the starter does.
 
 ## Shortcuts, Spotlight, the Action button and Siri
 
@@ -51,7 +54,9 @@ func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesD
   again within a day carries it on.
 - Apple reads titles and phrases when the app is built: they have to be fixed text. `check` says so when an agent takes or
   gives something else than its intent.
+- On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
 - Agents that take text, numbers, dates, links, a choice, a picture, or a record of those can be written by `intents`.
+  Others are left out with a comment. A list of pictures or a sound file needs an intent of your own.
 
 ## Siri chooses by itself (from iOS 27.3)
 

@@ -30,6 +30,33 @@ public final class AppleEars: Ears {
         self.file = file
     }
 
+    /// Writes down what is said in a sound file, on the device, such as a voice memo. Needs no permission.
+    public static func words(in file: URL, locale: Locale = .current) async throws -> String {
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
+            throw Failure(problem: "Apple's speech recognition doesn't know \(locale.identifier) on this device")
+        }
+        let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
+        let sound = try AVAudioFile(forReading: file), analyzer = SpeechAnalyzer(modules: [transcriber])
+        let reading = Task {
+            var text = ""
+            for try await result in transcriber.results { text += String(result.text.characters) }
+            return text
+        }
+        do {
+            if let end = try await analyzer.analyzeSequence(from: sound) {
+                try await analyzer.finalizeAndFinish(through: end)
+            } else {
+                await analyzer.cancelAndFinishNow()
+            }
+            return try await reading.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            reading.cancel()
+            await analyzer.cancelAndFinishNow()
+            throw error
+        }
+    }
+
     public func listen() async throws -> AsyncThrowingStream<Heard, any Error> {
         if file == nil {
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure(problem: "The microphone isn't allowed", fix: "Allow it in Settings") }
@@ -338,9 +365,14 @@ public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
     private var voice: VoiceChat?
     private var task: Task<Void, Never>?
 
-    /// - Parameter yesBySpeech: Changes for which a spoken yes is enough.
-    public init(_ chat: Chat, yesBySpeech: [any AnyTool] = [], words: VoiceChat.Words = .init(), locale: Locale = .current) {
-        make = { VoiceChat(chat, ears: AppleEars(locale: locale), mouth: AppleMouth(locale: locale), yesBySpeech: yesBySpeech, words: words) }
+    /// - Parameters:
+    ///   - yesBySpeech: Changes for which a spoken yes is enough.
+    ///   - ears: Apple's, unless you have others.
+    public init(
+        _ chat: Chat, yesBySpeech: [any AnyTool] = [], words: VoiceChat.Words = .init(), locale: Locale = .current,
+        ears: (any Ears)? = nil, mouth: (any Mouth)? = nil
+    ) {
+        make = { VoiceChat(chat, ears: ears ?? AppleEars(locale: locale), mouth: mouth ?? AppleMouth(locale: locale), yesBySpeech: yesBySpeech, words: words) }
     }
 
     public var isOn: Bool { task != nil }
@@ -364,6 +396,11 @@ public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
         let voice = voice
         Task { await voice?.stop() }
     }
+
+    /// Says something by itself as soon as nobody is talking, such as that a timer ended. Returns what was heard of it:
+    /// nothing when the conversation is off.
+    @discardableResult
+    public func say(_ text: String) async throws -> String { try await voice?.say(text) ?? "" }
 
     public func answer(_ answer: Answer) {
         guard let question, let voice else { return }

@@ -35,6 +35,15 @@ private let open = #Agent("open") { (photo: Photo) in
         World("test", models: [.standard: model]).faking(findClash, ToolLog(), returning: "dentist").faking(addEvent, ToolLog()).faking(textSam, ToolLog())
     }
 
+    @Test func aModelThatIsAwayCanFailAtOnce() async throws {
+        let agent = #Agent("guess") { (text: String) in
+            return try await attempt { return try await ask("Sum this up.", about: text) } otherwise: { return "No model" }
+        }
+        let away = Scripted { _ in throw ModelError.unavailable("Apple Intelligence is off", retryAfter: nil) }
+        #expect(try await World("phone", models: [.standard: away]).start(agent, "a").status != .done)
+        #expect(try await World("phone", models: [.standard: away.failingAtOnce()]).start(agent, "a").output == "No model")
+    }
+
     @Test func claudeAnswersInTheRightForm() async throws {
         let service = Service([(529, ["error": ["message": "Overloaded"]]), (200, [
             "model": "claude-opus-5-6", "stop_reason": "end_turn", "usage": ["input_tokens": 12, "output_tokens": 5],

@@ -21,16 +21,27 @@ public struct RunProgress: Sendable, Hashable {
 extension Call {
     /// This change in one line, such as "Adds one calendar event: Museum, 2027-01-31".
     public var summary: String {
-        let text = Call.words(input)
+        let text = fields.map { $0.isEmpty ? $1 : "\($0) \($1)" }.joined(separator: ", ")
         return about.trimmingSuffix(".") + (text.isEmpty ? "" : ": \(text)")
     }
 
-    private static func words(_ value: Value) -> String {
+    /// The input as people read it, in the order its fields are written in code. Empty fields are left out. An input that
+    /// isn't a struct has one field without a name.
+    public var fields: [(name: String, text: String)] {
+        guard case .record(let fields) = input, fields["imageType"] == nil else { return input == .null ? [] : [("", Call.words(input))] }
+        let names = (order ?? []).filter { fields[$0] != nil }
+        return (names + fields.keys.filter { !names.contains($0) }.sorted()).compactMap { name in
+            let text = Call.words(fields[name]!)
+            return text.isEmpty ? nil : (name, text)
+        }
+    }
+
+    package static func words(_ value: Value) -> String {
         switch value {
         case .null: ""
         case .list(let items): items.map(words).joined(separator: ", ")
         case .record(let fields): fields["imageType"] == nil
-            ? fields.sorted { $0.key < $1.key }.map { "\($0.key) \(words($0.value))" }.joined(separator: ", ")
+            ? fields.sorted { $0.key < $1.key }.map { ($0.key, words($0.value)) }.filter { !$0.1.isEmpty }.map { "\($0) \($1)" }.joined(separator: ", ")
             : "a picture"
         default: value.text
         }

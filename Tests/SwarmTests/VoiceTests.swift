@@ -70,6 +70,34 @@ private let long = "One two three four. Five six seven eight. Nine ten eleven tw
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func hearsACommandThatItIsSayingItself() async throws {
+        try await talking(world { request in
+            request.about?["text"]?.text == "start" ? .answer("Next, stir the soup for a while until it is thick and brown.") : answers(request)
+        }) { _ in
+            person.says("start")
+            try await person.waits(for: "stir the")
+            person.says("next")
+            try await person.waits(for: "You said next.")
+            #expect(!person.spoken.joined(separator: " ").contains("brown"))
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func speaksByItself() async throws {
+        let voice = VoiceChat(world(answers).chat("v", with: helper), ears: person, mouth: person)
+        let running = Task { for try await _ in voice.start() {} }
+        defer { running.cancel() }
+        person.says("something long")
+        try await person.waits(for: "One two")
+        #expect(try await voice.say("The pasta is ready.") == "The pasta is ready.")
+        #expect(person.spoken.last == "The pasta is ready." && person.spoken.joined(separator: " ").contains("sixteen."))
+        // Talked over, it stops.
+        async let said = voice.say("Your second timer has ended and the bread should now come out.")
+        try await person.waits(for: "second timer")
+        person.says("thank you")
+        #expect(try await said.contains("come out") == false)
+        try await person.waits(for: "You said thank you.")
+    }
+
     @Test(.timeLimit(.minutes(1))) func aSpokenYesIsOnlyForSafeChanges() async throws {
         try await talking(world(answers)) { _ in
             person.says("we need milk")

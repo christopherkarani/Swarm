@@ -33,7 +33,7 @@ private let chatter = #Agent("chatter") { (message: Message) in return try await
         let again = try await world.startOnce(trips, "Museum on 31 January")
         #expect(first.id == again.id && again.status == .waiting)
         #expect(try await world.startOnce(trips, "Something else").id != first.id)
-        #expect(again.question?.changes.first?.summary == "Adds one trip: day 2027-01-31, title Museum")
+        #expect(again.question?.changes.first?.summary == "Adds one trip: title Museum, day 2027-01-31")
         #expect(try await world.open(of: "add_trips", for: .owner) != nil)
         let done = try await world.approve(again)
         #expect(done.output == 1 && RunProgress(done.saved).done == 2)
@@ -51,6 +51,25 @@ private let chatter = #Agent("chatter") { (message: Message) in return try await
             "supportedContentTypes: [.image]) var photo: IntentFile?",
             "Note(text: text, mood: Mood(rawValue: mood.rawValue)!, photo: photo.map { Image($0) }, due: due)", "runAgent(chatter, Message(text), in: world)",
         ] { #expect(text.contains(part), "\(part) is missing in:\n\(text)") }
+    }
+
+    @Test func leavesOutWhatAShortcutCannotStart() throws {
+        let many = #Agent("many_notes") { (notes: [Note]) in return notes.count }
+        let text = try Intents.write([trips.blueprint, many.blueprint], world: "world")
+        #expect(text.contains("// Left out: many_notes takes") && text.contains("struct AddTripsIntent") && !text.contains("ManyNotesIntent"))
+        #expect(throws: Failure.self) { try Intents.write([many.blueprint], world: "world") }
+    }
+
+    @Test func aNoIsNotAMistake() async throws {
+        let world = World("phone", models: [.standard: Scripted { _ in .answer(Trip(title: "Museum", day: "2027-01-31")) }]).faking(addTrip, ToolLog())
+        let run = try await world.start(trips, "Museum")
+        let question = try #require(run.question)
+        #expect(question.changes[0].fields.map(\.name) == ["title", "day"])
+        #expect(try await world.answer(question.id, .no, by: .owner) == .accepted)
+        let ended = try await world.resume(run)
+        #expect(ended.failure?.saidNo == true)
+        // Saved before this was known.
+        #expect(try JSONDecoder().decode(Failure.self, from: Data(#"{"line": 1, "problem": "p", "fix": ""}"#.utf8)).saidNo == false)
     }
 
     @Test func noticesAnIntentThatNoLongerFits() async throws {

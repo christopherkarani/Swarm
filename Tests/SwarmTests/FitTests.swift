@@ -114,6 +114,11 @@ private func memory(_ holds: Int) -> Scripted {
         #expect(failure?.fix.contains(".inPieces") == true)
     }
 
+    @Test func longLinesAreCutAtSentences() {
+        let pieces = Fit.pieces(String(repeating: "It was a dark night. ", count: 60), of: 50)
+        #expect(pieces.count > 3 && pieces.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("night.") }, "\(pieces)")
+    }
+
     @Test func aModelCanSayItIsTooLong() async throws {
         let model = Refusing()
         let world = World("phone", models: [.standard: model])

@@ -97,8 +97,14 @@ private let wishes = Memory<Wish>("wishes", "What this person likes.", oneFor: \
             #expect(try await second.resume(run).output == 2)
             #expect(try await second.questions(for: person).isEmpty)
             #expect(await log.inputs(of: send) == ["<it's>", "<b\n\u{0}>"])
-            try await store.remove(run.id)
+            let open = try await first.start(errand, ["c"], for: person)
+            try await first.clearRuns(endedBefore: Date(timeIntervalSinceNow: -60))
+            #expect(try await store.load(run.id) != nil)
+            try await first.clearRuns(endedBefore: Date(timeIntervalSinceNow: 60))
             #expect(try await store.load(run.id) == nil)
+            #expect(try await store.load(open.id) != nil)
+            try await store.remove(open.id)
+            #expect(try await store.load(open.id) == nil)
         }
     }
 

@@ -41,6 +41,25 @@ import Testing
         #expect(try await store.load("one") == nil)
     }
 
+    @Test(arguments: [false, true]) func oldRunsCanBeCleared(onDisk: Bool) async throws {
+        let store: any RunStore = onDisk ? try folder() : MemoryStore()
+        let world = World("phone", models: [.standard: Scripted { _ in .answer("Hello") }], store: store)
+        let plain = #Agent("plain") { (text: String) in try await ask("Answer.", about: text) }
+        let asks = #Agent("asks") { (text: String) in try await textSam(text) }
+        let ended = try await world.start(plain, "one"), open = try await world.faking(textSam, ToolLog()).start(asks, "two")
+        let helper = #Agent("helper") { (message: Message) in try await reply("Help.", to: message) }
+        let chat = world.chat("c", with: helper)
+        for try await _ in chat.send("Hi") {}
+        try await world.clearRuns(endedBefore: Date(timeIntervalSinceNow: -60))
+        #expect(try await store.load(ended.id) != nil)
+        try await world.clearRuns(endedBefore: Date(timeIntervalSinceNow: 60))
+        #expect(try await store.load(ended.id) == nil)
+        #expect(try await store.load(open.id) != nil)
+        // The chat goes on without the runs behind it.
+        for try await _ in chat.send("Hi again") {}
+        #expect(try await chat.lines().last?.fact == .agent("Hello", run: "chat_c_2"))
+    }
+
     @Test(arguments: [false, true]) func aSleepingPhoneKeepsItsRun(onDisk: Bool) async throws {
         let store: any RunStore = onDisk ? try FileStore(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) : MemoryStore()
         try await store.create(run())

@@ -468,10 +468,7 @@ public struct Bots: Sendable {
 
     private func text(_ question: Question, _ name: String?) -> String {
         let changes = question.changes.map { change in
-            let input: String = if case .record(let fields) = change.input {
-                fields.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.text)" }.joined(separator: "\n")
-            } else { change.input.text }
-            return "\(change.about)\n\(input)"
+            ([change.about] + change.fields.map { $0.name.isEmpty ? $0.text : "\($0.name): \($0.text)" }).joined(separator: "\n")
         }
         let head = question.kind == .didItHappen ? words.mayHaveHappened : name.map { "\($0) \(words.wants)" } ?? "OK?"
         return ([head] + changes).joined(separator: "\n\n")

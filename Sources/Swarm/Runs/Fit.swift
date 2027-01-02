@@ -127,7 +127,19 @@ package enum Fit {
 
     // MARK: Long material
 
-    /// Cuts a text at line ends, or at spaces, into parts of at most this many tokens.
+    private static func sentences(_ line: Substring) -> [Substring] {
+        var found: [Substring] = [], start = line.startIndex, before: Character = " "
+        for index in line.indices {
+            if line[index] == " ", ".!?".contains(before) {
+                found.append(line[start ..< index])
+                start = line.index(after: index)
+            }
+            before = line[index]
+        }
+        return found + [line[start...]]
+    }
+
+    /// Cuts a text at line ends, then at the ends of sentences, then at spaces, into parts of at most this many tokens.
     static func pieces(_ text: String, of size: Int) -> [String] {
         var pieces: [String] = [], now = "", used = 0
         func close() {
@@ -143,10 +155,13 @@ package enum Fit {
         }
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             if tokens(String(line)) < size { add(line, "\n"); continue }
-            for word in line.split(separator: " ") {
-                var rest = word
-                while tokens(String(rest)) >= size { add(rest.prefix(size), ""); rest = rest.dropFirst(size) }
-                add(rest, " ")
+            for sentence in sentences(line) {
+                if tokens(String(sentence)) < size { add(sentence, " "); continue }
+                for word in sentence.split(separator: " ") {
+                    var rest = word
+                    while tokens(String(rest)) >= size { add(rest.prefix(size), ""); rest = rest.dropFirst(size) }
+                    add(rest, " ")
+                }
             }
             now += "\n"
         }

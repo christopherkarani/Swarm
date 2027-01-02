@@ -51,6 +51,12 @@ public protocol RunStore: Sendable {
     /// What this person is being asked, oldest first.
     func questions(for person: Person, limit: Int) async throws -> [Question]
     func remove(_ id: String) async throws
+    /// Runs that were over before a time, for `World.clearRuns`. A store without this gives none.
+    func over(before: Date, limit: Int) async throws -> [String]
+}
+
+extension RunStore {
+    public func over(before: Date, limit: Int) async throws -> [String] { [] }
 }
 
 /// Keeps runs in memory, for tests and for runs that may be forgotten.
@@ -127,4 +133,8 @@ public actor MemoryStore: RunStore {
     }
 
     public func remove(_ id: String) { entries[id] = nil }
+
+    public func over(before: Date, limit: Int) -> [String] {
+        entries.values.filter { [.done, .failed].contains($0.run.status) && $0.run.events.last!.at < before }.prefix(limit).map(\.run.id)
+    }
 }

@@ -47,7 +47,7 @@ if let index = arguments.firstIndex(of: "--bot") {
 
 let isApp = arguments.contains("--app")
 
-let files = bot == "telegram" ? botFiles(name, dependency, identity, docs) : bot == "whatsapp" ? whatsAppFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local, siri: arguments.contains("--siri") ? arguments.contains("--voice") ? "list_helper" : "school_letter" : nil)
+let files = bot == "telegram" ? botFiles(name, dependency, identity, docs) : bot == "whatsapp" ? whatsAppFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local, siri: arguments.contains("--siri") ? arguments.contains("--voice") ? "list_helper" : "school_letter" : nil, isVoice: arguments.contains("--voice"))
     .merging(arguments.contains("--voice") ? voiceFiles(name, docs, local) : [:]) { $1 } : [
     "Package.swift": """
     // swift-tools-version: 6.2

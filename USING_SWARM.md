@@ -58,7 +58,7 @@ print(run.output)                         // Int?
 | Write | For |
 |---|---|
 | `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
-| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model, so put the question itself in the prompt |
+| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model, cut at the ends of lines and sentences, so put the question itself in the prompt |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
 | `try await reply("…", to: message, with: [a, b], atMost: 8)` | The next answer in a chat. See [Chats](docs/using/chats.md) |
 | `recall(memory, about: message)`, `remember(memory, fact)`, `forget(memory, "food")` | Facts about a person that last. See [Memory](docs/using/memory.md) |
@@ -68,7 +68,7 @@ print(run.output)                         // Int?
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
 | `let xs = try await collect(list) { item in … return x }` | The same steps for each item. Gives the results in order. To leave some out, write `collect(list, as: T.self)` and return `nil` |
 | `try await improve(draft, atMost: 3) { draft in … }` | Rework a value up to 3 times. Return the new one, or `nil` to keep it. The third version isn't looked at again |
-| `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails |
+| `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails. A model that is busy or switched off pauses the run instead. With `OnDevice().failingAtOnce()` in the `World`, `attempt` catches that too |
 | `try require(condition, "why")` | Stop here, or fall to `otherwise` |
 
 Inside a step you can use fields, `list[0]`, `.count`, `.isEmpty`, `.first`, `.last`, string interpolation,
@@ -83,7 +83,7 @@ and formatting in an ordinary function next to the agent, and call it:**
 func cheapest(_ offers: [Offer], _ count: Int) -> [Offer] { Array(offers.sorted { $0.cents < $1.cents }.prefix(count)) }
 ```
 
-Such a function takes and returns the types below, isn't `async`, gives the same answer for the same input, and
+Such a function has a name that no other function has (otherwise: "ambiguous use"), takes and returns the types below, isn't `async`, gives the same answer for the same input, and
 touches nothing outside. Files, network, the clock and random numbers belong in a tool.
 
 `return` inside `attempt`, `collect` and `improve` gives that block's value. It doesn't end the agent. To do that, write
@@ -117,8 +117,8 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 
 ## Rules of a World
 
-- Changes ask first, and run one at a time. After a no, the run ends without them, and
-  `attempt` doesn't catch that. In a chat the model hears of the no and answers.
+- Changes ask first, and run one at a time. After a no, the run ends without them as `.failed`, with
+  `run.failure?.saidNo`, and `attempt` doesn't catch that. In a chat the model hears of the no and answers.
   `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read. `.asking(refund, of: owner)` asks someone else.
 - A question shows the tool's `about` and every field as it is, so write fields for that person: `amount: "20.00 EUR"` and not
   `cents: 2000`. Your code sees a change only after the yes. What must be right before that, work out in a step and `require` it.

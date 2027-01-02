@@ -22,7 +22,7 @@ Speech is recognised and spoken on the device. With `OnDevice()` as the model, n
 
 - Speaks each sentence as soon as it is written. Write in the agent's prompt that answers are spoken, and have to be short.
 - Stops when the person talks. The model then knows only what they heard of the answer.
-- Ignores its own voice, when the microphone hears it.
+- Ignores its own voice, when the microphone hears it. A single word in `words.commands`, such as "next" or "stop", always counts as the person's.
 - Says "Let me check." when an answer takes longer than two seconds.
 - **Changes**: a spoken yes counts only for the tools in `yesBySpeech`, and only as the exact word. All others need a tap on
   the question, which `VoiceButton` shows. Never list a change that costs money or can't be undone.
@@ -36,11 +36,16 @@ words.yes = ["ja", "ja bitte", "mach das"]
 LiveVoice(chat, words: words, locale: Locale(identifier: "de-DE"))
 ```
 
+`try await voice.say("The pasta is ready.")` says something by itself, such as when a timer ends, as soon as nobody is talking.
+Only answers from `reply` can be interrupted while they are written. What an `ask` returns is spoken once it is whole.
+
 ## With other ears and another voice
 
 `VoiceChat(chat, ears:, mouth:)` takes anything that hears and speaks. `Ears.listen()` gives `.began`, `.part(soFar)` and
 `.all(text)`. `Mouth.say(text)` returns what was said of it, which is less after `stop()`. `AppleEars` and `AppleMouth`
-have settings for the voice, its speed, and the pause that ends a sentence.
+have settings for the voice, its speed, and the pause that ends a sentence. `LiveVoice` takes both too.
+
+`try await AppleEars.words(in: file)` writes down a recording, such as a voice memo, on the device and without a permission.
 
 ## Test it
 

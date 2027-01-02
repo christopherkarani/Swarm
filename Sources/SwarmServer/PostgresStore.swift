@@ -149,6 +149,22 @@ public struct PostgresStore: RunStore {
         return questions
     }
 
+    public func over(before: Date, limit: Int) async throws -> [String] {
+        // A run that is over waits for nothing: no time, no answer, no worker.
+        let rows = try await client.query("""
+        SELECT r.id FROM swarm_runs r JOIN LATERAL (SELECT body FROM swarm_events WHERE run = r.id ORDER BY id DESC LIMIT 1) e ON true
+        WHERE r.wake_at IS NULL AND r.question IS NULL AND r.lease_until <= clock_timestamp() AND e.body::jsonb->>'at' < \(before.formatted(.iso8601))
+        """, logger: logger)
+        var ids: [String] = []
+        for try await id in rows.decode(String.self) { ids.append(id) }
+        var found: [String] = []
+        for id in ids where found.count < limit {
+            guard let run = try await load(id), [.done, .failed].contains(run.status), let last = run.events.last, last.at < before else { continue }
+            found.append(id)
+        }
+        return found
+    }
+
     public func remove(_ id: String) async throws {
         try await client.query("DELETE FROM swarm_runs WHERE id = \(id)", logger: logger)
     }

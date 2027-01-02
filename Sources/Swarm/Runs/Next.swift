@@ -576,7 +576,7 @@ private struct Walk {
             return .blocked
         case .declined:
             saidNo = true
-            return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name)) said no to \(contract.name)"))
+            return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name)) said no to \(contract.name)", no: true))
         case nil: break
         }
         // Nothing that others wrote is remembered without a yes.

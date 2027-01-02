@@ -61,6 +61,8 @@ public actor VoiceChat {
         /// Only exactly these count, without punctuation.
         public var yes: Set<String> = ["yes", "yes please", "yes do it", "yeah", "yep", "sure", "ok", "okay", "do it", "go ahead"]
         public var no: Set<String> = ["no", "no thanks", "no thank you", "nope", "don't", "don't do it", "stop", "cancel"]
+        /// Said alone, these are always the person's, also when it is just saying the same word itself.
+        public var commands: Set<String> = ["stop", "next", "back", "repeat", "again", "continue", "wait", "pause", "yes", "no", "okay", "ok"]
         public init() {}
     }
 
@@ -166,8 +168,24 @@ public actor VoiceChat {
     /// Whether this is its own voice. Only words that came while it spoke, or right after, can be.
     private func isEcho(_ text: String) -> Bool {
         guard suspect else { return false }
-        let heard = Self.list(text), own = Set(lately.flatMap(Self.list))
-        return !heard.isEmpty && Double(heard.count { own.contains($0) }) >= 0.6 * Double(heard.count)
+        let heard = Self.list(text), own = lately.flatMap(Self.list)
+        // A microphone hears whole sentences of its own voice.
+        if heard.count == 1, words.commands.contains(heard[0]) { return false }
+        return !heard.isEmpty && Double(Self.common(heard, own)) >= 0.6 * Double(heard.count)
+    }
+
+    /// How many words two texts share in the same order.
+    private static func common(_ one: [String], _ other: [String]) -> Int {
+        var row = Array(repeating: 0, count: other.count + 1)
+        for word in one {
+            var corner = 0
+            for index in other.indices {
+                let above = row[index + 1]
+                row[index + 1] = word == other[index] ? corner + 1 : max(above, row[index])
+                corner = above
+            }
+        }
+        return row[other.count]
     }
 
     private static func list(_ text: String) -> [String] {
@@ -176,7 +194,12 @@ public actor VoiceChat {
 
     /// Falls silent, and keeps of the answer only what was heard.
     private func interrupt() async {
-        guard let running = turn else { return }
+        guard let running = turn else {
+            // It was saying something by itself.
+            if isSpeaking { mouth.stop() }
+            while isSpeaking { try? await Task.sleep(for: .milliseconds(5)) }
+            return
+        }
         number += 1
         turn = nil
         mouth.stop()
@@ -184,6 +207,15 @@ public actor VoiceChat {
         while isSpeaking { await Task.yield(); try? await Task.sleep(for: .milliseconds(5)) }
         try? await chat.cut(heard: said)
         await running.value
+    }
+
+    /// Says something by itself as soon as nobody is talking, such as that a timer ended. It isn't a line of the chat.
+    /// Returns what was said of it: less than all when the person talked over it.
+    @discardableResult
+    public func say(_ text: String) async throws -> String {
+        // Someone who just spoke gets their answer first.
+        while turn != nil || isSpeaking { try await Task.sleep(for: .milliseconds(20)) }
+        return await say(text, counts: false)
     }
 
     // MARK: Answering
@@ -251,9 +283,10 @@ public actor VoiceChat {
         }
     }
 
-    private func say(_ text: String, counts: Bool) async {
+    @discardableResult
+    private func say(_ text: String, counts: Bool) async -> String {
         let plain = Sentences.spoken(text)
-        guard !plain.isEmpty else { return }
+        guard !plain.isEmpty else { return "" }
         lately = lately.suffix(3) + [plain]
         isSpeaking = true
         send?.yield(.speaking(text))
@@ -261,6 +294,7 @@ public actor VoiceChat {
         isSpeaking = false
         silentSince = Date()
         if counts, !heard.isEmpty { said += (said.isEmpty ? "" : " ") + heard }
+        return heard
     }
 }
 

@@ -1,7 +1,7 @@
 import SwarmCommands
 
 /// The files of a new iPhone app. SwiftPM looks for the word after the `@` in `@\("main")`, so it can't stand here whole.
-func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: String, _ local: String?, siri: String? = nil) -> [String: String] {
+func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: String, _ local: String?, siri: String? = nil, isVoice: Bool = false) -> [String: String] {
     let kit = "\(name)Kit"
     // The app's folder is above the package's.
     let guide = local == nil ? "Kit/\(docs)" : docs
@@ -20,7 +20,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
                 // Agents and the tools they use. The app, the tests and a server share this.
                 .target(name: "\(kit)", dependencies: [.product(name: "Swarm", package: "\(identity)")]),
                 // The commands: swift run agents help
-                .executableTarget(name: "agents", dependencies: ["\(kit)", .product(name: "SwarmCommands", package: "\(identity)")]),
+                .executableTarget(name: "agents", dependencies: ["\(kit)", .product(name: "SwarmCommands", package: "\(identity)"), .product(name: "SwarmApple", package: "\(identity)")]),
                 .testTarget(name: "\(kit)Tests", dependencies: ["\(kit)", .product(name: "SwarmTesting", package: "\(identity)")]),
             ]
         )
@@ -63,9 +63,9 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         import \(kit)
         import Swarm
         import SwarmCommands
-
-        // For checks and runs with written replies. The app has its own World, in App/World.swift.
-        let here = try World("this machine", models: [.standard: Claude(apiKey: ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "")], store: FileStore(URL(fileURLWithPath: ".swarm/runs")))
+        \(commandModel)
+        // For checks and runs in Terminal. The app has its own World, in App/World.swift.
+        let here = try World("this machine", models: [.standard: model], store: FileStore(URL(fileURLWithPath: ".swarm/runs")))
             .providing(isOnCalendar) { _ in false }
             .providing(addEvent) { date in
                 print("\\(date.day) \\(date.title)")
@@ -91,7 +91,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
                 .faking(addEvent, log)
 
             let run = try await world.start(schoolLetter, Letter(text: "Museum on 31 January", photo: nil))
-            #expect(run.question?.changes.map(\\.summary) == ["Adds a calendar event: day 2027-01-31, title Museum"])
+            #expect(run.question?.changes.map(\\.summary) == ["Adds a calendar event: title Museum, day 2027-01-31"])
             #expect(await log.inputs(of: addEvent).isEmpty)
 
             #expect(try await world.approve(run).output == 1)
@@ -192,11 +192,13 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
                 guard try await store.requestFullAccessToEvents() else { throw Failure(problem: "Allow the calendar in Settings first") }
                 let date = try Date(day, strategy: .iso8601.year().month().day())
                 let start = Foundation.Calendar.current.startOfDay(for: date)
-                return (start, store.events(matching: store.predicateForEvents(withStart: start, end: start.addingTimeInterval(86400), calendars: nil)))
+                // Not every day has 24 hours.
+                let end = Foundation.Calendar.current.date(byAdding: .day, value: 1, to: start)!
+                return (start, store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)))
             }
 
             func has(_ date: SchoolDate) async throws -> Bool {
-                try await events(on: date.day).1.contains { $0.title == date.title }
+                try await events(on: date.day).1.contains { $0.title?.localizedCaseInsensitiveCompare(date.title) == .orderedSame }
             }
 
             func add(_ date: SchoolDate, key: String) async throws {
@@ -282,7 +284,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         }
 
         """,
-        "\(name).xcodeproj/project.pbxproj": project(name, kit, local, siri: siri != nil),
+        "\(name).xcodeproj/project.pbxproj": project(name, kit, local, siri: siri != nil, isVoice: isVoice),
         "AGENTS.md": """
         # \(name)
 
@@ -311,8 +313,20 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
     return files
 }
 
+/// The model of the commands in Terminal: the phone's own one where there is one, so that nothing leaves the Mac.
+let commandModel = """
+
+#if canImport(FoundationModels)
+import SwarmApple
+let model: any Model = OnDevice()
+#else
+let model: any Model = Claude(apiKey: ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "")
+#endif
+
+"""
+
 /// An app target that takes every file in `App`, so that new files need no change here.
-private func project(_ name: String, _ kit: String, _ local: String?, siri: Bool) -> String {
+private func project(_ name: String, _ kit: String, _ local: String?, siri: Bool, isVoice: Bool) -> String {
     func id(_ number: Int) -> String { "5A000000000000000000" + (number < 10 ? "000" : "00") + String(number) }
     let swarm = local.map { path in
         """
@@ -351,8 +365,8 @@ private func project(_ name: String, _ kit: String, _ local: String?, siri: Bool
             \(id(9)) = {isa = XCConfigurationList; buildConfigurations = (\(id(12)), \(id(13))); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
             \(id(10)) = {isa = XCBuildConfiguration; buildSettings = {\(shared)DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
             \(id(11)) = {isa = XCBuildConfiguration; buildSettings = {\(shared)DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; name = Release; };
-            \(id(12)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name))}; name = Debug; };
-            \(id(13)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name))}; name = Release; };
+            \(id(12)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name, isVoice))}; name = Debug; };
+            \(id(13)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name, isVoice))}; name = Release; };
             \(id(14)) = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
             \(id(15)) = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (\(id(17)), \(id(18)), \(id(19)), \(id(26))); runOnlyForDeploymentPostprocessing = 0; };
             \(id(16)) = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -386,11 +400,10 @@ private func testSettings(_ name: String) -> String {
     """
 }
 
-private func settings(_ name: String) -> String {
+private func settings(_ name: String, _ isVoice: Bool) -> String {
     """
     CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; \
-    INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "To add the dates from your letters."; \
-    INFOPLIST_KEY_NSMicrophoneUsageDescription = "To hear what you say."; \
+    \(isVoice ? "INFOPLIST_KEY_NSMicrophoneUsageDescription = \"To hear what you say.\"" : "INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = \"To add the dates from your letters.\""); \
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; \
     LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../Frameworks"); MARKETING_VERSION = 1.0; \
     PRODUCT_BUNDLE_IDENTIFIER = "com.example.\(name.lowercased())"; PRODUCT_NAME = "$(TARGET_NAME)"; \

@@ -229,6 +229,16 @@ public struct World: Sendable {
         return try await resume(run)
     }
 
+    /// Deletes runs that were done or had failed before this time. A run keeps what it was given and what its tools said,
+    /// which may be private. Chats and remembered facts stay. Leave the last day alone: something may still look at those.
+    public func clearRuns(endedBefore time: Date) async throws {
+        while true {
+            let ids = try await store.over(before: time, limit: 100)
+            for id in ids { try await store.remove(id) }
+            if ids.count < 100 { return }
+        }
+    }
+
     /// The run as it is stored now.
     public func load<Input, Output>(_ id: String, of agent: Agent<Input, Output>) async throws -> Run<Output>? {
         guard let saved = try await store.load(id) else { return nil }

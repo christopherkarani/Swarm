@@ -39,6 +39,8 @@ public struct Call: Codable, Sendable, Hashable {
     public let limit: Reach?
     /// Whether this was made from something others wrote.
     public let outside: Bool?
+    /// The input's fields in the order they were written.
+    let order: [String]?
 
     init(step: String, line: Int, contract: Contract, input: Value, leaves: Bool, madeFrom: [Int], limit: Reach = .anywhere, outside: Bool = false) {
         self.step = step
@@ -53,6 +55,7 @@ public struct Call: Codable, Sendable, Hashable {
         memory = contract.memory
         self.limit = contract.memory?.kind == .remember ? limit : nil
         self.outside = outside ? true : nil
+        order = if case .record(_, _, let fields) = contract.takes, fields.count > 1 { fields.map(\.name) } else { nil }
         fingerprint = Fingerprint(of: [Value.string(step), .string(contract.name), input])
     }
 }
@@ -92,10 +95,17 @@ public struct Failure: Error, Codable, Sendable, Hashable, CustomStringConvertib
     public let line: Int
     public let problem: String
     public let fix: String
-    public init(line: Int = 0, problem: String, fix: String = "") {
+    private let no: Bool?
+    /// Whether a person said no to a change, so that this isn't a mistake.
+    public var saidNo: Bool { no == true }
+
+    public init(line: Int = 0, problem: String, fix: String = "") { self.init(line: line, problem: problem, fix: fix, no: nil) }
+
+    init(line: Int, problem: String, fix: String = "", no: Bool?) {
         self.line = line
         self.problem = problem
         self.fix = fix
+        self.no = no
     }
 
     public var description: String { (line > 0 ? "line \(line): " : "") + problem + (fix.isEmpty ? "" : ". \(fix)") }

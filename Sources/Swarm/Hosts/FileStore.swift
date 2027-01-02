@@ -128,6 +128,16 @@ public struct FileStore: RunStore {
         return claims.sorted { ($0.askedAt ?? .distantPast) < ($1.askedAt ?? .distantPast) }.prefix(limit).compactMap(\.question)
     }
 
+    public func over(before: Date, limit: Int) async throws -> [String] {
+        var found: [String] = []
+        for name in try names() where !name.hasPrefix(".") && found.count < limit {
+            guard let claim = try? read(path(name)), claim.wakeAt == nil, claim.question == nil, let run = try? await load(name),
+                  [.done, .failed].contains(run.status), let last = run.events.last, last.at < before else { continue }
+            found.append(name)
+        }
+        return found
+    }
+
     func runs(of person: Person) throws -> [String] {
         try names().filter { name in
             guard !name.hasPrefix("."), let header = try? Data(contentsOf: path(name).appendingPathComponent("run.json")) else { return false }
