@@ -17,7 +17,7 @@ public let helper = #Agent("helper", "Helps with everyday things.") { (message: 
 let world = World("phone", models: …, store: store).learning(preferences)
 ```
 
-- `.learning(preferences)` looks for new facts in what the person writes, after each answer. The `.small` model does it.
+- `.learning(preferences)` looks for new facts in what the person writes, after each answer. The `.small` model does it. Call `chat.carryOn()` when the app opens, for what was cut off.
 - `try await recall(preferences, about: message, atMost: 10)` gives `[Preference]`: first what shares words with the message, then the newest. In a list of 30 or fewer the model sees everything.
 - `try await remember(preferences, Preference(topic: "seat", wish: seat))` saves a fact you worked out in a step.
 - `try await forget(preferences, "food")` forgets the fact with that key. It asks the person first.
@@ -40,6 +40,9 @@ try await world.forget(person)                                        // Every f
 
 Give every app and bot a way to do the last one. In the terminal: `swift run agents facts --person ada`, and
 `swift run agents forget --person ada --yes`.
+
+`forget` gives `false` while something under way, such as an answer that waits for a yes, may still hold the fact. It goes after that.
+`try await chat.clear()` deletes one chat and its runs, and keeps what is remembered.
 
 Forgetting a fact deletes what it was learned from, the answers to that, what it was before a correction, and everything with the same words in it. If the person told the same
 thing in other words elsewhere, that stays. `world.forget(person)` leaves nothing.

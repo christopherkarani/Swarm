@@ -145,6 +145,27 @@ private func settled(_ world: World, _ chat: String) async throws {
         #expect(try await Set(world.remembered(preferences).map(\.topic)) == ["tea", "bread"])
     }
 
+    @Test func clearsOneChatAndForgetsShortWords() async throws {
+        let store = MemoryStore(), answers = Locked(0)
+        let world = world(store, Scripted(reach: .nowhere) { _ in .answer("\(answers.with { $0 += 1; return $0 }) tea") })
+        let chat = world.chat("one", with: helper)
+        func says(_ text: String) async throws -> String? {
+            for try await update in chat.send(text) { if case .done(let answer) = update { return answer } }
+            return nil
+        }
+        #expect(try await says("Hi")?.hasSuffix("tea") == true)
+        try await settled(world, "one")
+        try await world.remember(preferences, Preference(topic: "drink", wish: "tea"))
+        #expect(try await world.forget(preferences, Preference(topic: "drink", wish: "tea")))
+        #expect(try await !chat.lines().contains { $0.says("tea") })
+        try await world.remember(preferences, Preference(topic: "drink", wish: "milk"))
+        try await chat.clear()
+        #expect(try await chat.lines().isEmpty)
+        #expect(await store.belongings(of: .owner).runs.isEmpty)
+        #expect(try await says("Hi")?.hasPrefix("1 ") == false)
+        #expect(try await world.remembered(preferences).count == 1)
+    }
+
     @Test func examplesAreNotShownToTheLearner() {
         #expect(Learn.withoutExamples(#"What it is about, in one or two words, such as "answer length" or "food"."#) == "What it is about, in one or two words.")
         #expect(Learn.withoutExamples("The day, such as 2027-01-31.") == "The day, such as 2027-01-31.")
@@ -157,12 +178,12 @@ private func settled(_ world: World, _ chat: String) async throws {
             _ = try await Talk(with: helper, in: world, for: .owner, id: "c").says("My tea is green")
             try await settled(world, "c")
             let next = Task { try await Talk(with: helper, in: world, for: .owner, id: "c").says("My bread is dark") }
-            async let one: Void = world.forget(preferences, Preference(topic: "tea", wish: "green"))
-            async let two: Void = world.tidy(.owner)
+            async let one = world.forget(preferences, Preference(topic: "tea", wish: "green"))
+            async let two = world.tidy(.owner)
             _ = try await (one, two, next.value)
             try await settled(world, "c")
-            async let all: Void = world.forget(.owner)
-            async let again: Void = world.tidy(.owner)
+            async let all = world.forget(.owner)
+            async let again = world.tidy(.owner)
             _ = try await (all, again)
             #expect(try await world.remembered(preferences).isEmpty)
         }

@@ -34,25 +34,25 @@ public struct Scripted: Model {
     public let reach: Reach
     /// How many tokens it takes. Longer requests are made shorter, as for a real model.
     public let holds: Int?
-    /// What it costs, to test `World.limiting`. Each reply then counts as a million tokens read and none written.
+    /// What it costs, to test `World.limiting`. Each reply then counts as a million tokens read and none written. `nil` stands for a model with an unknown price.
     public let price: Price?
     private let script: Script
     private let decide: (@Sendable (ModelRequest) async throws -> Reply)?
 
     /// Gives these replies in order. It stands for a cloud model. For one on the device, add `reach: .nowhere`. Steps that run together may ask in any order: decide by the
     /// request instead when that matters.
-    public init(_ replies: [Reply], reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = nil) {
+    public init(_ replies: [Reply], reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = 0) {
         self.reach = reach
-        price = dollars.map { Price(input: $0, output: 0) } ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil)
+        price = dollars.map { Price(input: $0, output: 0) }
         self.holds = holds
         script = Script(replies)
         decide = nil
     }
 
     /// Decides each reply from the request.
-    public init(reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = nil, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
+    public init(reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = 0, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
         self.reach = reach
-        price = dollars.map { Price(input: $0, output: 0) } ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil)
+        price = dollars.map { Price(input: $0, output: 0) }
         self.holds = holds
         script = Script([])
         self.decide = decide

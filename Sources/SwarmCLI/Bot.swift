@@ -15,9 +15,9 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
                 .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.27.0"),
             ],
             targets: [
-                // The agent and its tools, without any host code. An app can use the same one.
+                // The agent, its tools and the code behind them. The server and the tests share it.
                 .target(name: "\(name)", dependencies: [.product(name: "Swarm", package: "\(identity)")]),
-                // The server: the code behind each tool, Telegram and the commands.
+                // The server: Telegram, the database and the commands.
                 .executableTarget(name: "bot", dependencies: [
                     "\(name)",
                     .product(name: "SwarmBots", package: "\(identity)"),
@@ -41,13 +41,15 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             public var number: String
             /// Such as "sent on 3 January".
             public var status: String
-            public var cents: Int
+            /// What it cost, such as "20.00 EUR".
+            public var cost: String
         }
 
         @Generable public struct Refund {
             /// The order's number.
             public var order: String
-            public var cents: Int
+            /// Such as "20.00 EUR". The owner reads it like this.
+            public var amount: String
         }
 
         public let findOrder = Tool<String, Order?>("find_order", "Looks an order up by its number.", does: .reads, sends: .nowhere)
@@ -60,6 +62,34 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             before you say anything about it, and use only what the tools say.
             \""", to: message, with: [findOrder, refund], atMost: 6)
         }
+
+        """,
+        "Sources/\(name)/World.swift": """
+        import Foundation
+        import Swarm
+
+        /// Everything the agent can reach. The server gives it a real model and a database, and a test neither.
+        public func shopWorld(model: any Model, store: any RunStore = MemoryStore()) -> World {
+            World("bot", models: [.standard: model], store: store)
+                .limiting(messagesPerDay: 50, dollarsPerMonth: 20)
+                .providing(findOrder) { number in
+                    // Your shop's own system goes here. Until then there is one order, and no others.
+                    number == "1182" ? Order(number: number, status: "sent", cost: "20.00 EUR") : nil
+                }
+                .requiring(refund) { refund, _ in
+                    // Looked at before the owner is asked, and again before it is paid.
+                    guard refund.order == "1182", let euros = Decimal(string: refund.amount.replacing(" EUR", with: "")), euros > 0, euros <= 20 else { throw Failure(problem: "No order with this number cost that much") }
+                }
+                .providing(refund) { refund, context in
+                    // Your payment service goes here. Give it `context.key` as its idempotency key, and throw
+                    // `OutcomeUnknown()` when you can't tell whether it was paid. When it is paid, return `Nothing()`.
+                    note("Refund \\(refund.order): \\(refund.amount), key \\(context.key)")
+                    throw Failure(problem: "No payment service is connected yet, so nothing was paid back")
+                }
+        }
+
+        /// Writes to the log at once. `print` can lose its last lines when the process is stopped.
+        @Sendable public func note(_ text: String) { FileHandle.standardError.write(Data("\\(text)\\n".utf8)) }
 
         """,
         "Sources/bot/main.swift": """
@@ -75,8 +105,6 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         import SwarmServer
 
         let environment = ProcessInfo.processInfo.environment
-        /// Writes to the log at once. `print` can lose its last lines when the process is stopped.
-        @Sendable func note(_ text: String) { FileHandle.standardError.write(Data("\\(text)\\n".utf8)) }
         func need(_ name: String) -> String {
             if let value = environment[name], !value.isEmpty { return value }
             note("Set \\(name). README.md says where to get it.")
@@ -102,22 +130,7 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             url: URL(string: environment["CLAUDE_URL"] ?? "https://api.anthropic.com/v1/messages")!
         )
 
-        let world = World("bot", models: [.standard: claude], store: store)
-            .limiting(messagesPerDay: 50, dollarsPerMonth: 20)
-            .providing(findOrder) { number in
-                // Your shop's own system goes here. Until then there is one order, and no others.
-                number == "1182" ? Order(number: number, status: "sent", cents: 2000) : nil
-            }
-            .requiring(refund) { refund, _ in
-                // Looked at before the owner is asked, and again before it is paid.
-                guard refund.order == "1182", (1 ... 2000).contains(refund.cents) else { throw Failure(problem: "No order with this number cost that much") }
-            }
-            .providing(refund) { refund, context in
-                // Your payment service goes here. Give it `context.key` as its idempotency key, and throw
-                // `OutcomeUnknown()` when you can't tell whether it was paid. When it is paid, return `Nothing()`.
-                note("Refund \\(refund.order): \\(refund.cents) cents, key \\(context.key)")
-                throw Failure(problem: "No payment service is connected yet, so nothing was paid back")
-            }
+        let world = shopWorld(model: claude, store: store)
 
         if CommandLine.arguments.count > 1 {
             await Commands(world, agents: [shopHelper]).main()
@@ -146,13 +159,11 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             let model = Scripted { request in
                 switch request.turns.count {
                 case 0: .call(findOrder, "1182")
-                case 1: .call(refund, Refund(order: "1182", cents: 2000))
+                case 1: .call(refund, Refund(order: "1182", amount: "20.00 EUR"))
                 default: .answer("Your money is on its way.")
                 }
             }
-            let world = World("test", models: [.standard: model])
-                .faking(findOrder, log, returning: Order(number: "1182", status: "lost", cents: 2000))
-                .faking(refund, log)
+            let world = shopWorld(model: model).faking(refund, log)
             let bots = Bots(world, on: [Telegram(token: "1:test", transport: telegram.transport)], agent: shopHelper, owner: "telegram:1001")
             let running = Task { try await bots.run() }
             defer { running.cancel() }
@@ -162,7 +173,7 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             #expect(await log.inputs(of: refund).isEmpty)
             telegram.taps("Yes", as: 1001)
             try await telegram.waits(for: "Your money is on its way.", to: 555)
-            #expect(await log.inputs(of: refund).map(\\.cents) == [2000])
+            #expect(await log.inputs(of: refund).map(\\.amount) == ["20.00 EUR"])
         }
 
         """,
@@ -173,8 +184,8 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         `\(pages)/chats.md` and `\(pages)/bots.md`.** Each is one page. If a file isn't there
         yet, run `swift package resolve`.
 
-        - `Sources/\(name)`: the agent and its tools. Import only `Swarm`, and keep host code out.
-        - `Sources/bot/main.swift`: the code behind each tool, and Telegram.
+        - `Sources/\(name)/Agent.swift`: the agent and its tools. `World.swift`: the code behind each tool, which the tests use too.
+        - `Sources/bot/main.swift`: the server, with Telegram.
         - After every change: `swift build`, then `swift run bot check`, then `swift test`.
         - Every problem is printed with its line and what to write instead. Do that before trying something else.
         - Test what people see with `TelegramStandIn`. It needs no token and no key.

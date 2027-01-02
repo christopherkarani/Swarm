@@ -74,7 +74,9 @@ public struct Chat: Sendable {
     /// Goes on with whatever was left open when the app last closed.
     public func carryOn() -> AsyncThrowingStream<Update, any Error> {
         following { yield in
-            guard let state = try await world.chats.chat(id), state.isBusy || state.hasUnanswered else { return }
+            guard let state = try await world.chats.chat(id) else { return }
+            // What the person said last may not have been looked through for facts before the app closed.
+            guard state.isBusy || state.hasUnanswered else { Task { await world.settle(id, tidying: true) }; return }
             try await follow({ $0 >= (state.hasUnanswered ? state.newest : state.covered) }, yield)
         }
     }
@@ -84,6 +86,16 @@ public struct Chat: Sendable {
 
     /// Everything said so far, oldest first.
     public func lines(after number: Int = 0, limit: Int = 10000) async throws -> [ChatLine] { try await world.chats.lines(of: id, after: number, limit: limit) }
+
+    /// Deletes everything that was said here, with its answers and their runs. What is remembered about the person stays.
+    /// The next message begins the chat again.
+    public func clear() async throws {
+        // The runs go first, and those of an answer that began meanwhile go after. A new chat counts its answers from 1
+        // again, and must not find an old one.
+        try await world.removeRuns(of: person) { $0.chat?.chat == id }
+        try await world.chats.removeChat(id)
+        try await world.removeRuns(of: person) { $0.chat?.chat == id }
+    }
 
     /// Ends the answer that is being made, because the person talks. Only what they heard stays.
     func cut(heard: String) async throws {

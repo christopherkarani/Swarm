@@ -32,7 +32,7 @@ for try await update in chat.send("Where is my order?") {
 
 - `chat.answer(question, .yes)` gives the same updates. Take a yes from a button, or from the exact word. Never let a model decide what counts as a yes.
 - `chat.carryOn()` finishes what was open when the app last closed. Call it when the chat appears.
-- `chat.lines()` is everything said so far.
+- `chat.lines()` is everything said so far. `chat.clear()` deletes it.
 - A failed answer throws a `Failure`, and the chat goes on with the next message. Over a limit, `send` throws a `ChatLimit` whose text can be shown.
 
 ## On a server

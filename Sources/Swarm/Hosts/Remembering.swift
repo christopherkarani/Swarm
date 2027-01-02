@@ -47,18 +47,30 @@ extension World {
         try await replace(SavedFact(person: person, memory: definition.name, key: SavedFact.key(value, definition.key), value: value, limit: rules.mayReach, at: now(), chat: nil, lines: []))
     }
 
-    /// Forgets one fact, and the saved chat lines and runs that hold it. Those of an answer under way go after it ends.
-    public func forget<Fact: Generable>(_ memory: Memory<Fact>, _ fact: Fact, about person: Person = .owner) async throws {
+    /// Forgets one fact, and the saved chat lines and runs that hold it.
+    ///
+    /// - Returns: False if something under way may still hold it, such as an answer that waits for a yes. That goes after
+    ///   it has ended. No new answer uses the fact any more.
+    @discardableResult
+    public func forget<Fact: Generable>(_ memory: Memory<Fact>, _ fact: Fact, about person: Person = .owner) async throws -> Bool {
         try await forget(memory.definition.name, SavedFact.key(Value(encoding: fact), memory.definition.key), person)
-        try await tidy(person)
+        return try await tidy(person)
     }
 
     /// Deletes everything about a person: facts, chats and runs. Only the counts behind `limiting` stay.
     public func forget(_ person: Person) async throws {
         let facts = try facts, belongings = try await facts.belongings(of: person)
-        for chat in belongings.chats { try await chats.removeChat(chat) }
+        // The runs go first, and those that began meanwhile go after: a new chat with the same id must not find an old answer.
         for run in belongings.runs { try await store.remove(run) }
+        for chat in belongings.chats { try await chats.removeChat(chat) }
+        try await removeRuns(of: person) { _ in true }
         for fact in try await facts.facts(of: person) { try await facts.remove(fact) }
+    }
+
+    func removeRuns(of person: Person, where isMeant: (SavedRun) -> Bool) async throws {
+        for id in try await facts.belongings(of: person).runs {
+            if let run = try await store.load(id), isMeant(run) { try await store.remove(id) }
+        }
     }
 
     // MARK: Steps
@@ -102,10 +114,13 @@ extension World {
     }
 
     /// Clears forgotten facts out of chats and runs. A run that is still going keeps the fact's mark until later.
-    package func tidy(_ person: Person) async throws {
-        guard let facts = store as? any FactStore else { return }
+    ///
+    /// - Returns: Whether all of it is gone.
+    @discardableResult
+    package func tidy(_ person: Person) async throws -> Bool {
+        guard let facts = store as? any FactStore else { return true }
         let gone = try await facts.facts(of: person).filter { $0.forgottenAt != nil }
-        guard !gone.isEmpty else { return }
+        guard !gone.isEmpty else { return true }
         var texts = gone.flatMap { $0.telling + ($0.earlier ?? []).flatMap(\.texts) }, isHeld = false
         var changed: [(chat: String, lines: [ChatLine])] = []
         for chat in try await facts.belongings(of: person).chats {
@@ -132,6 +147,7 @@ extension World {
             if run.status == .done || run.status == .failed { try await store.remove(id) } else { isHeld = true }
         }
         if !isHeld { for fact in gone { try await facts.remove(fact) } }
+        return !isHeld
     }
 
     /// Whether a text holds another, as whole words.
@@ -154,7 +170,7 @@ extension World {
     package func settle(_ id: String, tidying: Bool) async {
         try? await learn(id)
         try? await recapIfReplying(id)
-        if tidying, let person = try? await chats.chat(id)?.person { try? await tidy(person) }
+        if tidying, let person = try? await chats.chat(id)?.person { _ = try? await tidy(person) }
     }
 
     /// Only `reply` reads the older lines of a chat.
@@ -233,10 +249,11 @@ package enum Learn {
 }
 
 extension SavedFact {
-    /// The texts that give this fact away. The key alone, such as "food", doesn't.
+    /// The texts that give this fact away. The key alone, such as "food", doesn't. Nor does a word of one or two letters,
+    /// except in writing where that is a whole word, such as Chinese.
     var telling: [String] {
         var parts = value.texts(except: key)
-        parts = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 3 }
+        parts = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 2 || $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         return parts
     }
 }

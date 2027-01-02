@@ -301,6 +301,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
           `xcrun devicectl device process launch --console --device <udid> com.example.\(name.lowercased()) --check`. Read them with
           `xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier com.example.\(name.lowercased()) --source Documents/swarm-check.json --destination check.json`.
         - \(siri != nil ? "Siri chooses the agents by itself (`App/SiriTools.swift`). Measure it on an iPhone with 27.3: `xcodebuild test -project \(name).xcodeproj -scheme \(name) -destination 'platform=iOS,id=<udid>' -allowProvisioningUpdates DEVELOPMENT_TEAM=<team>`. Leave the phone unlocked and alone meanwhile. First write 20 requests in `SiriTests`." : "Siri starts an agent by its set phrases. To let it choose by itself from iOS 27.3: `\(pages)/iphone.md`.")
+        - An app that opens files from other apps needs `LSSupportsOpeningDocumentsInPlace` set to `YES`, or it doesn't build for the Mac.
         - Every problem is printed with its line and what to write instead. Do that before trying something else.
 
         """,

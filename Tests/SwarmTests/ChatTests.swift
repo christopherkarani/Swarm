@@ -183,7 +183,7 @@ private func stores() throws -> [any RunStore] {
         clock.advance(days: 1)
         #expect(try await talk.says("4") != nil)
 
-        let problems = shop(log).limiting(dollarsPerMonth: 1).check(shopHelper)
+        let problems = shop(log, Scripted([], dollarsPerReply: nil), MemoryStore()).limiting(dollarsPerMonth: 1).check(shopHelper)
         #expect(problems.map(\.problem) == ["The price of the .standard model isn't known, so its cost can't be limited"])
         let costly = Costly(), world = shop(log, costly, MemoryStore()).limiting(dollarsPerMonth: 5).using(clock)
         let chat = Talk(with: shopHelper, in: world)
@@ -342,6 +342,18 @@ private let payer = #Agent("payer") { (cents: Int) in
             break
         }
         _ = try await run
+    }
+
+    /// A service that can't say yet whether it paid is asked again, and the run goes on.
+    @Test func looksAChangeUpAgainWhenThatIsUnknown() async throws {
+        let looks = Locked(0)
+        let world = World("test", models: [:]).providing(pay, happened: { _, _ in
+            if looks.with({ $0 += 1; return $0 }) == 1 { throw OutcomeUnknown() }
+            return Nothing()
+        }) { _, _ in throw OutcomeUnknown() }
+        let asked = try await world.start(payer, 5), run = try await world.approve(asked)
+        #expect(run.status == .stopped)
+        #expect(try await world.resume(run).output == 5)
     }
 
     @Test func aScriptedModelCanCostSomething() async throws {

@@ -37,7 +37,7 @@ class Claude(Server):
         last = body["messages"][-1]["content"]
         if isinstance(last, str): last = [{"type": "text", "text": last}]
         if last[0]["type"] == "tool_result": content, stop = {"type": "text", "text": "Done"}, "end_turn"
-        elif "refund" in last[0]["text"]: content, stop = {"type": "tool_use", "id": "t1", "name": "refund", "input": {"order": last[0]["text"].split()[1], "cents": 5}}, "tool_use"
+        elif "refund" in last[0]["text"]: content, stop = {"type": "tool_use", "id": "t1", "name": "refund", "input": {"order": last[0]["text"].split()[1], "amount": "0.05 EUR"}}, "tool_use"
         else: content, stop = {"type": "text", "text": "You said: " + last[0]["text"]}, "end_turn"
         if not body.get("stream"):
             return self.send(200, {"model": body["model"], "stop_reason": stop, "content": [content], "usage": {"input_tokens": 1, "output_tokens": 1}})

@@ -110,7 +110,7 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 - `resultMayReach: .nowhere` for private results. They then can't reach a cloud model, and `check` proves it.
 - A change should throw only when it was certainly not made. After a timeout, throw `OutcomeUnknown()`.
 - Pass `happened:` to `providing` if you can look up whether a change was made. A crash in the middle of it then
-  settles itself. Without it, a person is asked.
+  settles itself. If it throws, it is asked again in a minute. Without it, a person is asked.
 - `afterCrash: .sendAgain` is for a change that does no harm twice, such as a chat message. Never for a payment.
 - `.requiring(refund) { refund, context in … throw … }` looks at a change before anyone is asked, and again right before it is
   made. If it throws, nobody is asked, and a model in `reply` or `pursue` reads why.

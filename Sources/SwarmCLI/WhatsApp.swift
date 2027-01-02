@@ -38,9 +38,9 @@ func whatsAppFiles(_ name: String, _ dependency: String, _ identity: String, _ d
         ("    telegram.says(", "    // People can be written to after they wrote.\n    whatsapp.says(\"/id\", from: \"254700000001\")\n    try await whatsapp.waits(for: \"whatsapp:254700000001\", to: \"254700000001\")\n    whatsapp.says("),
         ("telegram.", "whatsapp."), ("555", "\"254700000002\""), ("1001", "\"254700000001\"")
     )
-    change("Package.swift", ("the code behind each tool, Telegram and the commands", "the code behind each tool, WhatsApp, the phone and the commands"))
+    change("Package.swift", ("The server: Telegram, the database and the commands", "The server: WhatsApp, the phone, the database and the commands"))
     change(
-        "AGENTS.md", ("A Telegram bot", "A WhatsApp bot that can also answer the phone"), ("and Telegram.", "WhatsApp and the phone."), ("TelegramStandIn", "WhatsAppStandIn"),
+        "AGENTS.md", ("A Telegram bot", "A WhatsApp bot that can also answer the phone"), ("with Telegram.", "with WhatsApp and the phone."), ("TelegramStandIn", "WhatsAppStandIn"),
         ("telegram:<id>", "whatsapp:<id>")
     )
     files["README.md"] = """

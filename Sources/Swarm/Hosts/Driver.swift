@@ -237,6 +237,7 @@ extension World {
             } catch is CancellationError {
                 return .stop(.stopped("Cancelled", retryAt: nil))
             } catch is OutcomeUnknown {
+                if case .settle = work { return .stop(.stopped("Couldn't find out yet whether \(call.tool) happened", retryAt: now().addingTimeInterval(60))) }
                 // `began` is saved and nothing else is, so `next` finds out or asks.
                 if case .change = work { return .stop(nil) }
                 return .saved(work, .failed("The outcome isn't known", call: call.fingerprint))
