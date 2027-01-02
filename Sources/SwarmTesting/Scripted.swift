@@ -63,10 +63,11 @@ public struct Scripted: Model {
 
     /// A script for `World.learning` gives facts alone, and they are all about the person.
     private static func lasting(_ value: Value, _ wants: Shape) -> Value {
-        guard case .list(.record(_, _, let fields)) = wants, fields.last?.name == Learn.kind, case .list(let items) = value else { return value }
+        guard case .list(.record(_, _, let fields)) = wants, fields.contains(where: { $0.name == Learn.kind }), case .list(let items) = value else { return value }
         return .list(items.map { item in
-            guard case .record(var found) = item, found[Learn.kind] == nil else { return item }
-            found[Learn.kind] = "about_person"
+            guard case .record(var found) = item else { return item }
+            found[Learn.kind] = found[Learn.kind] ?? "about_person"
+            found[Learn.copy] = found[Learn.copy] ?? ""
             return .record(found)
         })
     }

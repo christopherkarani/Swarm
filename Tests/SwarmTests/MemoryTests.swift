@@ -166,6 +166,19 @@ private func settled(_ world: World, _ chat: String) async throws {
         #expect(try await world.remembered(preferences).count == 1)
     }
 
+    @Test func aQuestionTeachesNothing() async throws {
+        for text in ["What does my note about Kim say?", "Wo ist es？"] { #expect(Learn.isOnlyAQuestion(text)) }
+        for text in ["I'm vegetarian, what can I cook?", "I live in Kisumu. Is it far?", "I like tea"] { #expect(!Learn.isOnlyAQuestion(text)) }
+        let model = Scripted { request in
+            if case .list = request.wants { return .answer([Preference(topic: "Kim", wish: "Kim")]) }
+            return .answer("Fine")
+        }
+        let world = world(MemoryStore(), model), talk = Talk(with: helper, in: world, id: "c")
+        try await talk.says("What does my note about Kim say?")
+        try await settled(world, "c")
+        #expect(try await world.remembered(preferences).isEmpty)
+    }
+
     @Test func examplesAreNotShownToTheLearner() {
         #expect(Learn.withoutExamples(#"What it is about, in one or two words, such as "answer length" or "food"."#) == "What it is about, in one or two words.")
         #expect(Learn.withoutExamples("The day, such as 2027-01-31.") == "The day, such as 2027-01-31.")

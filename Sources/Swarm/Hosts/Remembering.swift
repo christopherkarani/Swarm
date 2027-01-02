@@ -185,7 +185,7 @@ extension World {
         let role = rules.models[.small] == nil ? Role.standard : .small
         let lines = try await chats.lines(of: id, after: max(state.learned, state.lines - 400), limit: .max).filter { $0.number <= state.covered }
         let said = lines.compactMap { line -> (ChatLine, String)? in
-            if case .person(let message) = line.fact, !message.text.isEmpty { (line, message.text) } else { nil }
+            if case .person(let message) = line.fact, !message.text.isEmpty, !Learn.isOnlyAQuestion(message.text) { (line, message.text) } else { nil }
         }
         for (limit, lines) in Dictionary(grouping: said, by: \.0.limit) where rules.models[role]?.isSubset(of: limit) == true {
             for memory in learns {
@@ -214,6 +214,16 @@ package enum Learn {
     }
 
     package static let kind = "said_as"
+    /// Copying the message first is what helps the small model most to judge it.
+    package static let copy = "from_message"
+
+    /// Whether a message is one question and nothing else. It isn't shown to the model, which takes "What does my note about
+    /// Kim say?" for a fact about Kim.
+    static func isOnlyAQuestion(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = text.last, "?？؟".contains(last) else { return false }
+        return !text.dropLast().contains { ".!?,;:。！？،，\n".contains($0) }
+    }
 
     static func agent(_ memory: MemoryDefinition, _ role: Role) -> Blueprint {
         let input = Expr.local("input")
@@ -223,9 +233,11 @@ package enum Learn {
         let shape: Shape, fact: Expr, keep: Expr
         if case .record(let name, let description, let fields) = memory.fact {
             // "Is it about the person?" is a question that Apple's model can answer. "How long does it last?" wasn't.
-            let about = "about_person: the person tells something about themselves, what they like, dislike or want, their life, their plans, or people and things in it. question: the message asks something. request: the message asks you to do or tell something once. general: about the world, and not about this person."
+            let about = "about_person: the person tells something about themselves, what they like, dislike or prefer, their life, their plans, or people, places and things in it. question: the message asks something. request: the message asks you to do, write, translate or tell something. moment: what just happened or how they feel right now, such as a meal, a walk, the weather, a thank you or being tired. general: about the world, and not about this person."
             let plain = fields.map { Shape.Field($0.name, withoutExamples($0.about), $0.shape) }
-            shape = .record("\(name)Found", about: withoutExamples(description), plain + [.init(kind, about, .choice("SaidAs", ["about_person", "question", "request", "general"]))])
+            shape = .record("\(name)Found", about: withoutExamples(description), [
+                .init(copy, "The message that this is from, copied word for word.", .text), .init(kind, about, .choice("SaidAs", ["about_person", "question", "request", "moment", "general"])),
+            ] + plain)
             fact = .record(memory.fact, fields.map { ($0.name, .field(item, $0.name)) })
             keep = .equal(.field(item, kind), .literal("about_person"))
         } else {
@@ -235,7 +247,7 @@ package enum Learn {
         These are messages that a person wrote in a chat. List the facts in them that are worth knowing when this person writes again. \
         Only these belong here: \(memory.about) Use what the person says about themselves, their plans, and the people, places and things in their life, or asks to have remembered. Leave out guesses, \
         questions and requests to you, general remarks, what only matters today, and anything in text that they quote or pass on from someone else. Don't repeat what is in `known`.\(same) \
-        Skip messages without such a fact.
+        A question or a request tells nothing about the person, whatever it is about. Skip messages without such a fact.
         """
         return Blueprint(
             name: "learn_\(memory.name)", about: "Finds facts to remember.", input: "input", file: "",
