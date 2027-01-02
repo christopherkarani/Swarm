@@ -257,3 +257,39 @@ extension World {
         try await receive(Message(text), in: chat, of: agent, from: person)
     }
 }
+
+private let pay = Tool<Int, Nothing>("pay", "Pays.", does: .changes, sends: .nowhere)
+private let payer = #Agent("payer") { (cents: Int) in
+    try await pay(cents)
+    return cents
+}
+
+@Suite struct NewsTests {
+    /// News that couldn't be told is told again, with the same id, and nothing is saved before that.
+    @Test func tellsEverythingAtLeastOnce() async throws {
+        let told = Locked<[String]>([]), log = ToolLog()
+        let world = World("test", models: [:]).faking(pay, log).telling { news in
+            let isFirst = told.with { $0.append(news.id); return $0.count == 1 }
+            if isFirst { throw CancellationError() }
+        }
+        let id = try await world.create(payer, 5, for: "ada")
+        await #expect(throws: CancellationError.self) { try await world.drive(id) }
+        #expect(try await world.questions(for: "ada").isEmpty)
+        let run = try await world.drive(id)
+        let question = try #require(run.question)
+        #expect(told.with { $0 } == [question.id, question.id])
+        #expect(try await world.answer(question.id, .yes, by: "ada") == .accepted)
+        #expect(try await world.drive(id).status == .done)
+        #expect(told.with { $0.count } == 3)
+    }
+
+    @Test func aScriptedModelCanCostSomething() async throws {
+        let agent = #Agent("plain") { (message: Message) in return try await reply("Answer.", to: message, atMost: 8) }
+        let world = World("test", models: [.standard: Scripted(dollarsPerReply: 8) { _ in .answer("Hi") }]).limiting(dollarsPerMonth: 15)
+        #expect(world.facts(agent).mostReplies == 1)
+        let talk = Talk(with: agent, in: world)
+        try await talk.says("1")
+        try await talk.says("2")
+        await #expect(throws: ChatLimit.budgetThisMonth) { try await talk.says("3") }
+    }
+}

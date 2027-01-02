@@ -50,4 +50,9 @@ thing in other words elsewhere, that stays. `world.forget(person)` leaves nothin
 try await world.remember(preferences, Preference(topic: "food", wish: "no meat"), about: "ada")
 let talk = Talk(with: helper, in: world, for: "ada")
 try await talk.says("What can I cook tonight?")      // request.conversation?.knowing has the fact.
+
+// With `.learning(preferences)`, the scripted model is also asked for facts, after the answer.
+try await talk.says("I'm vegetarian now")
+try await talk.learns()
+#expect(try await world.remembered(preferences, about: "ada").map(\.wish) == ["vegetarian"])
 ```

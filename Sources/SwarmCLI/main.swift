@@ -156,6 +156,7 @@ for (path, text) in files {
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(text.utf8).write(to: file)
 }
+if bot != nil, let local { FileHandle.standardError.write(Data("Docker can't see \(local). Before you build the image, change Package.swift to the Swarm on GitHub.\n".utf8)) }
 print(isApp ? """
 Made \(name), an iPhone app. Next:
   cd \(name)/Kit

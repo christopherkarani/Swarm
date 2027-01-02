@@ -32,6 +32,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - iPhone and Mac apps: `runAgent` in an App Intent with Apple's question card, progress and stop, `LiveRun` and `RunStatus` for SwiftUI, `Spotlight` search for agents, and `DeviceCheck` for tests on a real device. `agents intents` writes the App Intents, and `check` notices when one no longer fits. `swarm-cli new Letters --app` writes a whole app.
 - Custom Siri tools, from iOS 27.3: `agents siri` lets Siri choose the agents by itself, `check` finds what would confuse it, and `agents siri --requests` writes a test that asks the real Siri. Not yet run with iOS 27.3.
 - Voice: `VoiceChat` speaks each sentence as it is written, stops when the person talks and keeps only what they heard, ignores its own voice, and takes a spoken yes only for changes you list. `AppleEars`, `AppleMouth`, `LiveVoice` and `VoiceButton` on an iPhone or Mac, `VoiceStandIn` for tests, `swarm-cli new Kitchen --app --voice`.
+- `World.telling` reports each question, result and failure of a run at least once, such as by email. `agents answer … --only-save` leaves the rest to a server.
 - `World.startOnce` carries on with the run that is still open for the same input.
 - `afterCrash: .sendAgain` for changes that do no harm twice.
 - `SwarmTesting`, `SwarmCommands` (`check`, `run`, `why`, `replay`, `mcp`) and `swarm-cli new`.

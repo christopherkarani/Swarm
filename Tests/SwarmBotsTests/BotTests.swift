@@ -153,7 +153,7 @@ private struct Talkative: Model {
         try await with(world().limiting(messagesPerDay: 2)) {
             for index in 1 ... 3 {
                 telegram.says("m\(index)", from: 555)
-                try await telegram.waits(for: index < 3 ? "You said m\(index)" : "opens again tomorrow", to: 555)
+                try await telegram.waits(for: index < 3 ? "You said m\(index)" : "write again tomorrow", to: 555)
             }
         }
     }

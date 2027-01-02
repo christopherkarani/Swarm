@@ -311,7 +311,14 @@ extension World {
     /// Writes how a turn ended into its chat, before the run itself says so. A crash in between writes it again,
     /// and the line's id keeps the second one out.
     func tell(_ run: SavedRun, _ fact: ChatLine.Fact, _ limit: Reach? = nil, _ outside: Bool = false) async throws {
-        guard let turn = run.chat else { return }
+        guard let turn = run.chat else {
+            switch fact {
+            case .asked(let question): try await telling?(News(kind: .question(question), run: run))
+            case .failed(let failure, _): try await telling?(News(kind: .failed(failure), run: run))
+            default: break
+            }
+            return
+        }
         if turn.number == 0 {
             // For a recap: if it fails, the lines simply stay.
             guard run.agent.name == Recap.name, case .agent = fact, case .finish(.list(let facts), _, _, _) = next(run, rules) else { return }

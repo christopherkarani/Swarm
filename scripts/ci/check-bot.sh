@@ -16,6 +16,10 @@ if [ -d "$bot" ]; then mv "$bot/.build" "$bot/../kept" 2>/dev/null || true; rm -
 (cd "$(dirname "$bot")" && "$root/.build/debug/swarm-cli" new Shop --bot $service --swarm "$root")
 if [ -d "$bot/../kept" ]; then mv "$bot/../kept" "$bot/.build"; fi
 cd "$bot"
+# The starter says that nothing was paid. Here the log is the payment service.
+sed -i.old 's/throw Failure(problem: "No payment service.*/return Nothing()/' Sources/bot/main.swift
+if cmp -s Sources/bot/main.swift Sources/bot/main.swift.old; then echo 'The starter has changed: nothing stands for the payment service'; exit 1; fi
+rm Sources/bot/main.swift.old
 swift build --build-tests
 swift test --skip-build
 exec python3 "$root/scripts/ci/check-bot.py" $option "$(swift build --show-bin-path)/bot" "$@"

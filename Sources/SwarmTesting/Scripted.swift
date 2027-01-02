@@ -34,21 +34,25 @@ public struct Scripted: Model {
     public let reach: Reach
     /// How many tokens it takes. Longer requests are made shorter, as for a real model.
     public let holds: Int?
+    /// What it costs, to test `World.limiting`. Each reply then counts as a million tokens read and none written.
+    public let price: Price?
     private let script: Script
     private let decide: (@Sendable (ModelRequest) async throws -> Reply)?
 
     /// Gives these replies in order. It stands for a cloud model. For one on the device, add `reach: .nowhere`. Steps that run together may ask in any order: decide by the
     /// request instead when that matters.
-    public init(_ replies: [Reply], reach: Reach = .internet, holds: Int? = nil) {
+    public init(_ replies: [Reply], reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = nil) {
         self.reach = reach
+        price = dollars.map { Price(input: $0, output: 0) } ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil)
         self.holds = holds
         script = Script(replies)
         decide = nil
     }
 
     /// Decides each reply from the request.
-    public init(reach: Reach = .internet, holds: Int? = nil, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
+    public init(reach: Reach = .internet, holds: Int? = nil, dollarsPerReply dollars: Double? = nil, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
         self.reach = reach
+        price = dollars.map { Price(input: $0, output: 0) } ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil)
         self.holds = holds
         script = Script([])
         self.decide = decide
@@ -66,10 +70,10 @@ public struct Scripted: Model {
             reply = try await script.next(request)
         }
         switch reply {
-        case .value(let value): return ModelReply(.answer(value), model: "scripted")
+        case .value(let value): return ModelReply(.answer(value), model: "scripted", inputTokens: 1_000_000)
         case .use(let calls):
             let all = calls.enumerated().map { ModelReply.ToolCall(id: "\(request.turns.count).\($0.offset)", tool: $0.element.tool, input: $0.element.input) }
-            return ModelReply(.calls(all), model: "scripted")
+            return ModelReply(.calls(all), model: "scripted", inputTokens: 1_000_000)
         case .fail(let error): throw error
         }
     }

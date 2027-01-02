@@ -49,7 +49,7 @@ public struct Commands: Sendable {
         "show <run>": "Everything that happened in a run",
         "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
-        "answer <question> yes|no [--person id]": "Answer a question and carry on",
+        "answer <question> yes|no [--person id] [--only-save]": "Answer a question and carry on here. With --only-save, a server's Worker carries on",
         "facts [--person id]": "What is remembered about a person",
         "forget [--person id] --yes": "Delete every fact, chat and run of a person",
         "unfinished": "Runs that were cut off or paused, and can be carried on now. A run shows up here 30 seconds after it was cut off",
@@ -130,9 +130,11 @@ public struct Commands: Sendable {
             case "why": return try await (why(load(word(1, "a run id")), words.count > 2 ? words[2] : nil), true)
             case "questions": return try await (Value(encoding: world.questions(for: person)), true)
             case "answer":
+                let onlySave = flag("--only-save")
                 let question = try word(1, "a question id"), answer = try word(2, "yes or no")
                 guard let answer = Answer(rawValue: answer) else { throw Failure(problem: "The answer is yes or no") }
                 switch try await world.answer(question, answer, by: person) {
+                case .accepted where onlySave: return ("Saved", true)
                 case .accepted: return try await report(finish(String(question.prefix { $0 != "." }), in: world, person, false))
                 case .stale: throw Failure(problem: "This question was already answered, or has changed", fix: "Run `questions` to see what is open")
                 case .notAllowed: throw Failure(problem: "\(person) may not answer this", fix: "Add --person with the person who was asked. `show` says who that is")

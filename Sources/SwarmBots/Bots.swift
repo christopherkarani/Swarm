@@ -19,6 +19,8 @@ public struct Bots: Sendable {
         public var asked = "I've asked about that. I'll write as soon as there's an answer."
         public var failed = "Sorry, something went wrong with that. Please try again, or ask in another way."
         public var noVoice = "I can't listen to voice notes yet. Please write it."
+        public var tooManyToday = "That's as many messages as I take in a day. Please write again tomorrow."
+        public var overBudget = "I can't answer any more this month."
         public var tooLong = "Something is missing in that message. Please send it again."
         public var yes = "Yes", no = "No"
         public var didHappen = "It did", didNot = "It didn't"
@@ -285,7 +287,10 @@ public struct Bots: Sendable {
         do {
             _ = try await world.receive(Message(words, images: images), in: chat, of: agent, from: person, id: message.id, on: messenger.name, called: message.name)
         } catch let limit as ChatLimit {
-            try await say("\(limit)")
+            switch limit {
+            case .messagesToday: try await say(self.words.tooManyToday)
+            case .budgetThisMonth: try await say(self.words.overBudget)
+            }
         }
     }
 

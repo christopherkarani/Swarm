@@ -154,7 +154,7 @@ private struct Inspector {
             for contract in tools { use(contract, limit, line) }
             model(role, limit, line)
             fit(instructions, tools, .text, role, line)
-            count(1, most)
+            count(1, tools.isEmpty ? 1 : most)
             if let name { locals[name] = Known(shape: .text, limit: limit) }
         case .pause(let until, let seconds, _):
             if let value = until ?? seconds { _ = look(value, locals, line) }

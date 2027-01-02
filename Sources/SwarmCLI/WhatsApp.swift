@@ -38,6 +38,7 @@ func whatsAppFiles(_ name: String, _ dependency: String, _ identity: String, _ d
         ("    telegram.says(", "    // People can be written to after they wrote.\n    whatsapp.says(\"/id\", from: \"254700000001\")\n    try await whatsapp.waits(for: \"whatsapp:254700000001\", to: \"254700000001\")\n    whatsapp.says("),
         ("telegram.", "whatsapp."), ("555", "\"254700000002\""), ("1001", "\"254700000001\"")
     )
+    change("Package.swift", ("the code behind each tool, Telegram and the commands", "the code behind each tool, WhatsApp, the phone and the commands"))
     change(
         "AGENTS.md", ("A Telegram bot", "A WhatsApp bot that can also answer the phone"), ("and Telegram.", "WhatsApp and the phone."), ("TelegramStandIn", "WhatsAppStandIn"),
         ("telegram:<id>", "whatsapp:<id>")
@@ -70,8 +71,10 @@ func whatsAppFiles(_ name: String, _ dependency: String, _ identity: String, _ d
     - WhatsApp takes a message for someone only within 24 hours of their last one. Have Meta approve a template without
       variables, such as "There is news for you. Reply to see it.", and put its name in `WHATSAPP_TEMPLATE`. Questions
       and answers wait until they write.
-    - Messages cost money beyond a free amount each month, and Meta allows bots for a business's own customers, not general
-      assistants.
+    - Since October 2026, answers cost money too: the first 1,000 a month are free, and then the price depends on the country.
+      See https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing. `limiting` counts only what the
+      model costs.
+    - Meta allows bots for a business's own customers, not general assistants.
 
     ## The phone
 

@@ -15,9 +15,9 @@ public final class StopSignal: Sendable {
     private let state = Locked(State())
     public init() {}
 
-    /// - Parameter seconds: How long work under way may take. A change that isn't finished by then is
+    /// - Parameter seconds: How long work under way may take. Keep it below what the system allows before it ends the process. A change that isn't finished by then is
     ///   looked up, or asked about, when the run goes on.
-    public func stop(_ reason: String, within seconds: Double) {
+    public func stop(_ reason: String, within seconds: Double = 20) {
         let waiting = state.with { state -> [CheckedContinuation<Void, Never>] in
             state.reason = state.reason ?? reason
             state.deadline = min(state.deadline, Date(timeIntervalSinceNow: seconds))

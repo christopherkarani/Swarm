@@ -58,7 +58,7 @@ print(run.output)                         // Int?
 | Write | For |
 |---|---|
 | `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
-| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model |
+| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model, so put the question itself in the prompt |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
 | `try await reply("…", to: message, with: [a, b], atMost: 8)` | The next answer in a chat. See [Chats](docs/using/chats.md) |
 | `recall(memory, about: message)`, `remember(memory, fact)`, `forget(memory, "food")` | Facts about a person that last. See [Memory](docs/using/memory.md) |
@@ -117,10 +117,14 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 
 ## Rules of a World
 
-- Changes ask first, and run one at a time. After a no, the run ends without them. `attempt` doesn't catch a no.
+- Changes ask first, and run one at a time. After a no, the run ends without them, and
+  `attempt` doesn't catch that. In a chat the model hears of the no and answers.
   `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read. `.asking(refund, of: owner)` asks someone else.
+- A question shows the tool's `about` and every field as it is, so write fields for that person: `amount: "20.00 EUR"` and not
+  `cents: 2000`. Your code sees a change only after the yes. What must be right before that, work out in a step and `require` it.
 - The input and results may go where the World's own models are, and nowhere else. `mayReach:` changes that.
-- `.limiting(messagesPerDay: 40, dollarsPerMonth: 50)` stops runaway cost.
+- `.limiting(messagesPerDay: 40, dollarsPerMonth: 50)` stops runaway cost. Model replies are counted when they arrive, so those
+  under way at the limit still come on top.
 - `world.check(agent)` returns every problem with its line and fix. `start` runs it for you.
 - `world.facts(agent)` says what an agent can change, read and send, before it runs.
 
@@ -145,7 +149,8 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
   your instruction, `request.about` the material, and `request.turns` what was done so far in `pursue`.
 - In `pursue`, `.call(tool, input)` makes the model use a tool. `.fail(.refused("why"))` makes the reply fail.
 - A tool that fails: `.faking(sendEmail, log) { _ in throw SomeError() }`.
-- `Scripted` stands for a cloud model. For one on the device, write `Scripted([…], reach: .nowhere)`.
+- `Scripted` stands for a cloud model. For one on the device, write `Scripted([…], reach: .nowhere)`. With `dollarsPerReply: 8` it
+  costs something, to test a limit.
 
 ## Commands
 
@@ -182,7 +187,11 @@ let id = try await world.create(schoolLetter, text, for: Person(user.id), id: re
 let questions = try await world.questions(for: Person(user.id))
 try await world.answer(question.id, .yes, by: Person(user.id))   // .accepted, .stale or .notAllowed
 // In every server process, with all your agents. Returns after SIGTERM, with every run saved.
-try await Worker(world, agents: [schoolLetter]).run()
+// `telling` hears of each question, result and failure at least once, and with the same `news.id` if twice.
+let telling = world.telling { news in
+    if case .question(let question) = news.kind { try await mail(news.person, question.changes.map(\.summary), key: news.id) }
+}
+try await Worker(telling, agents: [schoolLetter]).run()
 ```
 
 A server that dies loses nothing: another one carries its runs on after 30 seconds, and a change that was under

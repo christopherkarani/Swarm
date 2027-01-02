@@ -19,10 +19,12 @@ public final class Talk: Sendable {
     }
 
     public let chat: Chat
+    private let world: World
     private let state = Locked(State())
 
     /// - Parameter person: Who is writing.
     public init(with agent: Agent<Message, String>, in world: World, for person: Person = "customer", id: String = UUID().uuidString) {
+        self.world = world
         chat = world.chat(id, with: agent, for: person)
     }
 
@@ -42,6 +44,15 @@ public final class Talk: Sendable {
     public func goesOn() async throws -> String? {
         guard let run = try await chat.lines().last(where: { $0.run != nil })?.run else { return nil }
         return try await take(chat.carryOn(run))
+    }
+
+    /// Waits until Swarm has looked for facts in what was said, for a world with `learning`. That happens after an answer is out.
+    public func learns() async throws {
+        for _ in 0 ..< 2000 {
+            if let state = try await world.chats.chat(chat.id), state.covered <= state.learned { return }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        throw Failure(problem: "Nothing was learned within 10 seconds", fix: "Give the world `.learning(memory)`, and let the scripted model answer the request for facts")
     }
 
     private func take(_ updates: AsyncThrowingStream<Chat.Update, any Error>) async throws -> String? {

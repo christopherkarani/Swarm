@@ -50,7 +50,7 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             public var cents: Int
         }
 
-        public let findOrder = Tool<String, Order>("find_order", "Looks an order up by its number.", does: .reads, sends: .nowhere)
+        public let findOrder = Tool<String, Order?>("find_order", "Looks an order up by its number.", does: .reads, sends: .nowhere)
         public let refund = Tool<Refund, Nothing>("refund", "Pays an order back.", does: .changes, sends: .nowhere)
 
         /// Answers a shop's customers. Refunds wait for the owner's yes.
@@ -105,14 +105,14 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         let world = World("bot", models: [.standard: claude], store: store)
             .limiting(messagesPerDay: 50, dollarsPerMonth: 20)
             .providing(findOrder) { number in
-                // Your shop's own system goes here.
-                Order(number: number, status: "sent", cents: 2000)
+                // Your shop's own system goes here. Until then there is one order, and no others.
+                number == "1182" ? Order(number: number, status: "sent", cents: 2000) : nil
             }
             .providing(refund) { refund, context in
                 // Your payment service goes here. Give it `context.key` as its idempotency key, and throw
-                // `OutcomeUnknown()` when you can't tell whether it was paid.
+                // `OutcomeUnknown()` when you can't tell whether it was paid. When it is paid, return `Nothing()`.
                 note("Refund \\(refund.order): \\(refund.cents) cents, key \\(context.key)")
-                return Nothing()
+                throw Failure(problem: "No payment service is connected yet, so nothing was paid back")
             }
 
         if CommandLine.arguments.count > 1 {

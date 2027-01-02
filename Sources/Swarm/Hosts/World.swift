@@ -41,6 +41,7 @@ public struct World: Sendable {
     var leaseSeconds = 30.0
     var atOnce = 8
     var watching: (@Sendable (SavedRun, [Event]) -> Void)?
+    var telling: (@Sendable (News) async throws -> Void)?
     var previewing: (@Sendable (SavedRun, String) -> Void)?
     package var limits = Limits()
     let cuts = Cuts()
@@ -168,6 +169,17 @@ public struct World: Sendable {
     public func watching(_ body: @escaping @Sendable (SavedRun, [Event]) -> Void) -> World {
         var copy = self
         copy.watching = body
+        return copy
+    }
+
+    /// Called when a run needs its person, is done or has failed, such as to write them an email. Chats tell people
+    /// themselves, so their runs aren't reported here.
+    ///
+    /// It is called before the news is saved, so nobody misses it: if it throws or the process dies, it is called again
+    /// with the same ``News/id``. Until it returns, the run is held.
+    public func telling(_ body: @escaping @Sendable (News) async throws -> Void) -> World {
+        var copy = self
+        copy.telling = body
         return copy
     }
 

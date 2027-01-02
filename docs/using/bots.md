@@ -27,7 +27,8 @@ try await Bots(world, on: [telegram], agent: shopHelper, owner: "telegram:1001")
 - **Writing live**: the answer appears while it is written. The person can stop it, and what they saw is the answer.
 - **Pictures and voice notes**: pictures reach the agent as `message.images`. For voice, pass
   `listening: .openAI(apiKey:)`, or your own `Listening { voice in text }`. Without it the bot asks for writing.
-- **Limits**: 50 messages a day for each person, and 20 dollars a month for everyone. Change them with `world.limiting(…)`.
+- **Limits**: the starter takes 50 messages a day from each person and spends 20 dollars a month on the model. Change that with
+  `world.limiting(…)`, and what people then hear with `words.tooManyToday` and `words.overBudget`.
 - **`/delete`**, or "Delete my data": after a yes, deletes the chat, its runs and everything remembered about the person.
 
 `words:` changes what the bot says by itself:
@@ -56,6 +57,7 @@ try await Bots(world, on: [whatsapp], agent: shopHelper, owner: "whatsapp:254700
 - Meta calls your server, so it needs a domain with HTTPS. The starter's `compose.yaml` has Caddy for that.
 - **24 hours**: people can be written to only that long after their last message. Later, the template is sent, and questions and
   answers wait until they write. Without one they wait silently, with a warning in the log. `/questions` shows open ones again.
+- Since October 2026 answers cost money after the first 1,000 a month for each number. `limiting` doesn't count that.
 - Answers arrive at once when they are done, with "typing…" before. They can't be stopped, and there are at most 10 buttons.
 - People with a username may have an id such as `whatsapp:US.1349…` in place of their number.
 

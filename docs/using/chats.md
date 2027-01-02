@@ -11,7 +11,7 @@ public let shopHelper = #Agent("shop_helper", "Answers a shop's customers.") { (
 ```
 
 `reply` works as `pursue` does, and the model also sees what was said before. The first text is your instructions: the
-person never sees it. `knowing:` adds anything else the model should know. Put other steps around it as in any agent,
+person never sees it. `knowing:` adds anything else the model should know. The order is `to:, knowing:, with:, atMost:`. Put other steps around it as in any agent,
 such as an `ask(…, as: Topic.self, by: .small)` and a `switch` that answer each topic differently. `message.text` and
 `message.images` are what the person sent.
 

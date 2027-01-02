@@ -27,7 +27,7 @@ let claude = Claude(apiKey: environment["ANTHROPIC_API_KEY"] ?? "", url: URL(str
 let world = World("shop", models: [.standard: claude], store: store)
     .asking(refund, of: "owner")
     .limiting(messagesPerDay: 200, dollarsPerMonth: 50)
-    .providing(findOrder) { number in Order(number: number, status: "sent", cents: 2000) }
+    .providing(findOrder) { number in number == "1182" ? Order(number: number, status: "sent", cents: 2000) : nil }
     .providing(refund) { refund, context in
         // The key is the same every time this one refund is tried, so it is paid once.
         try await database.query("INSERT INTO shop_refunds VALUES (\(context.key), \(refund.order), \(refund.cents)) ON CONFLICT DO NOTHING")

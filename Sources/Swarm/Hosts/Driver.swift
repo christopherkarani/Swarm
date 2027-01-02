@@ -77,6 +77,7 @@ extension World {
                     try await tell(run, .failed(failure, run: run.id))
                     return try await add([event(run, .ended(failure))], to: &run, lease)
                 }
+                if run.chat == nil { try await telling?(News(kind: .done(value), run: run)) }
                 try await tell(run, .agent(value.text, run: run.id), limit, outside)
                 return try await add([event(run, .finished(value), madeFrom: madeFrom)], to: &run, lease)
             case .fail(let failure):
