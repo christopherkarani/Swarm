@@ -1,0 +1,35 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 77;
+    objects = {
+        5A0000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = 5A0000000000000000000008; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 5A0000000000000000000002; minimizedProjectReferenceProxies = 1; packageReferences = (5A0000000000000000000020, 5A0000000000000000000021); preferredProjectObjectVersion = 77; productRefGroup = 5A0000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (5A0000000000000000000005); };
+        5A0000000000000000000002 = {isa = PBXGroup; children = (5A0000000000000000000003, 5A0000000000000000000004); sourceTree = "<group>"; };
+        5A0000000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+        5A0000000000000000000004 = {isa = PBXGroup; children = (5A0000000000000000000006); name = Products; sourceTree = "<group>"; };
+        5A0000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = 5A0000000000000000000009; buildPhases = (5A0000000000000000000014, 5A0000000000000000000015, 5A0000000000000000000016); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (5A0000000000000000000003); name = Notes; packageProductDependencies = (5A0000000000000000000022, 5A0000000000000000000023, 5A0000000000000000000024, 5A0000000000000000000025); productName = Notes; productReference = 5A0000000000000000000006; productType = "com.apple.product-type.application"; };
+        5A0000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Notes.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        5A0000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (5A0000000000000000000010, 5A0000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        5A0000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (5A0000000000000000000012, 5A0000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        5A0000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 27.0; MACOSX_DEPLOYMENT_TARGET = 27.0; SDKROOT = auto; SWIFT_VERSION = 6.0; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+        5A0000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 27.0; MACOSX_DEPLOYMENT_TARGET = 27.0; SDKROOT = auto; SWIFT_VERSION = 6.0; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; name = Release; };
+        5A0000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../Frameworks"); MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = "com.example.notes"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; SWIFT_EMIT_LOC_STRINGS = YES; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+        5A0000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../Frameworks"); MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = "com.example.notes"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; SWIFT_EMIT_LOC_STRINGS = YES; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+        5A0000000000000000000014 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        5A0000000000000000000015 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (5A0000000000000000000017, 5A0000000000000000000018, 5A0000000000000000000019, 5A0000000000000000000026); runOnlyForDeploymentPostprocessing = 0; };
+        5A0000000000000000000016 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        5A0000000000000000000017 = {isa = PBXBuildFile; productRef = 5A0000000000000000000022; };
+        5A0000000000000000000018 = {isa = PBXBuildFile; productRef = 5A0000000000000000000023; };
+        5A0000000000000000000019 = {isa = PBXBuildFile; productRef = 5A0000000000000000000024; };
+        5A0000000000000000000026 = {isa = PBXBuildFile; productRef = 5A0000000000000000000025; };
+        5A0000000000000000000020 = {isa = XCLocalSwiftPackageReference; relativePath = Kit; };
+        5A0000000000000000000021 = {isa = XCLocalSwiftPackageReference; relativePath = "/home/user/pt/r3/swarm"; };
+        5A0000000000000000000022 = {isa = XCSwiftPackageProductDependency; productName = NotesKit; };
+        5A0000000000000000000023 = {isa = XCSwiftPackageProductDependency; package = 5A0000000000000000000021; productName = Swarm; };
+        5A0000000000000000000024 = {isa = XCSwiftPackageProductDependency; package = 5A0000000000000000000021; productName = SwarmApple; };
+        5A0000000000000000000025 = {isa = XCSwiftPackageProductDependency; package = 5A0000000000000000000021; productName = SwarmTesting; };
+        
+    };
+    rootObject = 5A0000000000000000000001;
+}
