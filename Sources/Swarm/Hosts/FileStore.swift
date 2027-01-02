@@ -48,7 +48,12 @@ public struct FileStore: RunStore {
         guard let header = try? Data(contentsOf: place.appendingPathComponent("run.json")) else { return nil }
         do {
             let run = try Value.decoder.decode(SavedRun.self, from: header)
-            return try SavedRun(run, adding: events(in: Data(contentsOf: place.appendingPathComponent("events.jsonl"))).events)
+            guard let lines = try contents(place.appendingPathComponent("events.jsonl")) else {
+                // Removed since the line above, or broken.
+                if FileManager.default.fileExists(atPath: place.path) { throw StoreError.damaged("\(id): events.jsonl is missing") }
+                return nil
+            }
+            return try SavedRun(run, adding: events(in: lines).events)
         } catch let error as StoreError {
             throw error
         } catch {
@@ -149,11 +154,15 @@ public struct FileStore: RunStore {
         try discard(path(id))
     }
 
-    /// Takes a folder away in one step, so that another task never sees half of it. Several may do this at once.
+    /// Takes a folder away in one step, once nobody is changing it. Several may do this at once.
     func discard(_ place: URL) throws {
         let gone = folder.appendingPathComponent(".gone", isDirectory: true)
         try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
-        if rename(place.path, gone.appendingPathComponent(UUID().uuidString).path) != 0, errno != ENOENT { throw CocoaError(.fileWriteUnknown) }
+        do {
+            try alone(place) {
+                if rename(place.path, gone.appendingPathComponent(UUID().uuidString).path) != 0, errno != ENOENT { throw CocoaError(.fileWriteUnknown) }
+            }
+        } catch StoreError.notFound {}
         // Also those that a process left behind when it was killed right here.
         for old in try FileManager.default.contentsOfDirectory(at: gone, includingPropertiesForKeys: nil) { try? FileManager.default.removeItem(at: old) }
     }
@@ -188,6 +197,12 @@ public struct FileStore: RunStore {
         return try alone(place) { try body(place) }
     }
 
+    /// What a file holds, or nil if it isn't there. Looking first and then reading would fail when it is deleted in between.
+    func contents(_ file: URL) throws -> Data? {
+        do { return try Data(contentsOf: file) } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return nil }
+    }
+
+    /// - Throws: `StoreError.notFound` if the folder isn't there, or was deleted while this waited.
     func alone<Result>(_ place: URL, _ body: () throws -> Result) throws -> Result {
         let file = Foundation.open(place.appendingPathComponent("lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard file >= 0 else {
@@ -197,6 +212,11 @@ public struct FileStore: RunStore {
         defer { close(file) }
         while flock(file, LOCK_EX) != 0 {
             guard errno == EINTR else { throw CocoaError(.fileLocking) }
+        }
+        // The lock may have moved away with a deleted folder, and a new folder may be in its place.
+        var held = stat(), there = stat()
+        guard fstat(file, &held) == 0, stat(place.appendingPathComponent("lock").path, &there) == 0, held.st_ino == there.st_ino, held.st_dev == there.st_dev else {
+            throw StoreError.notFound(place.lastPathComponent)
         }
         return try body()
     }

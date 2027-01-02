@@ -76,28 +76,33 @@ extension FileStore: ChatStore {
     }
 
     private func entry(_ place: URL) throws -> Entry? {
-        let file = place.appendingPathComponent("chat.json")
-        return FileManager.default.fileExists(atPath: file.path) ? try Value.decoder.decode(Entry.self, from: Data(contentsOf: file)) : nil
+        try contents(place.appendingPathComponent("chat.json")).map { try Value.decoder.decode(Entry.self, from: $0) }
     }
 
     private func save(_ entry: Entry, _ place: URL) throws { try Value.encoder.encode(entry).write(to: place.appendingPathComponent("chat.json"), options: .atomic) }
 
     public func open(_ chat: ChatState) async throws -> ChatState {
         let place = place(chat.id)
-        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-        return try alone(place) {
-            if let known = try entry(place) { return known.state }
-            try save(Entry(state: chat), place)
-            return chat
+        while true {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            do {
+                return try alone(place) {
+                    if let known = try entry(place) { return known.state }
+                    try save(Entry(state: chat), place)
+                    return chat
+                }
+            } catch StoreError.notFound {} // Deleted since the folder was made, so it is made again.
         }
     }
 
     public func chat(_ id: String) async throws -> ChatState? { try entry(place(id))?.state }
 
     public func add(_ line: ChatLine, to chat: String) async throws -> ChatLine? {
-        let place = place(chat)
-        guard FileManager.default.fileExists(atPath: place.path) else { throw StoreError.noChat(chat) }
-        return try alone(place) {
+        do { return try add(line, chat, place(chat)) } catch StoreError.notFound { throw StoreError.noChat(chat) }
+    }
+
+    private func add(_ line: ChatLine, _ chat: String, _ place: URL) throws -> ChatLine? {
+        try alone(place) {
             guard var entry = try entry(place) else { throw StoreError.noChat(chat) }
             let file = place.appendingPathComponent(entry.file ?? "lines.jsonl")
             // One empty file for each id, named by the number its line got.
@@ -122,9 +127,18 @@ extension FileStore: ChatStore {
 
     public func lines(of chat: String, after number: Int, limit: Int) async throws -> [ChatLine] {
         let place = place(chat)
-        guard let entry = try entry(place), entry.length > 0 else { return [] }
-        let data = try Data(contentsOf: place.appendingPathComponent(entry.file ?? "lines.jsonl")).prefix(entry.length)
-        return try data.split(separator: UInt8(ascii: "\n")).dropFirst(number).prefix(limit).map { try Value.decoder.decode(ChatLine.self, from: Data($0)) }
+        var missing: String?
+        while let entry = try entry(place), entry.length > 0 {
+            let name = entry.file ?? "lines.jsonl"
+            guard let data = try contents(place.appendingPathComponent(name))?.prefix(entry.length) else {
+                // Rewritten since, so the lines are in a new file.
+                if missing == name { throw StoreError.damaged("chat \(chat): \(name) is missing") }
+                missing = name
+                continue
+            }
+            return try data.split(separator: UInt8(ascii: "\n")).dropFirst(number).prefix(limit).map { try Value.decoder.decode(ChatLine.self, from: Data($0)) }
+        }
+        return []
     }
 
     public func readyChats(limit: Int) async throws -> [String] {
@@ -147,12 +161,13 @@ extension FileStore: ChatStore {
 
     public func delivered(_ number: Int, in chat: String) async throws {
         let place = place(chat)
-        guard FileManager.default.fileExists(atPath: place.path) else { return }
-        try alone(place) {
-            guard var entry = try entry(place) else { return }
-            entry.state.delivered = number
-            try save(entry, place)
-        }
+        do {
+            try alone(place) {
+                guard var entry = try entry(place) else { return }
+                entry.state.delivered = number
+                try save(entry, place)
+            }
+        } catch StoreError.notFound {} // Deleted.
     }
 
     public func removeChat(_ id: String) async throws { try discard(place(id)) }
@@ -192,7 +207,7 @@ extension FileStore: FactStore {
     private var allFacts: URL { folder.appendingPathComponent(".facts", isDirectory: true) }
 
     private func read(_ file: URL) throws -> [SavedFact] {
-        FileManager.default.fileExists(atPath: file.path) ? try Value.decoder.decode([SavedFact].self, from: Data(contentsOf: file)) : []
+        try contents(file).map { try Value.decoder.decode([SavedFact].self, from: $0) } ?? []
     }
 
     private func change(_ person: Person, _ body: (inout [SavedFact]) -> Void) throws {
@@ -229,11 +244,9 @@ extension FileStore: FactStore {
 
     public func rewrite(_ lines: [ChatLine], of chat: String) async throws {
         let place = place(chat)
-        // It may have been removed meanwhile.
-        guard FileManager.default.fileExists(atPath: place.path) else { return }
         do {
             try alone(place) {
-                guard var entry = try entry(place) else { return }
+                guard var entry = try entry(place), entry.length > 0 else { return }
                 let new = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0) }), old = place.appendingPathComponent(entry.file ?? "lines.jsonl")
                 let data = try Data(contentsOf: old).prefix(entry.length).split(separator: UInt8(ascii: "\n")).map { part in
                     let line = try Value.decoder.decode(ChatLine.self, from: Data(part))
@@ -249,9 +262,6 @@ extension FileStore: FactStore {
                     try FileManager.default.removeItem(at: file)
                 }
             }
-        } catch {
-            // The whole chat was deleted in the middle of this, and everything that had to go is gone with it.
-            if FileManager.default.fileExists(atPath: place.path) { throw error }
-        }
+        } catch StoreError.notFound {} // The whole chat was deleted, and everything that had to go went with it.
     }
 }

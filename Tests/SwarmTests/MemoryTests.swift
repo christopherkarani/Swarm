@@ -205,6 +205,32 @@ private func settled(_ world: World, _ chat: String) async throws {
         }
     }
 
+    /// One writes, one cleans, one deletes and two read, all at once on the same chat.
+    @Test func filesCanBeDeletedWhileOthersUseThem() async throws {
+        let store = try FileStore(folder()), chat = ChatState(id: "c", person: .owner, agent: "helper")
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for index in 0 ..< 300 {
+                    _ = try await store.open(chat)
+                    let line = ChatLine(id: "\(index)", at: Date(), limit: .anywhere, .person(Message("line \(index)")))
+                    do { _ = try await store.add(line, to: "c") } catch StoreError.noChat {}
+                }
+            }
+            group.addTask { for _ in 0 ..< 300 { try await store.rewrite([], of: "c") } }
+            group.addTask { for _ in 0 ..< 60 { try await store.removeChat("c"); try await Task.sleep(for: .milliseconds(2)) } }
+            for _ in 0 ..< 2 {
+                group.addTask {
+                    for _ in 0 ..< 1000 {
+                        let numbers = try await store.lines(of: "c", after: 0, limit: .max).map(\.number)
+                        #expect(numbers == Array(1 ..< numbers.count + 1))
+                        _ = try await store.belongings(of: .owner)
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
     @Test func forgettingLeavesNothingBehind() async throws {
         let place = folder(), world = world(try FileStore(place))
         let talk = Talk(with: helper, in: world, for: .owner, id: "a")
