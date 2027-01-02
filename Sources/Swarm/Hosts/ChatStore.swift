@@ -155,10 +155,7 @@ extension FileStore: ChatStore {
         }
     }
 
-    public func removeChat(_ id: String) async throws {
-        let place = place(id)
-        if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
-    }
+    public func removeChat(_ id: String) async throws { try discard(place(id)) }
 
     public func count(_ key: String, adding amount: Double) async throws -> Double {
         let all = folder.appendingPathComponent(".totals", isDirectory: true), file = all.appendingPathComponent(Self.safe(key))
@@ -182,9 +179,11 @@ extension MemoryStore: FactStore {
     }
 
     public func rewrite(_ lines: [ChatLine], of chat: String) {
-        for line in lines { chats[chat]?.lines[line.number - 1] = line }
-        chats[chat]?.lines = (chats[chat]?.lines ?? []).map(\.withoutRecap)
-        chats[chat]?.state.dropRecaps()
+        guard var found = chats[chat] else { return }
+        for line in lines { found.lines[line.number - 1] = line }
+        found.lines = found.lines.map(\.withoutRecap)
+        found.state.dropRecaps()
+        chats[chat] = found
     }
 }
 
@@ -230,6 +229,8 @@ extension FileStore: FactStore {
 
     public func rewrite(_ lines: [ChatLine], of chat: String) async throws {
         let place = place(chat)
+        // It may have been removed meanwhile.
+        guard FileManager.default.fileExists(atPath: place.path) else { return }
         try alone(place) {
             guard var entry = try entry(place) else { return }
             let new = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0) }), old = place.appendingPathComponent(entry.file ?? "lines.jsonl")

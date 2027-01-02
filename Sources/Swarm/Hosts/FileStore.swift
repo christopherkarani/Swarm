@@ -136,8 +136,16 @@ public struct FileStore: RunStore {
     }
 
     public func remove(_ id: String) async throws {
-        let place = try path(id)
-        if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
+        try discard(path(id))
+    }
+
+    /// Takes a folder away in one step, so that another task never sees half of it. Several may do this at once.
+    func discard(_ place: URL) throws {
+        let gone = folder.appendingPathComponent(".gone", isDirectory: true)
+        try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+        if rename(place.path, gone.appendingPathComponent(UUID().uuidString).path) != 0, errno != ENOENT { throw CocoaError(.fileWriteUnknown) }
+        // Also those that a process left behind when it was killed right here.
+        for old in try FileManager.default.contentsOfDirectory(at: gone, includingPropertiesForKeys: nil) { try? FileManager.default.removeItem(at: old) }
     }
 
     // MARK: Files
@@ -172,7 +180,10 @@ public struct FileStore: RunStore {
 
     func alone<Result>(_ place: URL, _ body: () throws -> Result) throws -> Result {
         let file = Foundation.open(place.appendingPathComponent("lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        guard file >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        guard file >= 0 else {
+            if errno == ENOENT { throw StoreError.notFound(place.lastPathComponent) }
+            throw CocoaError(.fileWriteNoPermission)
+        }
         defer { close(file) }
         while flock(file, LOCK_EX) != 0 {
             guard errno == EINTR else { throw CocoaError(.fileLocking) }

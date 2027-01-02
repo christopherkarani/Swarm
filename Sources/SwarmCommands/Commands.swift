@@ -223,7 +223,7 @@ public struct Commands: Sendable {
         let model = Scripted((script.replies ?? []).map { reply in
             guard case .list(let uses)? = reply["use"] else { return .value(reply) }
             return .use(uses.map { (tool: $0["tool"]?.text ?? "", input: $0["input"] ?? .null) })
-        }, reach: .internet)
+        }, reach: world.modelReach)
         let results = Results(script.tools ?? [:])
         let store = try FileStore(folder)
         let scripted = world.scripted(model, store: store, agent: agent) { contract in

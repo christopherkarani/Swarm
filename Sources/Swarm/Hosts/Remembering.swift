@@ -175,6 +175,17 @@ enum Learn {
     static func agent(_ memory: MemoryDefinition, _ role: Role) -> Blueprint {
         let input = Expr.local("input")
         let same = memory.key.map { " If a message changes a fact in `known`, give the new fact with exactly the same `\($0)`." } ?? ""
+        // The model says for each fact how long it lasts, and only lasting ones are kept. A script in a test can leave that out.
+        let kind = "how_long", item = Expr.local("fact")
+        let shape: Shape, fact: Expr, keep: Expr
+        if case .record(let name, let about, let fields) = memory.fact {
+            let lasts = "lasting: still true next month. today: over by tomorrow, such as a meal or a walk. request: the message only asks for something, or is a general remark."
+            shape = .record("\(name)Found", about: about, [.init(kind, lasts, .optional(.choice("HowLong", ["lasting", "today", "request"])))] + fields)
+            fact = .record(memory.fact, fields.map { ($0.name, .field(item, $0.name)) })
+            keep = .both(.not(.equal(.field(item, kind), .literal("today"))), .not(.equal(.field(item, kind), .literal("request"))))
+        } else {
+            (shape, fact, keep) = (memory.fact, item, .literal(true))
+        }
         let prompt = """
         These are messages that a person wrote in a chat. List the facts in them that are worth knowing when this person writes again. \
         Only these belong here: \(memory.about) Use what the person says about themselves, their plans, and the people, places and things in their life, or asks to have remembered. Leave out guesses, \
@@ -185,8 +196,8 @@ enum Learn {
             name: "learn_\(memory.name)", about: "Finds facts to remember.", input: "input", file: "",
             takes: .record("LearnInput", about: "", [.init("known", "", .list(memory.fact)), .init("messages", "", .list(.text))]), gives: .nothing,
             steps: [
-                .ask(.literal(.string(prompt)), about: input, as: .list(memory.fact), by: role, long: nil, save: "found", line: 1),
-                .each("fact", in: .local("found"), do: [.call(.tool(memory.contract(.remember)), .local("fact"), save: nil, line: 2)], line: 2),
+                .ask(.literal(.string(prompt)), about: input, as: .list(shape), by: role, long: nil, save: "found", line: 1),
+                .each("fact", in: .local("found"), do: [.when([.test(keep)], then: [.call(.tool(memory.contract(.remember)), fact, save: nil, line: 2)], else: [], line: 2)], line: 2),
                 .finish(.literal(.null)),
             ])
     }

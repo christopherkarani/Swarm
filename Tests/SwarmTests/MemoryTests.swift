@@ -118,6 +118,38 @@ private func settled(_ world: World, _ chat: String) async throws {
         #expect(try await Talk(with: helper, in: onDevice, for: .owner).says("Hi") == "2")
     }
 
+    @Test func keepsOnlyWhatLasts() async throws {
+        let model = Scripted { request in
+            guard case .list = request.wants else { return .answer("Fine") }
+            return .value([
+                ["how_long": "today", "topic": "lunch", "wish": "soup"], ["how_long": "request", "topic": "desk", "wish": "a tip"],
+                ["how_long": "lasting", "topic": "tea", "wish": "green"], ["topic": "bread", "wish": "dark"],
+            ])
+        }
+        let world = world(MemoryStore(), model)
+        _ = try await Talk(with: helper, in: world, for: .owner, id: "c").says("I had soup")
+        try await settled(world, "c")
+        #expect(try await Set(world.remembered(preferences).map(\.topic)) == ["tea", "bread"])
+    }
+
+    /// An app forgets from a button while the last answer is still being looked through.
+    @Test func forgetsWhileItLearns() async throws {
+        for _ in 0 ..< 10 {
+            let place = folder(), world = world(try FileStore(place))
+            _ = try await Talk(with: helper, in: world, for: .owner, id: "c").says("My tea is green")
+            try await settled(world, "c")
+            let next = Task { try await Talk(with: helper, in: world, for: .owner, id: "c").says("My bread is dark") }
+            async let one: Void = world.forget(preferences, Preference(topic: "tea", wish: "green"))
+            async let two: Void = world.tidy(.owner)
+            _ = try await (one, two, next.value)
+            try await settled(world, "c")
+            async let all: Void = world.forget(.owner)
+            async let again: Void = world.tidy(.owner)
+            _ = try await (all, again)
+            #expect(try await world.remembered(preferences).isEmpty)
+        }
+    }
+
     @Test func forgettingLeavesNothingBehind() async throws {
         let place = folder(), world = world(try FileStore(place))
         let talk = Talk(with: helper, in: world, for: .owner, id: "a")

@@ -101,6 +101,9 @@ extension World {
 }
 
 extension World {
+    /// Where the standard model sends what it is asked. A script stands for that model, also for one on the device.
+    package var modelReach: Reach { rules.models[.standard] ?? .internet }
+
     /// This world with one written model for every role, and `result` in place of all real tools.
     package func scripted(_ model: any Model, store: any RunStore, agent: some AnyAgent, _ result: @escaping @Sendable (Contract) async throws -> Value) -> World {
         var copy = World(name, models: [.small: model, .standard: model, .careful: model], mayReach: rules.mayReach.union(model.reach), store: store)
