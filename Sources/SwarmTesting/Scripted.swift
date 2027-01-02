@@ -61,12 +61,12 @@ public struct Scripted: Model {
     /// Everything the model was asked.
     public var requests: [ModelRequest] { get async { await script.requests } }
 
-    /// A script for `World.learning` gives facts alone, and they all last.
+    /// A script for `World.learning` gives facts alone, and they are all about the person.
     private static func lasting(_ value: Value, _ wants: Shape) -> Value {
         guard case .list(.record(_, _, let fields)) = wants, fields.last?.name == Learn.kind, case .list(let items) = value else { return value }
         return .list(items.map { item in
             guard case .record(var found) = item, found[Learn.kind] == nil else { return item }
-            found[Learn.kind] = "lasting"
+            found[Learn.kind] = "about_person"
             return .record(found)
         })
     }

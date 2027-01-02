@@ -131,18 +131,23 @@ private func settled(_ world: World, _ chat: String) async throws {
         #expect(try await Talk(with: helper, in: onDevice, for: .owner).says("Hi") == "2")
     }
 
-    @Test func keepsOnlyWhatLasts() async throws {
+    @Test func keepsOnlyWhatIsAboutThePerson() async throws {
         let model = Scripted { request in
             guard case .list = request.wants else { return .answer("Fine") }
             return .value([
-                ["how_long": "today", "topic": "lunch", "wish": "soup"], ["how_long": "request", "topic": "desk", "wish": "a tip"],
-                ["how_long": "lasting", "topic": "tea", "wish": "green"], ["topic": "bread", "wish": "dark"],
+                ["said_as": "general", "topic": "lunch", "wish": "soup"], ["said_as": "request", "topic": "desk", "wish": "a tip"],
+                ["said_as": "about_person", "topic": "tea", "wish": "green"], ["topic": "bread", "wish": "dark"],
             ])
         }
         let world = world(MemoryStore(), model)
         _ = try await Talk(with: helper, in: world, for: .owner, id: "c").says("I had soup")
         try await settled(world, "c")
         #expect(try await Set(world.remembered(preferences).map(\.topic)) == ["tea", "bread"])
+    }
+
+    @Test func examplesAreNotShownToTheLearner() {
+        #expect(Learn.withoutExamples(#"What it is about, in one or two words, such as "answer length" or "food"."#) == "What it is about, in one or two words.")
+        #expect(Learn.withoutExamples("The day, such as 2027-01-31.") == "The day, such as 2027-01-31.")
     }
 
     /// An app forgets from a button while the last answer is still being looked through.

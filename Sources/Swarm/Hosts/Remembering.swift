@@ -192,19 +192,26 @@ extension World {
 
 /// The steps that find facts in messages.
 package enum Learn {
-    package static let kind = "how_long"
+    /// When it finds nothing, a small model copies examples such as "short answers" out of a description.
+    static func withoutExamples(_ about: String) -> String {
+        about.replacingOccurrences(of: #",? ?[Ss]uch as (["“][^"”]*["”](, or |, and |, | or | and )?)+"#, with: "", options: .regularExpression)
+    }
+
+    package static let kind = "said_as"
 
     static func agent(_ memory: MemoryDefinition, _ role: Role) -> Blueprint {
         let input = Expr.local("input")
         let same = memory.key.map { " If a message changes a fact in `known`, give the new fact with exactly the same `\($0)`." } ?? ""
-        // The model says for each fact how long it lasts, and only lasting ones are kept. It has to: Apple's model leaves out what it may.
+        // The model says for each fact how it was said, and only those about the person are kept. It has to: Apple's model leaves out what it may.
         let item = Expr.local("fact")
         let shape: Shape, fact: Expr, keep: Expr
-        if case .record(let name, let about, let fields) = memory.fact {
-            let lasts = "lasting: still true next month. today: over by tomorrow, such as a meal or a walk. request: the message only asks for something. general: about the world, and not about this person."
-            shape = .record("\(name)Found", about: about, fields + [.init(kind, lasts, .choice("HowLong", ["lasting", "today", "request", "general"]))])
+        if case .record(let name, let description, let fields) = memory.fact {
+            // "Is it about the person?" is a question that Apple's model can answer. "How long does it last?" wasn't.
+            let about = "about_person: the person tells something about themselves, what they like, dislike or want, their life, their plans, or people and things in it. question: the message asks something. request: the message asks you to do or tell something once. general: about the world, and not about this person."
+            let plain = fields.map { Shape.Field($0.name, withoutExamples($0.about), $0.shape) }
+            shape = .record("\(name)Found", about: withoutExamples(description), plain + [.init(kind, about, .choice("SaidAs", ["about_person", "question", "request", "general"]))])
             fact = .record(memory.fact, fields.map { ($0.name, .field(item, $0.name)) })
-            keep = .equal(.field(item, kind), .literal("lasting"))
+            keep = .equal(.field(item, kind), .literal("about_person"))
         } else {
             (shape, fact, keep) = (memory.fact, item, .literal(true))
         }
