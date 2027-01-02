@@ -1,0 +1,7 @@
+.build/
+.swarm/
+Package.resolved
+DerivedData/
+build/
+xcuserdata/
+.DS_Store
