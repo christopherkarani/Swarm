@@ -576,7 +576,7 @@ private struct Walk {
             return .blocked
         case .declined:
             saidNo = true
-            return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name)) said no to \(contract.name)", no: true))
+            return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name) == run.person ? "The person" : "The one who decides about this") said no to \(contract.name)", no: true))
         case nil: break
         }
         // Nothing that others wrote is remembered without a yes.
@@ -617,6 +617,18 @@ extension Step {
         case .set, .finish: 0
         case .call(_, _, _, let line), .ask(_, _, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .reply(_, _, _, _, _, _, _, let line), .pause(_, _, let line), .when(_, _, _, let line),
              .choose(_, _, _, let line), .each(_, _, _, let line), .collect(_, _, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
+        }
+    }
+
+    /// Whether a model answers a chat in here.
+    var replies: Bool {
+        switch self {
+        case .reply: true
+        case .when(_, let then, let otherwise, _): (then + otherwise).contains(where: \.replies)
+        case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).contains(where: \.replies)
+        case .each(_, _, let steps, _), .collect(_, _, let steps, _, _), .improve(_, _, _, let steps, _, _): steps.contains(where: \.replies)
+        case .attempt(let steps, let otherwise, _, _): (steps + otherwise).contains(where: \.replies)
+        case .set, .call, .ask, .pursue, .pause, .require, .finish: false
         }
     }
 

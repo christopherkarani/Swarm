@@ -85,6 +85,14 @@ extension World {
                 return try await add([event(run, .ended(failure), line: failure.line)], to: &run, lease)
             case .wait(let question):
                 if run.question == question { return }
+                if question.kind == .approve {
+                    let wrong = await question.changes.asyncCompactMap { call in await self.problem(with: call, run).map { (call, $0) } }
+                    if !wrong.isEmpty {
+                        let events = wrong.enumerated().map { event(run, .failed($0.element.1, call: $0.element.0.fingerprint), at: $0.element.0.step, line: $0.element.0.line, madeFrom: $0.element.0.madeFrom, offset: $0.offset) }
+                        try await add(events, to: &run, lease)
+                        continue
+                    }
+                }
                 try await tell(run, .asked(question))
                 return try await add([event(run, .waiting(question), line: question.changes.first?.line ?? 0)], to: &run, lease)
             case .sleep(let pause, let step, let line):
@@ -165,6 +173,21 @@ extension World {
         }
     }
 
+    private func context(_ call: Call, _ run: SavedRun) -> Context {
+        // A chat that was deleted and begun again counts its answers from 1 again.
+        let start = run.chat == nil ? "" : ".\(Int(run.startedAt.timeIntervalSince1970))"
+        return Context(person: run.person, run: run.id, key: "\(run.id)\(start).\(call.fingerprint)")
+    }
+
+    /// Why this change can't be right, for `requiring`.
+    private func problem(with call: Call, _ run: SavedRun) async -> String? {
+        guard let check = required[call.tool] else { return nil }
+        do {
+            try await check(call.input, context(call, run))
+            return nil
+        } catch { return "\(error)" }
+    }
+
     private func attempt(_ work: Work, _ run: SavedRun) async -> Done {
         switch work {
         case .reply(let request, let role, _, _, _): return await reply(work, request, role, run)
@@ -188,7 +211,8 @@ extension World {
                 }
             }
             guard let tool = provided[call.tool] else { return .stop(.stopped("\(name) doesn't provide \(call.tool)", retryAt: nil)) }
-            let context = Context(person: run.person, run: run.id, key: "\(run.id).\(call.fingerprint)")
+            let context = context(call, run)
+            if case .change = work, let why = await problem(with: call, run) { return .saved(work, .failed(why, call: call.fingerprint)) }
             do {
                 if case .settle = work {
                     guard let settle = tool.settle else { return .stop(nil) }
@@ -261,6 +285,14 @@ extension World {
                 return .saved(work, .failed("\(error)", call: fingerprint))
             }
         }
+    }
+}
+
+extension Sequence where Element: Sendable {
+    fileprivate func asyncCompactMap<New>(_ body: (Element) async -> New?) async -> [New] {
+        var found: [New] = []
+        for item in self { if let new = await body(item) { found.append(new) } }
+        return found
     }
 }
 

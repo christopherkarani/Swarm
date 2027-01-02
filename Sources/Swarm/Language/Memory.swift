@@ -88,6 +88,14 @@ public struct SavedFact: Codable, Sendable, Hashable {
     /// The chat and the lines it was learned from.
     public let chat: String?
     public let lines: [Int]
+    /// The facts that this one took the place of, so that they are forgotten with it.
+    public internal(set) var earlier: [Earlier]?
+    public struct Earlier: Codable, Sendable, Hashable {
+        let chat: String?
+        let lines: [Int]
+        let texts: [String]
+    }
+
     /// When it was forgotten. It is no longer recalled, and goes away once everything that holds it is gone too.
     public internal(set) var forgottenAt: Date?
 

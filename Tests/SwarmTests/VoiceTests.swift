@@ -82,6 +82,26 @@ private let long = "One two three four. Five six seven eight. Nine ten eleven tw
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func hearsARequestWithWordsItIsSaying() async throws {
+        try await talking(world { request in
+            request.about?["text"]?.text == "start" ? .answer("Add a little salt and let it simmer for 7 minutes, and then stir it well before you go on.") : answers(request)
+        }) { _ in
+            person.says("start")
+            try await person.waits(for: "7 minutes")
+            person.says("Set a timer for 7 minutes")
+            try await person.waits(for: "You said Set a timer for 7 minutes.")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aButtonCanSpeakForThePerson() async throws {
+        let voice = VoiceChat(world(answers).chat("v", with: helper), ears: person, mouth: person)
+        let running = Task { for try await _ in voice.start() {} }
+        defer { running.cancel() }
+        try await Task.sleep(for: .milliseconds(20))
+        await voice.hear("hello")
+        try await person.waits(for: "You said hello.")
+    }
+
     @Test(.timeLimit(.minutes(1))) func speaksByItself() async throws {
         let voice = VoiceChat(world(answers).chat("v", with: helper), ears: person, mouth: person)
         let running = Task { for try await _ in voice.start() {} }

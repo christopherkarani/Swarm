@@ -22,6 +22,7 @@ try await Bots(world, on: [telegram], agent: shopHelper, owner: "telegram:1001")
 
 - **Changes**: the owner gets each one with Yes and No buttons, and the customer hears that someone was asked. A change that
   the customer decides is `world.asking(cancelOrder, of: .whoeverAsks)`. Without an owner, each person decides about their own.
+- Tell the bot what can't be right with `.requiring(refund) { … throw … }`. The owner is then not asked at all.
 - **The owner answers instead**: with `/chats`, or "Answer myself" under a question. What the owner writes then goes to the
   customer, and the agent is silent in that chat and reads along. `/done` gives the chat back.
 - **Writing live**: the answer appears while it is written. The person can stop it, and what they saw is the answer.

@@ -22,10 +22,12 @@ Speech is recognised and spoken on the device. With `OnDevice()` as the model, n
 
 - Speaks each sentence as soon as it is written. Write in the agent's prompt that answers are spoken, and have to be short.
 - Stops when the person talks. The model then knows only what they heard of the answer.
-- Ignores its own voice, when the microphone hears it. A single word in `words.commands`, such as "next" or "stop", always counts as the person's.
+- Ignores its own voice, when the microphone hears it. What is in `words.commands`, such as "next" or "go back", always counts as the person's.
 - Says "Let me check." when an answer takes longer than two seconds.
 - **Changes**: a spoken yes counts only for the tools in `yesBySpeech`, and only as the exact word. All others need a tap on
   the question, which `VoiceButton` shows. Never list a change that costs money or can't be undone.
+
+For commands that always have to work, sort `message.text` in an ordinary function and `switch` over it. Only what is left goes to a model.
 
 `VoiceChat.Words` holds what it says and understands by itself, for another language:
 
@@ -37,6 +39,7 @@ LiveVoice(chat, words: words, locale: Locale(identifier: "de-DE"))
 ```
 
 `try await voice.say("The pasta is ready.")` says something by itself, such as when a timer ends, as soon as nobody is talking.
+`voice.hear("next")` is for a button that does the same as a spoken word.
 Only answers from `reply` can be interrupted while they are written. What an `ask` returns is spoken once it is whole.
 
 ## With other ears and another voice

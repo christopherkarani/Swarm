@@ -79,6 +79,19 @@ private func settled(_ world: World, _ chat: String) async throws {
         }
     }
 
+    @Test func forgettingACorrectedFactClearsWhereItWasFirstSaid() async throws {
+        let place = folder(), world = world(try FileStore(place))
+        let talk = Talk(with: helper, in: world, for: .owner, id: "a")
+        try await talk.says("My food is zebrafish")
+        try await settled(world, "a")
+        try await world.remember(preferences, Preference(topic: "food", wish: "only plants"))
+        try await world.forget(preferences, Preference(topic: "food", wish: "only plants"))
+        let lines = try await world.chats.lines(of: "a", after: 0, limit: 100)
+        #expect(!lines.contains { $0.says("zebrafish") })
+        // The answer to it is gone too, whatever its words.
+        #expect(!lines.contains { if case .agent = $0.fact { true } else { false } })
+    }
+
     @Test func putsWhatFitsFirst() async throws {
         let world = World("phone", models: [.standard: model, .small: model])
         for (topic, wish) in [("food", "no meat in any dish"), ("seat", "window"), ("music", "jazz")] { try await world.remember(preferences, Preference(topic: topic, wish: wish)) }

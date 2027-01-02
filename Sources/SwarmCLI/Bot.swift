@@ -108,6 +108,10 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
                 // Your shop's own system goes here. Until then there is one order, and no others.
                 number == "1182" ? Order(number: number, status: "sent", cents: 2000) : nil
             }
+            .requiring(refund) { refund, _ in
+                // Looked at before the owner is asked, and again before it is paid.
+                guard refund.order == "1182", (1 ... 2000).contains(refund.cents) else { throw Failure(problem: "No order with this number cost that much") }
+            }
             .providing(refund) { refund, context in
                 // Your payment service goes here. Give it `context.key` as its idempotency key, and throw
                 // `OutcomeUnknown()` when you can't tell whether it was paid. When it is paid, return `Nothing()`.

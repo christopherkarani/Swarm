@@ -34,6 +34,7 @@ public struct World: Sendable {
     public let store: any RunStore
     let models: [Role: any Model]
     var provided: [String: Provided] = [:]
+    var required: [String: @Sendable (Value, Context) async throws -> Void] = [:]
     public private(set) var rules = Rules()
     var mayAnswer: @Sendable (Person, Question) -> Bool = { $0 == $1.person }
     var stopSignal = StopSignal()
@@ -100,6 +101,20 @@ public struct World: Sendable {
         }
         copy.provided[tool.contract.name] = Provided(contract: tool.contract, run: run, settle: settle)
         if happened != nil { copy.rules.canSettle.insert(tool.contract.name) } else { copy.rules.canSettle.remove(tool.contract.name) }
+        return copy
+    }
+
+    /// Looks at a change before anyone is asked about it, and again right before it is made. Throw when it can't be right, such
+    /// as a refund of more than the order cost: then nobody is asked, and the model reads why.
+    ///
+    /// ```swift
+    /// .requiring(refund) { refund, _ in
+    ///     guard let order = try await orders.find(refund.order), refund.cents <= order.cents else { throw Failure(problem: "That is more than the order cost") }
+    /// }
+    /// ```
+    public func requiring<Input, Output>(_ tool: Tool<Input, Output>, _ check: @escaping @Sendable (Input, Context) async throws -> Void) -> World {
+        var copy = self
+        copy.required[tool.contract.name] = { input, context in try await check(input.decoded(as: Input.self), context) }
         return copy
     }
 

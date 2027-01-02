@@ -46,6 +46,38 @@ private func stores() throws -> [any RunStore] {
         }
     }
 
+    @Test func whatCannotBeRightIsNeverAskedAbout() async throws {
+        let limit = Locked(1000), careful = shop(log).requiring(refund) { refund, context in
+            #expect(context.person == "customer")
+            guard refund.cents <= limit.with({ $0 }) else { throw Failure(problem: "Too much") }
+        }
+        let talk = Talk(with: shopHelper, in: careful)
+        #expect(try await talk.says("I want a refund") == "The owner said no")
+        #expect(try await careful.questions(for: "owner-7").isEmpty)
+        #expect(await shopModel.requests.last { $0.turns.count == 1 } != nil)
+        // It is looked at again after the yes.
+        limit.with { $0 = 5000 }
+        let other = Talk(with: shopHelper, in: careful, id: "b")
+        try await other.says("I want a refund")
+        #expect(other.waitingFor(refund)?.cents == 2000)
+        limit.with { $0 = 1000 }
+        #expect(try await other.answers(.yes) == "The owner said no")
+        #expect(await log.uses.isEmpty)
+    }
+
+    /// Deleting a chat starts its numbers again, and a payment service must not take the next refund for the last one.
+    @Test func aDeletedChatNeverRepeatsAKey() async throws {
+        let keys = Locked<[String]>([]), clock = TestClock()
+        let world = World("shop", models: [.standard: shopModel]).faking(findOrder, log, returning: "sent").using(clock).allowing(refund)
+            .providing(refund) { _, context in keys.with { $0.append(context.key) }; return Nothing() }
+        for _ in 0 ..< 2 {
+            try await Talk(with: shopHelper, in: world, id: "one").says("I want a refund")
+            try await world.forget("customer")
+            clock.advance(minutes: 1)
+        }
+        #expect(Set(keys.with { $0 }).count == 2)
+    }
+
     @Test func asksTheOwnerAndKeepsTalking() async throws {
         let world = shop(log), talk = Talk(with: shopHelper, in: world)
         try await talk.says("I want a refund")

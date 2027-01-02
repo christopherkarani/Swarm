@@ -62,7 +62,7 @@ public actor VoiceChat {
         public var yes: Set<String> = ["yes", "yes please", "yes do it", "yeah", "yep", "sure", "ok", "okay", "do it", "go ahead"]
         public var no: Set<String> = ["no", "no thanks", "no thank you", "nope", "don't", "don't do it", "stop", "cancel"]
         /// Said alone, these are always the person's, also when it is just saying the same word itself.
-        public var commands: Set<String> = ["stop", "next", "back", "repeat", "again", "continue", "wait", "pause", "yes", "no", "okay", "ok"]
+        public var commands: Set<String> = ["stop", "next", "back", "go back", "repeat", "again", "continue", "go on", "wait", "pause", "yes", "no", "okay", "ok"]
         public init() {}
     }
 
@@ -170,22 +170,14 @@ public actor VoiceChat {
         guard suspect else { return false }
         let heard = Self.list(text), own = lately.flatMap(Self.list)
         // A microphone hears whole sentences of its own voice.
-        if heard.count == 1, words.commands.contains(heard[0]) { return false }
-        return !heard.isEmpty && Double(Self.common(heard, own)) >= 0.6 * Double(heard.count)
-    }
-
-    /// How many words two texts share in the same order.
-    private static func common(_ one: [String], _ other: [String]) -> Int {
-        var row = Array(repeating: 0, count: other.count + 1)
-        for word in one {
-            var corner = 0
-            for index in other.indices {
-                let above = row[index + 1]
-                row[index + 1] = word == other[index] ? corner + 1 : max(above, row[index])
-                corner = above
-            }
+        if words.commands.contains(heard.joined(separator: " ")) { return false }
+        guard heard.count > 1 else { return heard.first.map(own.contains) ?? false }
+        // Words count when the one before or after them is the same too. People use the same words in another order.
+        let pairs = Set(zip(own, own.dropFirst()).map { [$0, $1] })
+        let same = heard.indices.count { index in
+            index > 0 && pairs.contains([heard[index - 1], heard[index]]) || index + 1 < heard.count && pairs.contains([heard[index], heard[index + 1]])
         }
-        return row[other.count]
+        return Double(same) >= 0.6 * Double(heard.count)
     }
 
     private static func list(_ text: String) -> [String] {
@@ -215,8 +207,12 @@ public actor VoiceChat {
     public func say(_ text: String) async throws -> String {
         // Someone who just spoke gets their answer first.
         while turn != nil || isSpeaking { try await Task.sleep(for: .milliseconds(20)) }
+        defer { if turn == nil { send?.yield(.listening) } }
         return await say(text, counts: false)
     }
+
+    /// Takes this as if the person had said it, such as from a button.
+    public func hear(_ text: String) async { await take(.all(text)) }
 
     // MARK: Answering
 

@@ -41,7 +41,7 @@ try await world.forget(person)                                        // Every f
 Give every app and bot a way to do the last one. In the terminal: `swift run agents facts --person ada`, and
 `swift run agents forget --person ada --yes`.
 
-Forgetting a fact deletes what it was learned from and everything with the same words in it. If the person told the same
+Forgetting a fact deletes what it was learned from, the answers to that, what it was before a correction, and everything with the same words in it. If the person told the same
 thing in other words elsewhere, that stays. `world.forget(person)` leaves nothing.
 
 ## Test it

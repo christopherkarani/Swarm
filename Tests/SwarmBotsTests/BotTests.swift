@@ -73,6 +73,17 @@ private struct Talkative: Model {
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func theOwnerHearsThatItFailedAfterAll() async throws {
+        let broken = World("shop", models: [.standard: model()]).providing(refund) { _ in throw Failure(problem: "The bank is closed") }
+        try await with(broken) {
+            telegram.says("I want my money back", from: 555)
+            try await telegram.waits(for: "Yes", to: 1001)
+            telegram.taps("Yes", as: 1001)
+            try await telegram.waits(for: "The bank is closed", to: 1001)
+            try await telegram.waits(for: "The shop said no", to: 555)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func repeatsAndOutagesChangeNothing() async throws {
         try await with(world()) {
             telegram.fails(next: 3)

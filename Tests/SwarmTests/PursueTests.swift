@@ -27,7 +27,7 @@ private let openLetter = #Agent("open_letter") { (photo: Photo) in
         let model = Scripted([.call(addEvent, trip), .answer("Then I won't")])
         let run = try await fakeWorld(ToolLog(), model).startAnswering(.no, openLetter, Photo(text: "…"))
         #expect(run.output == "Then I won't")
-        #expect(await model.requests.last?.turns.first?.results.first?.text == "owner said no to add_event")
+        #expect(await model.requests.last?.turns.first?.results.first?.text == "The person said no to add_event")
     }
 
     @Test func mistakesGoBackToTheModel() async throws {

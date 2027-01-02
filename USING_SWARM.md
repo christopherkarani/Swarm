@@ -112,6 +112,8 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 - Pass `happened:` to `providing` if you can look up whether a change was made. A crash in the middle of it then
   settles itself. Without it, a person is asked.
 - `afterCrash: .sendAgain` is for a change that does no harm twice, such as a chat message. Never for a payment.
+- `.requiring(refund) { refund, context in … throw … }` looks at a change before anyone is asked, and again right before it is
+  made. If it throws, nobody is asked, and a model in `reply` or `pursue` reads why.
 - For services with idempotency keys: `.providing(pay) { bill, context in … context.key … }`. `context.person`
   is who the run is for.
 
@@ -149,6 +151,8 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
   your instruction, `request.about` the material, and `request.turns` what was done so far in `pursue`.
 - In `pursue`, `.call(tool, input)` makes the model use a tool. `.fail(.refused("why"))` makes the reply fail.
 - A tool that fails: `.faking(sendEmail, log) { _ in throw SomeError() }`.
+- A crash in the middle of a change: throw `OutcomeUnknown()` from a fake after it did its work, then `world.resume(run)`. A
+  restart: make a second `World` with the same store, and go on there.
 - `Scripted` stands for a cloud model. For one on the device, write `Scripted([…], reach: .nowhere)`. With `dollarsPerReply: 8` it
   costs something, to test a limit.
 

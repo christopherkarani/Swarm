@@ -402,6 +402,12 @@ public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
     @discardableResult
     public func say(_ text: String) async throws -> String { try await voice?.say(text) ?? "" }
 
+    /// Takes this as if the person had said it, such as from a button. Does nothing when the conversation is off.
+    public func hear(_ text: String) {
+        let voice = voice
+        Task { await voice?.hear(text) }
+    }
+
     public func answer(_ answer: Answer) {
         guard let question, let voice else { return }
         self.question = nil

@@ -26,6 +26,7 @@ public struct Bots: Sendable {
         public var didHappen = "It did", didNot = "It didn't"
         public var wants = "wants this. OK?"
         public var mayHaveHappened = "This was cut off. Did it happen?"
+        public var didNotWork = "That didn't work"
         public var settled = "Already settled"
         public var takeOver = "Answer myself"
         public var taken = "You're now writing to"
@@ -430,11 +431,13 @@ public struct Bots: Sendable {
         default: break
         }
         switch line.fact {
-        case .agent(let text, _):
+        case .agent(let text, let run):
             await messenger.preview(nil, in: place, turn: 0)
+            try await tellWhoDecided(run, chat)
             try await messenger.send(text, to: place, buttons: [])
-        case .failed:
+        case .failed(_, let run):
             await messenger.preview(nil, in: place, turn: 0)
+            try await tellWhoDecided(run, chat)
             try await messenger.send(words.failed, to: place, buttons: [])
         case .staff(let text): try await messenger.send(text, to: place, buttons: [])
         case .person(let message):
@@ -454,6 +457,22 @@ public struct Bots: Sendable {
             if isWeb { _ = try await unasked(messenger, theirs, adding: -1) }
             try await messenger.send(text(question, isOwn ? nil : chat.name ?? chat.person.id), to: theirs, buttons: buttons(question, chat))
         default: break
+        }
+    }
+
+    /// Whoever said yes to a change hears when it failed after all. The customer hears it from the agent.
+    private func tellWhoDecided(_ run: String, _ chat: ChatState) async throws {
+        guard let run = try await world.store.load(run) else { return }
+        var begun: [Fingerprint: Call] = [:], asked: [Fingerprint: Person] = [:]
+        for event in run.events {
+            switch event.fact {
+            case .waiting(let question) where question.person != chat.person: for change in question.changes { asked[change.fingerprint] = question.person }
+            case .began(let call): begun[call.fingerprint] = call
+            case .failed(let why, let mark):
+                guard let call = begun[mark], let person = asked[mark], let (service, place) = Self.split(person.id), let messenger = messengers[service], try await canWrite(messenger, place) else { continue }
+                try await messenger.send("✘ \(words.didNotWork): \(why)\n\n\(call.summary)", to: place, buttons: [])
+            default: break
+            }
         }
     }
 

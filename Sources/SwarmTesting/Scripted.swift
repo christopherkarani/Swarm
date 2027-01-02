@@ -61,6 +61,16 @@ public struct Scripted: Model {
     /// Everything the model was asked.
     public var requests: [ModelRequest] { get async { await script.requests } }
 
+    /// A script for `World.learning` gives facts alone, and they all last.
+    private static func lasting(_ value: Value, _ wants: Shape) -> Value {
+        guard case .list(.record(_, _, let fields)) = wants, fields.last?.name == Learn.kind, case .list(let items) = value else { return value }
+        return .list(items.map { item in
+            guard case .record(var found) = item, found[Learn.kind] == nil else { return item }
+            found[Learn.kind] = "lasting"
+            return .record(found)
+        })
+    }
+
     public func reply(to request: ModelRequest) async throws -> ModelReply {
         let reply: Reply
         if let decide {
@@ -70,7 +80,7 @@ public struct Scripted: Model {
             reply = try await script.next(request)
         }
         switch reply {
-        case .value(let value): return ModelReply(.answer(value), model: "scripted", inputTokens: 1_000_000)
+        case .value(let value): return ModelReply(.answer(Self.lasting(value, request.wants)), model: "scripted", inputTokens: 1_000_000)
         case .use(let calls):
             let all = calls.enumerated().map { ModelReply.ToolCall(id: "\(request.turns.count).\($0.offset)", tool: $0.element.tool, input: $0.element.input) }
             return ModelReply(.calls(all), model: "scripted", inputTokens: 1_000_000)

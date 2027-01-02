@@ -44,7 +44,7 @@ extension World {
     /// Saves a fact, such as after the person corrected it.
     public func remember<Fact: Generable>(_ memory: Memory<Fact>, _ fact: Fact, about person: Person = .owner) async throws {
         let value = try Value(encoding: fact), definition = memory.definition
-        try await facts.save(SavedFact(person: person, memory: definition.name, key: SavedFact.key(value, definition.key), value: value, limit: rules.mayReach, at: now(), chat: nil, lines: []))
+        try await replace(SavedFact(person: person, memory: definition.name, key: SavedFact.key(value, definition.key), value: value, limit: rules.mayReach, at: now(), chat: nil, lines: []))
     }
 
     /// Forgets one fact, and the saved chat lines and runs that hold it. Those of an answer under way go after it ends.
@@ -76,12 +76,22 @@ extension World {
                 .prefix(use.most ?? 30).map(\.fact)
             return (.list(found.map(\.value)), found.reduce(.anywhere) { $0.intersection($1.limit) })
         case .remember:
-            try await facts.save(SavedFact(
+            try await replace(SavedFact(
                 person: run.person, memory: use.memory, key: SavedFact.key(call.input, use.key), value: call.input, limit: call.limit ?? rules.mayReach,
                 at: now(), chat: run.chat?.chat, lines: run.chat?.lines ?? []))
         case .forget: try await forget(use.memory, SavedFact.key(call.input.text), run.person)
         }
         return (.null, nil)
+    }
+
+    /// Saves a fact, and keeps what it has to take along when it is forgotten.
+    private func replace(_ new: SavedFact) async throws {
+        var new = new
+        if let old = try await facts.facts(of: new.person).first(where: { $0.memory == new.memory && $0.key == new.key }) {
+            let before = (old.earlier ?? []) + [.init(chat: old.chat, lines: old.lines, texts: old.value == new.value ? [] : old.telling)]
+            new.earlier = before.filter { $0.chat != nil || !$0.texts.isEmpty }
+        }
+        try await facts.save(new)
     }
 
     private func forget(_ memory: String, _ key: String, _ person: Person) async throws {
@@ -96,14 +106,18 @@ extension World {
         guard let facts = store as? any FactStore else { return }
         let gone = try await facts.facts(of: person).filter { $0.forgottenAt != nil }
         guard !gone.isEmpty else { return }
-        var texts = gone.flatMap(\.telling), isHeld = false
+        var texts = gone.flatMap { $0.telling + ($0.earlier ?? []).flatMap(\.texts) }, isHeld = false
         var changed: [(chat: String, lines: [ChatLine])] = []
         for chat in try await facts.belongings(of: person).chats {
-            let sources = Set(gone.filter { $0.chat == chat }.flatMap(\.lines))
+            let sources = Set(gone.flatMap { [($0.chat, $0.lines)] + ($0.earlier ?? []).map { ($0.chat, $0.lines) } }.filter { $0.0 == chat }.flatMap(\.1))
             let lines = try await chats.lines(of: chat, after: 0, limit: .max)
             // What was said when the fact was learned, which later runs were shown too.
             for case .person(let message) in lines.filter({ sources.contains($0.number) }).map(\.fact) { texts.append(message.text) }
-            changed.append((chat, lines.filter { sources.contains($0.number) }))
+            // The answers to those often say the same in other words.
+            let answers = Set(sources.compactMap { source in
+                lines.lazy.compactMap { if case .began(let turn, let covers, _) = $0.fact, covers >= source { turn } else { nil } }.first
+            })
+            changed.append((chat, lines.filter { line in sources.contains(line.number) || line.canBeForgotten && line.turn.map(answers.contains) == true }))
         }
         for (chat, known) in changed {
             let holding = try await chats.lines(of: chat, after: 0, limit: .max).filter { line in line.canBeForgotten && texts.contains { line.says($0) } }
@@ -139,8 +153,14 @@ extension World {
     /// - Parameter tidying: Whether the answer was seen, so that what it holds can be forgotten.
     package func settle(_ id: String, tidying: Bool) async {
         try? await learn(id)
-        try? await recap(id)
+        try? await recapIfReplying(id)
         if tidying, let person = try? await chats.chat(id)?.person { try? await tidy(person) }
+    }
+
+    /// Only `reply` reads the older lines of a chat.
+    private func recapIfReplying(_ id: String) async throws {
+        guard let state = try await chats.chat(id), let run = try await store.load(Self.run(id, state.turn)), run.agent.steps.contains(where: \.replies) else { return }
+        try await recap(id)
     }
 
     /// Looks for facts in the person's lines that weren't read yet.
@@ -171,18 +191,20 @@ extension World {
 }
 
 /// The steps that find facts in messages.
-enum Learn {
+package enum Learn {
+    package static let kind = "how_long"
+
     static func agent(_ memory: MemoryDefinition, _ role: Role) -> Blueprint {
         let input = Expr.local("input")
         let same = memory.key.map { " If a message changes a fact in `known`, give the new fact with exactly the same `\($0)`." } ?? ""
-        // The model says for each fact how long it lasts, and only lasting ones are kept. A script in a test can leave that out.
-        let kind = "how_long", item = Expr.local("fact")
+        // The model says for each fact how long it lasts, and only lasting ones are kept. It has to: Apple's model leaves out what it may.
+        let item = Expr.local("fact")
         let shape: Shape, fact: Expr, keep: Expr
         if case .record(let name, let about, let fields) = memory.fact {
-            let lasts = "lasting: still true next month. today: over by tomorrow, such as a meal or a walk. request: the message only asks for something, or is a general remark."
-            shape = .record("\(name)Found", about: about, [.init(kind, lasts, .optional(.choice("HowLong", ["lasting", "today", "request"])))] + fields)
+            let lasts = "lasting: still true next month. today: over by tomorrow, such as a meal or a walk. request: the message only asks for something. general: about the world, and not about this person."
+            shape = .record("\(name)Found", about: about, fields + [.init(kind, lasts, .choice("HowLong", ["lasting", "today", "request", "general"]))])
             fact = .record(memory.fact, fields.map { ($0.name, .field(item, $0.name)) })
-            keep = .both(.not(.equal(.field(item, kind), .literal("today"))), .not(.equal(.field(item, kind), .literal("request"))))
+            keep = .equal(.field(item, kind), .literal("lasting"))
         } else {
             (shape, fact, keep) = (memory.fact, item, .literal(true))
         }
