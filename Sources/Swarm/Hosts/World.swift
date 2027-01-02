@@ -41,6 +41,9 @@ public struct World: Sendable {
     var leaseSeconds = 30.0
     var atOnce = 8
     var watching: (@Sendable (SavedRun, [Event]) -> Void)?
+    var previewing: (@Sendable (SavedRun, String) -> Void)?
+    var limits = Limits()
+    package var now: @Sendable () -> Date = { Date() }
 
     /// - Parameters:
     ///   - models: One for each role the agents use. A role can share a model with another.
@@ -117,6 +120,32 @@ public struct World: Sendable {
         return copy
     }
 
+    /// Asks someone else about these tools, such as the owner of a shop about a customer's refund.
+    public func asking(_ tools: any AnyTool..., of person: Person) -> World {
+        var copy = self
+        for tool in tools { copy.rules.asks[tool.contract.name] = person }
+        return copy
+    }
+
+    /// Stops runaway cost. Both limits count across every process that shares the store.
+    ///
+    /// - Parameters:
+    ///   - messagesPerDay: How many messages one person may send in chats in a day.
+    ///   - dollarsPerMonth: What all model replies together may cost in a month. Runs then pause until the next one.
+    public func limiting(messagesPerDay: Int? = nil, dollarsPerMonth: Double? = nil) -> World {
+        var copy = self
+        copy.limits = Limits(messagesPerDay: messagesPerDay, dollarsPerMonth: dollarsPerMonth)
+        return copy
+    }
+
+    /// Called with the text of a chat reply while it is being written. Nothing of it is saved yet, and an empty text
+    /// means that it starts again.
+    public func previewing(_ body: @escaping @Sendable (SavedRun, String) -> Void) -> World {
+        var copy = self
+        copy.previewing = body
+        return copy
+    }
+
     /// Pauses every run of this world when the signal is given.
     public func stopping(on signal: StopSignal) -> World {
         var copy = self
@@ -158,7 +187,7 @@ public struct World: Sendable {
         let problems = check(agent)
         if !problems.isEmpty { throw Problems(problems) }
         if let problem = agent.takes.mismatch(input) { throw Failure(problem: "Wrong input for \(agent.name): \(problem)", fix: "Give a \(agent.takes.name)") }
-        let run = SavedRun(id: id ?? UUID().uuidString.lowercased(), person: person, agent: agent, input: input, startedAt: Date())
+        let run = SavedRun(id: id ?? UUID().uuidString.lowercased(), person: person, agent: agent, input: input, startedAt: now())
         try await store.create(run)
         return run.id
     }
@@ -172,7 +201,7 @@ public struct World: Sendable {
     public func retry<Output>(_ run: Run<Output>) async throws -> Run<Output> {
         try await claiming(run.id) { saved, lease in
             guard saved.status == .failed else { return }
-            try await add([.init(saved, .retried)], to: &saved, lease)
+            try await add([event(saved, .retried)], to: &saved, lease)
         }
         return try await resume(run)
     }
@@ -205,12 +234,12 @@ public struct World: Sendable {
         try await claiming(String(question.prefix { $0 != "." })) { saved, lease in
             guard let open = saved.question, open.id == question else { return }
             guard mayAnswer(person, open) else { result = .notAllowed; return }
-            var events = [Event(saved, .answered(answer, question: question, by: person))]
+            var events = [event(saved, .answered(answer, question: question, by: person))]
             if open.kind == .didItHappen, let call = open.changes.first {
                 let fact: Event.Fact = answer == .yes
                     ? .returned(.null, call: call, change: true)
                     : .didNotHappen(call: call.fingerprint)
-                events.append(Event(saved, fact, at: call.step, line: call.line, offset: 1))
+                events.append(event(saved, fact, at: call.step, line: call.line, offset: 1))
             }
             try await add(events, to: &saved, lease)
             result = .accepted

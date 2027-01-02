@@ -19,6 +19,7 @@ public enum StoreError: Error, Sendable, Hashable, CustomStringConvertible {
     case busy(String)
     case notFound(String)
     case damaged(String)
+    case noChat(String)
 
     public var description: String {
         switch self {
@@ -26,6 +27,7 @@ public enum StoreError: Error, Sendable, Hashable, CustomStringConvertible {
         case .leaseLost(let id): "Another process has taken over run \(id)"
         case .busy(let id): "Another process is working on run \(id). If that process died, the run is free after 30 seconds"
         case .notFound(let id): "There is no run called \(id)"
+        case .noChat(let id): "There is no chat called \(id)"
         case .damaged(let what): "Saved data can't be read: \(what)"
         }
     }
@@ -60,6 +62,14 @@ public actor MemoryStore: RunStore {
     }
 
     private var entries: [String: Entry] = [:]
+    struct Talk {
+        var state: ChatState
+        var lines: [ChatLine] = []
+        var ids: Set<String> = []
+    }
+
+    var chats: [String: Talk] = [:]
+    var totals: [String: Double] = [:]
     public init() {}
 
     public func create(_ run: SavedRun) throws {
@@ -109,7 +119,7 @@ public actor MemoryStore: RunStore {
     }
 
     public func questions(for person: Person, limit: Int) -> [Question] {
-        let asking = entries.values.map(\.run).filter { $0.person == person && $0.question != nil }
+        let asking = entries.values.map(\.run).filter { $0.question?.person == person }
         return asking.sorted { $0.events.last!.at < $1.events.last!.at }.prefix(limit).compactMap(\.question)
     }
 

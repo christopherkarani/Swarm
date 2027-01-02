@@ -22,6 +22,9 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - `Claude` and `OpenAICompatible` models. `Claude` lets Anthropic answer with another model when the chosen one
   declines a request. Pass `fallback: false` to turn that off.
 - `SwarmApple` with `OnDevice`, Apple's model on the device, for text, types, tools and pictures.
+- Chats: `reply`, `World.chat`, text while it is written, one saved run for each answer, `agents chat`, and `Talk` for tests.
+- `World.asking(_:of:)` asks someone else, `World.limiting` limits messages and cost, and `wait` pauses an agent for days.
+- `afterCrash: .sendAgain` for changes that do no harm twice.
 - `SwarmTesting`, `SwarmCommands` (`check`, `run`, `why`, `replay`, `mcp`) and `swarm-cli new`.
 
 ### Not here yet

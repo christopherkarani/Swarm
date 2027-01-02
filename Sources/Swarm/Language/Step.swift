@@ -48,6 +48,9 @@ public indirect enum Step: Codable, Sendable, Hashable {
     case call(Callee, Expr, save: String?, line: Int)
     case ask(Expr, about: Expr?, as: Shape, by: Role, save: String?, line: Int)
     case pursue(Expr, about: Expr?, with: [Contract], atMost: Int, as: Shape, by: Role, save: String?, line: Int)
+    case reply(Expr, to: Expr, knowing: Expr?, with: [Contract], atMost: Int, by: Role, save: String?, line: Int)
+    /// Waits for a time, or for a number of seconds.
+    case pause(until: Expr?, seconds: Expr?, line: Int)
     case when([Condition], then: [Step], else: [Step], line: Int)
     case choose(Expr, [Case], otherwise: [Step]?, line: Int)
     case each(String, in: Expr, do: [Step], line: Int)
@@ -108,6 +111,9 @@ extension Step {
             return .ask(prompt, about: about, as: shape, by: role, save: save, line: 0)
         case .pursue(let goal, let about, let tools, let limit, let shape, let role, let save, _):
             return .pursue(goal, about: about, with: tools, atMost: limit, as: shape, by: role, save: save, line: 0)
+        case .reply(let text, let message, let knowing, let tools, let limit, let role, let save, _):
+            return .reply(text, to: message, knowing: knowing, with: tools, atMost: limit, by: role, save: save, line: 0)
+        case .pause(let until, let seconds, _): return .pause(until: until, seconds: seconds, line: 0)
         case .when(let tests, let then, let otherwise, _): return .when(tests, then: bare(then), else: bare(otherwise), line: 0)
         case .choose(let subject, let cases, let otherwise, _):
             return .choose(subject, cases.map { Case($0.values, do: bare($0.steps)) }, otherwise: otherwise.map(bare), line: 0)

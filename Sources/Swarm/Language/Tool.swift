@@ -38,6 +38,12 @@ public struct Reach: OptionSet, Codable, Sendable, Hashable, CustomStringConvert
     }
 }
 
+/// What to do about a change when nobody can tell whether it was made.
+public enum AfterCrash: String, Codable, Sendable, Hashable {
+    /// Make it again. Only for changes that do no harm twice, such as a chat message. Never for a payment.
+    case sendAgain
+}
+
 /// Everything known about a tool without running it.
 public struct Contract: Codable, Sendable, Hashable {
     public let name: String
@@ -46,6 +52,8 @@ public struct Contract: Codable, Sendable, Hashable {
     public let sends: Reach
     /// Where the result may go. Nil means wherever the `World` lets its data go.
     public let resultMayReach: Reach?
+    /// Nil means that a change cut off part way is looked up, or asked about.
+    public let afterCrash: AfterCrash?
     public let takes: Shape
     public let gives: Shape
 }
@@ -68,8 +76,9 @@ public struct Tool<Input: Generable, Output: Generable>: Sendable {
     ///   - does: `.reads`, or `.changes` if anything outside the run is different afterwards.
     ///   - sends: Where the input goes: `.nowhere`, or `.internet` if it leaves this device or server.
     ///   - resultMayReach: A limit for private results. `.nowhere` keeps them away from cloud models.
-    public init(_ name: String, _ about: String, does: Effect, sends: Reach, resultMayReach: Reach? = nil) {
-        contract = Contract(name: name, about: about, does: does, sends: sends, resultMayReach: resultMayReach, takes: Input.shape, gives: Output.shape)
+    ///   - afterCrash: `.sendAgain` for a change that does no harm twice, such as a chat message.
+    public init(_ name: String, _ about: String, does: Effect, sends: Reach, resultMayReach: Reach? = nil, afterCrash: AfterCrash? = nil) {
+        contract = Contract(name: name, about: about, does: does, sends: sends, resultMayReach: resultMayReach, afterCrash: afterCrash, takes: Input.shape, gives: Output.shape)
     }
 
     /// Use the tool inside `#Agent`.

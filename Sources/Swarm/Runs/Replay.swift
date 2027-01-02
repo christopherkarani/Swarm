@@ -44,7 +44,7 @@ extension World {
         rules.allowed.formUnion(agent.blueprint.steps.flatMap(\.tools).map(\.0.name))
         rules.askFirst = []
         rules.mayReach = .anywhere
-        var run = SavedRun(id: old.id, person: old.person, agent: agent.blueprint, input: old.input, startedAt: old.startedAt)
+        var run = SavedRun(id: old.id, person: old.person, agent: agent.blueprint, input: old.input, startedAt: old.startedAt, chat: old.chat)
         var now: [Replay.Made] = []
         func report(_ unknown: String?, _ line: Int?, _ output: Value?) -> Replay {
             var gone = before, new = now
@@ -55,9 +55,11 @@ extension World {
         }
         while true {
             switch next(run, rules) {
-            case .finish(let value, _): return report(nil, nil, value)
+            case .finish(let value, _, _): return report(nil, nil, value)
             case .fail(let failure): return report(old.status == .failed ? nil : "It would fail: \(failure)", failure.line, nil)
             case .wait(let question): return report("It would ask about \(question.changes.map(\.tool).joined(separator: ", "))", question.changes.first?.line, nil)
+            case .sleep(_, let step, let line):
+                run.events.append(Event(id: run.events.count, step: step, line: line, at: old.startedAt, madeFrom: [], fact: .woke))
             case .perform(let work):
                 for item in work {
                     let fact: Event.Fact

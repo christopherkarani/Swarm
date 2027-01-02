@@ -60,6 +60,8 @@ print(run.output)                         // Int?
 | `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
 | `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String` |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
+| `try await reply("…", to: message, with: [a, b], atMost: 8)` | The next answer in a chat. See [Chats](docs/using/chats.md) |
+| `try await wait(days: 3)`, or `hours:`, `minutes:`, `until: date` | Pauses the run. It is saved meanwhile |
 | `let x = total(prices)` | An ordinary function of yours, for anything Swift can work out |
 | `try await otherAgent(input)` | Another agent as one step |
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
@@ -108,14 +110,16 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 - A change should throw only when it was certainly not made. After a timeout, throw `OutcomeUnknown()`.
 - Pass `happened:` to `providing` if you can look up whether a change was made. A crash in the middle of it then
   settles itself. Without it, a person is asked.
+- `afterCrash: .sendAgain` is for a change that does no harm twice, such as a chat message. Never for a payment.
 - For services with idempotency keys: `.providing(pay) { bill, context in … context.key … }`. `context.person`
   is who the run is for.
 
 ## Rules of a World
 
 - Changes ask first, and run one at a time. After a no, the run ends without them. `attempt` doesn't catch a no.
-  `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read.
+  `.allowing(addEvent)` lets one go ahead without asking. `.askingFirst(health)` asks before a read. `.asking(refund, of: owner)` asks someone else.
 - The input and results may go where the World's own models are, and nowhere else. `mayReach:` changes that.
+- `.limiting(messagesPerDay: 40, dollarsPerMonth: 50)` stops runaway cost.
 - `world.check(agent)` returns every problem with its line and fix. `start` runs it for you.
 - `world.facts(agent)` says what an agent can change, read and send, before it runs.
 
@@ -153,6 +157,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents run <agent> '<input>'` | A real run |
 | `swift run agents why <run> [event or tool]` | Only what led to the end, to one event, or to each use of a tool |
 | `swift run agents show <run>` | Everything that happened |
+| `swift run agents chat <agent> '<text>' --chat <id>`, then `chats <id>` | Says one thing in a chat, and shows all of it |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
 | `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off, from 30 seconds after the cut |
 | `swift run agents mcp` | The same, as MCP tools |

@@ -52,11 +52,11 @@ public final class StopSignal: Sendable {
 }
 
 /// A value behind a lock.
-final class Locked<State>: @unchecked Sendable { // The lock guards every use of `state`.
+package final class Locked<State>: @unchecked Sendable { // The lock guards every use of `state`.
     private let lock = NSLock()
     private var state: State
-    init(_ state: State) { self.state = state }
-    func with<Result>(_ body: (inout State) throws -> Result) rethrows -> Result {
+    package init(_ state: State) { self.state = state }
+    package func with<Result>(_ body: (inout State) throws -> Result) rethrows -> Result {
         lock.lock()
         defer { lock.unlock() }
         return try body(&state)

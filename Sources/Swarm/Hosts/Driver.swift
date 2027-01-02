@@ -1,13 +1,17 @@
 import Foundation
 
+/// The part that touches the world: it asks `next` what to do, does it, and saves what happened.
 extension Event {
-    init(_ run: SavedRun, _ fact: Fact, at step: String = "", line: Int = 0, madeFrom: [Int] = [], offset: Int = 0) {
-        self.init(id: run.events.count + offset, step: step, line: line, at: Date(), madeFrom: madeFrom, fact: fact)
+    init(_ run: SavedRun, _ fact: Fact, at step: String = "", line: Int = 0, madeFrom: [Int] = [], offset: Int = 0, time: Date = Date()) {
+        self.init(id: run.events.count + offset, step: step, line: line, at: time, madeFrom: madeFrom, fact: fact)
     }
 }
 
-/// The part that touches the world: it asks `next` what to do, does it, and saves what happened.
 extension World {
+    func event(_ run: SavedRun, _ fact: Event.Fact, at step: String = "", line: Int = 0, madeFrom: [Int] = [], offset: Int = 0) -> Event {
+        Event(run, fact, at: step, line: line, madeFrom: madeFrom, offset: offset, time: now())
+    }
+
     /// Takes the run, works on it, and lets it go.
     func claiming(_ id: String, _ body: (inout SavedRun, Lease) async throws -> Void) async throws {
         var lease: Lease?
@@ -61,24 +65,40 @@ extension World {
 
     private func go(_ run: inout SavedRun, _ lease: Lease) async throws {
         while true {
-            if let reason = stopSignal.reason { return try await add([Event(run, .stopped(reason, retryAt: nil))], to: &run, lease) }
+            if let reason = stopSignal.reason { return try await add([event(run, .stopped(reason, retryAt: nil))], to: &run, lease) }
             if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
             switch next(run, rules) {
-            case .finish(let value, let madeFrom):
+            case .finish(let value, let madeFrom, let limit):
                 if let problem = run.agent.gives.mismatch(value) {
                     let failure = Failure(problem: "\(run.agent.name) returned the wrong thing: \(problem)")
-                    return try await add([Event(run, .ended(failure))], to: &run, lease)
+                    try await tell(run, .failed(failure, run: run.id))
+                    return try await add([event(run, .ended(failure))], to: &run, lease)
                 }
-                return try await add([Event(run, .finished(value), madeFrom: madeFrom)], to: &run, lease)
+                try await tell(run, .agent(value.text, run: run.id), limit)
+                return try await add([event(run, .finished(value), madeFrom: madeFrom)], to: &run, lease)
             case .fail(let failure):
-                return try await add([Event(run, .ended(failure), line: failure.line)], to: &run, lease)
+                try await tell(run, .failed(failure, run: run.id))
+                return try await add([event(run, .ended(failure), line: failure.line)], to: &run, lease)
             case .wait(let question):
                 if run.question == question { return }
-                return try await add([Event(run, .waiting(question), line: question.changes.first?.line ?? 0)], to: &run, lease)
+                try await tell(run, .asked(question))
+                return try await add([event(run, .waiting(question), line: question.changes.first?.line ?? 0)], to: &run, lease)
+            case .sleep(let pause, let step, let line):
+                let until = switch pause {
+                case .until(let date): date
+                case .seconds(let seconds): now().addingTimeInterval(Double(seconds))
+                }
+                if until <= now() {
+                    try await add([event(run, .woke, at: step, line: line)], to: &run, lease)
+                    continue
+                }
+                if case .sleeping(until)? = run.events.last?.fact { return }
+                try await tell(run, .later(until, run: run.id))
+                return try await add([event(run, .sleeping(until: until), at: step, line: line)], to: &run, lease)
             case .perform(let work):
                 if let stop = try await perform(Array(work.prefix(atOnce)), &run, lease) {
                     if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
-                    return try await add([Event(run, stop)], to: &run, lease)
+                    return try await add([event(run, stop)], to: &run, lease)
                 }
             }
         }
@@ -89,7 +109,7 @@ extension World {
         let before = run
         run = try await Task {
             var copy = before
-            try await add([Event(copy, .stopped("Cancelled", retryAt: nil))], to: &copy, lease)
+            try await add([event(copy, .stopped("Cancelled", retryAt: nil))], to: &copy, lease)
             return copy
         }.value
     }
@@ -104,12 +124,12 @@ extension World {
     /// Does the work together. Returns why the run has to stop, or nil to go on.
     private func perform(_ work: [Work], _ run: inout SavedRun, _ lease: Lease) async throws -> Event.Fact? {
         if case .change(let call)? = work.first {
-            try await add([Event(run, .began(call), at: call.step, line: call.line, madeFrom: call.madeFrom)], to: &run, lease)
+            try await add([event(run, .began(call), at: call.step, line: call.line, madeFrom: call.madeFrom)], to: &run, lease)
         }
         let (results, send) = AsyncStream.makeStream(of: Done.self)
-        let context = (person: run.person, id: run.id)
+        let current = run
         let tasks = work.map { item in
-            Task { send.yield(await attempt(item, context.person, context.id)) }
+            Task { send.yield(await attempt(item, current)) }
         }
         let watcher = Task { [stopSignal] in
             await stopSignal.deadline()
@@ -125,7 +145,8 @@ extension World {
             for await done in results {
                 switch done {
                 case .saved(let item, let fact):
-                    try await add([Event(run, fact, at: item.step, line: item.line, madeFrom: item.madeFrom)], to: &run, lease)
+                    try await add([event(run, fact, at: item.step, line: item.line, madeFrom: item.madeFrom)], to: &run, lease)
+                    if case .replied(let reply, _) = fact, case .reply(_, let role, _, _, _) = item { try await spend(reply, role) }
                 case .stop(let why): stop = stop ?? why
                 case .late: return .stopped(stopSignal.reason ?? "Cancelled", retryAt: nil)
                 }
@@ -138,9 +159,9 @@ extension World {
         }
     }
 
-    private func attempt(_ work: Work, _ person: Person, _ id: String) async -> Done {
+    private func attempt(_ work: Work, _ run: SavedRun) async -> Done {
         switch work {
-        case .reply(let request, let role, _, _, _): return await reply(work, request, role)
+        case .reply(let request, let role, _, _, _): return await reply(work, request, role, run)
         case .read(let call), .change(let call), .settle(let call):
             if call.does == .calculates {
                 guard let code = Functions.find(call) else {
@@ -153,7 +174,7 @@ extension World {
                 }
             }
             guard let tool = provided[call.tool] else { return .stop(.stopped("\(name) doesn't provide \(call.tool)", retryAt: nil)) }
-            let context = Context(person: person, run: id, key: "\(id).\(call.fingerprint)")
+            let context = Context(person: run.person, run: run.id, key: "\(run.id).\(call.fingerprint)")
             do {
                 if case .settle = work {
                     guard let settle = tool.settle else { return .stop(nil) }
@@ -178,14 +199,25 @@ extension World {
         }
     }
 
-    private func reply(_ work: Work, _ original: ModelRequest, _ role: Role) async -> Done {
+    private func reply(_ work: Work, _ original: ModelRequest, _ role: Role, _ run: SavedRun) async -> Done {
         guard let model = models[role] else { return .stop(.stopped("\(name) has no model for .\(role.rawValue)", retryAt: nil)) }
+        do {
+            if let later = try await overBudget() { return .stop(.stopped("This month's budget is used up", retryAt: later)) }
+        } catch {
+            return .stop(.stopped("Can't read what was spent: \(error)", retryAt: now().addingTimeInterval(60)))
+        }
         let fingerprint = Fingerprint(of: original)
         var request = original
         var busy = 0
         while true {
             do {
-                let reply = try await model.reply(to: request)
+                let reply: ModelReply
+                if let previewing, request.conversation != nil {
+                    previewing(run, "")
+                    reply = try await model.reply(to: request) { previewing(run, $0) }
+                } else {
+                    reply = try await model.reply(to: request)
+                }
                 guard case .answer(let value) = reply.content, let problem = request.wants.mismatch(value) else {
                     if case .calls = reply.content, request.tools.isEmpty { return .saved(work, .failed("The model used a tool, and there are none", call: fingerprint)) }
                     return .saved(work, .replied(reply, request: fingerprint))

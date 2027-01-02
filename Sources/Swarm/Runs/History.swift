@@ -1,3 +1,5 @@
+import Foundation
+
 /// The saved events of a run, arranged for looking things up by step.
 struct History {
     enum Result {
@@ -26,6 +28,9 @@ struct History {
     private var declined: Set<Fingerprint> = []
     private var lastRetry = -1
     private(set) var answers = 0
+    /// When each wait ends, and which ones have.
+    private(set) var sleeping: [String: Date] = [:]
+    private(set) var woke: Set<String> = []
 
     init(_ run: SavedRun) {
         var questions: [String: Question] = [:]
@@ -34,6 +39,8 @@ struct History {
             switch event.fact {
             case .returned(_, _, change: true): changes.append(event.id)
             case .waiting(let question): questions[question.id] = question
+            case .sleeping(let until): sleeping[event.step] = until
+            case .woke: woke.insert(event.step)
             case .retried: lastRetry = event.id
             case .answered(let answer, let id, _):
                 answers += 1
@@ -64,6 +71,13 @@ struct History {
             }
         }
         return nil
+    }
+
+    /// How many times a change was begun since the last retry.
+    func tries(_ call: Call) -> Int {
+        (byStep[call.step] ?? []).count { event in
+            if event.id > lastRetry, case .began(let begun) = event.fact { begun.fingerprint == call.fingerprint } else { false }
+        }
     }
 
     func change(_ call: Call) -> Change? {

@@ -14,6 +14,8 @@ public struct ModelRequest: Codable, Sendable, Hashable {
     public let turns: [Turn]
     /// True on the last reply allowed: answer now, without more tools.
     public let mustAnswer: Bool
+    /// What was said before, for a reply in a chat. `prompt` then holds the instructions, and `about` the newest message.
+    public internal(set) var conversation: Conversation?
     /// What was wrong with the previous reply, when Swarm asks again.
     public internal(set) var correction: String?
 
@@ -28,6 +30,19 @@ public struct ModelRequest: Codable, Sendable, Hashable {
         public let text: String
         public let isError: Bool
     }
+}
+
+/// A chat so far, as a model sees it.
+public struct Conversation: Codable, Sendable, Hashable {
+    /// Oldest first.
+    public let past: [Said]
+    /// What else the model should know about the person.
+    public let knowing: Value?
+    /// When this reply was asked for.
+    public let startedAt: Date
+
+    /// Stands for what this model may not see.
+    static let hidden = Said(.note, "Something private was said here. You can't see it.")
 }
 
 /// One reply from a model.
@@ -70,6 +85,28 @@ public protocol Model: Sendable {
     /// Where the request goes: `.nowhere` for a model on this device, `.internet` for a cloud service.
     var reach: Reach { get }
     func reply(to request: ModelRequest) async throws -> ModelReply
+    /// The same, and calls `writing` with the text so far while the reply is being written. A model that can't do
+    /// that leaves this out.
+    func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply
+    /// What it costs, for `World.limiting`. Nil if that isn't known.
+    var price: Price? { get }
+}
+
+extension Model {
+    public func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply { try await reply(to: request) }
+    public var price: Price? { reach == .nowhere ? Price(input: 0, output: 0) : nil }
+}
+
+/// Dollars for a million tokens.
+public struct Price: Codable, Sendable, Hashable {
+    public let input: Double
+    public let output: Double
+    public init(input: Double, output: Double) {
+        self.input = input
+        self.output = output
+    }
+
+    func dollars(_ reply: ModelReply) -> Double { (Double(reply.inputTokens) * input + Double(reply.outputTokens) * output) / 1_000_000 }
 }
 
 public enum ModelError: Error, Sendable, CustomStringConvertible {

@@ -3,7 +3,7 @@ import Foundation
 import Logging
 import Swarm
 
-/// Carries runs forward on a server: new ones, answered ones, paused ones, and ones whose server died.
+/// Answers chats and carries runs forward on a server: new ones, answered ones, paused ones, and ones whose server died.
 ///
 /// Start one in every server process. They share the work through the store.
 ///
@@ -12,6 +12,7 @@ import Swarm
 /// ```
 public struct Worker: Sendable {
     private let world: World
+    private let agents: [String: any AnyAgent]
     private let signal: StopSignal
     private let atOnce: Int
     private let pause: Double
@@ -27,6 +28,7 @@ public struct Worker: Sendable {
     public init(_ world: World, agents: [any AnyAgent], runs atOnce: Int = 16, checkingEvery pause: Double = 1, grace: Double = 20, logger: Logger = Logger(label: "swarm.worker")) {
         signal = StopSignal()
         self.world = world.stopping(on: signal)
+        self.agents = Dictionary(agents.map { ($0.blueprint.name, $0) }) { first, _ in first }
         self.atOnce = atOnce
         self.pause = pause
         self.grace = grace
@@ -59,6 +61,7 @@ public struct Worker: Sendable {
                         troubled = troubled.filter { $0.value > now }
                         let free = atOnce - busy.count
                         let found = free > 0 ? try await world.store.ready(limit: free + troubled.count) : []
+                        if free > 0, try await beginTurns(free) { added = true }
                         for id in found.filter({ !busy.contains($0) && troubled[$0] == nil }).prefix(free) {
                             busy.insert(id)
                             added = true
@@ -82,6 +85,17 @@ public struct Worker: Sendable {
         } onCancel: {
             stop("Cancelled")
         }
+    }
+
+    /// Begins the next turn of chats with new messages. The turns are then ready as any other run is.
+    private func beginTurns(_ limit: Int) async throws -> Bool {
+        guard world.store is any ChatStore else { return false }
+        var began = false
+        for id in try await world.chats.readyChats(limit: limit * 4) {
+            guard let name = try await world.chats.chat(id)?.agent, let agent = agents[name] else { continue }
+            if try await world.advance(id, agent) != nil { began = true }
+        }
+        return began
     }
 
     /// Returns false if this run can't go on here now.

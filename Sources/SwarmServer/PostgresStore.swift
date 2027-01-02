@@ -14,15 +14,15 @@ import Swarm
 ///
 /// Leases use the database's clock, so servers don't have to agree on the time.
 public struct PostgresStore: RunStore {
-    private let client: PostgresClient
-    private let logger: Logger
+    let client: PostgresClient
+    let logger: Logger
 
     public init(_ client: PostgresClient, logger: Logger = Logger(label: "swarm.postgres")) {
         self.client = client
         self.logger = logger
     }
 
-    /// Creates the two tables if they aren't there. Safe to call from every server when it starts.
+    /// Creates the tables if they aren't there. Safe to call from every server when it starts.
     public func prepare() async throws {
         try await client.withTransaction(logger: logger) { connection in
             // Two servers creating the same table at once would fail without this lock.
@@ -37,8 +37,21 @@ public struct PostgresStore: RunStore {
             CREATE TABLE IF NOT EXISTS swarm_events (
                 run text NOT NULL REFERENCES swarm_runs(id) ON DELETE CASCADE, id bigint NOT NULL, body text NOT NULL, PRIMARY KEY (run, id))
             """, logger: logger)
+            // Who is asked, when that isn't the person the run is for.
+            try await connection.query("ALTER TABLE swarm_runs ADD COLUMN IF NOT EXISTS asks text", logger: logger)
+            try await connection.query("""
+            CREATE TABLE IF NOT EXISTS swarm_chats (id text PRIMARY KEY, body text NOT NULL, ready boolean NOT NULL DEFAULT false, changed timestamptz NOT NULL DEFAULT clock_timestamp())
+            """, logger: logger)
+            try await connection.query("""
+            CREATE TABLE IF NOT EXISTS swarm_lines (
+                chat text NOT NULL REFERENCES swarm_chats(id) ON DELETE CASCADE, number bigint NOT NULL, id text NOT NULL, body text NOT NULL,
+                PRIMARY KEY (chat, number), UNIQUE (chat, id))
+            """, logger: logger)
+            try await connection.query("CREATE TABLE IF NOT EXISTS swarm_totals (name text PRIMARY KEY, total double precision NOT NULL)", logger: logger)
+            try await connection.query("CREATE INDEX IF NOT EXISTS swarm_chats_ready ON swarm_chats (changed) WHERE ready", logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_runs_wake ON swarm_runs (wake_at) WHERE wake_at IS NOT NULL", logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_runs_person ON swarm_runs (person, asked_at) WHERE question IS NOT NULL", logger: logger)
+            try await connection.query("CREATE INDEX IF NOT EXISTS swarm_runs_asks ON swarm_runs (coalesce(asks, person), asked_at) WHERE question IS NOT NULL", logger: logger)
         }
     }
 
@@ -96,7 +109,7 @@ public struct PostgresStore: RunStore {
             try await client.withTransaction(logger: logger) { connection in
                 // This locks the row, so nobody can claim the run until these events are in.
                 let rows = try await connection.query("""
-                UPDATE swarm_runs SET wake_at = \(run.wakeAt), question = \(question), asked_at = \(askedAt)
+                UPDATE swarm_runs SET wake_at = \(run.wakeAt), question = \(question), asks = \(run.question?.person.id), asked_at = \(askedAt)
                 WHERE id = \(lease.run) AND lease_number = \(lease.number) AND lease_until > clock_timestamp() RETURNING id
                 """, logger: logger)
                 var isHeld = false
@@ -122,7 +135,7 @@ public struct PostgresStore: RunStore {
 
     public func questions(for person: Person, limit: Int) async throws -> [Question] {
         let rows = try await client.query("""
-        SELECT question FROM swarm_runs WHERE person = \(person.id) AND question IS NOT NULL ORDER BY asked_at LIMIT \(limit)
+        SELECT question FROM swarm_runs WHERE coalesce(asks, person) = \(person.id) AND question IS NOT NULL ORDER BY asked_at LIMIT \(limit)
         """, logger: logger)
         var questions: [Question] = []
         for try await body in rows.decode(String.self) { try questions.append(decode(body, person.id)) }
@@ -133,9 +146,9 @@ public struct PostgresStore: RunStore {
         try await client.query("DELETE FROM swarm_runs WHERE id = \(id)", logger: logger)
     }
 
-    private func encode(_ value: some Encodable) throws -> String { try Value(encoding: value).json }
+    func encode(_ value: some Encodable) throws -> String { try Value(encoding: value).json }
 
-    private func decode<T: Decodable>(_ body: String, _ id: String) throws -> T {
+    func decode<T: Decodable>(_ body: String, _ id: String) throws -> T {
         do { return try JSONDecoder().decode(Value.self, from: Data(body.utf8)).decoded() } catch { throw StoreError.damaged("\(id): \(error)") }
     }
 }

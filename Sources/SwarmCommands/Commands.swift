@@ -26,6 +26,7 @@ public struct Commands: Sendable {
 
     public func main(_ arguments: [String] = Array(CommandLine.arguments.dropFirst())) async -> Never {
         if arguments.first == "mcp" { await serve() }
+        if arguments.first == "chat", let (name, id, person) = open(arguments) { await talk(name, id, person) }
         let (output, worked) = await perform(arguments)
         print(Commands.pretty(output))
         exit(worked ? 0 : 1)
@@ -36,6 +37,8 @@ public struct Commands: Sendable {
         "check [agent]": "Find everything that would stop an agent from working here, and say what it can do",
         "run <agent> <input JSON> [--person id] [--yes]": "Run it for real. --yes approves everything it asks",
         "run <agent> <input JSON> --scripted <file>": "Run it with written replies and tool results. Touches nothing real and needs no key",
+        "chat <agent> [message] [--chat id] [--person id]": "Talk to an agent that takes a Message. With a message it prints what came back as JSON. Without one it opens the chat here. The same --chat id goes on with that chat",
+        "chats <id>": "Everything said in a chat, with the run behind each answer",
         "show <run>": "Everything that happened in a run",
         "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
@@ -66,6 +69,7 @@ public struct Commands: Sendable {
             let person = try option("--person").map { Person($0) } ?? .owner
             let script = try option("--scripted")
             let yes = flag("--yes")
+            let chat = try option("--chat")
             func word(_ index: Int, _ what: String) throws -> String {
                 guard words.indices.contains(index) else { throw Failure(problem: "`\(words.first ?? "")` needs \(what)", fix: "Run `help` to see how it is used") }
                 return words[index]
@@ -86,6 +90,11 @@ public struct Commands: Sendable {
                     return try await report(rehearse(agent, input, JSONDecoder().decode(Script.self, from: text), person))
                 }
                 return try await report(finish(world.create(agent.blueprint, input, for: person), in: world, person, yes))
+            case "chat":
+                let agent = try chatting(word(1, "an agent"))
+                let id = chat ?? "terminal-\(UUID().uuidString.prefix(8).lowercased())"
+                return try await say(words.dropFirst(2).joined(separator: " "), world.chat(id, with: agent, for: person))
+            case "chats": return try await (.list(world.chats.lines(of: word(1, "a chat id"), after: 0, limit: 10000).map(line)), true)
             case "show": return try await (show(load(word(1, "a run id"))), true)
             case "why": return try await (why(load(word(1, "a run id")), words.count > 2 ? words[2] : nil), true)
             case "questions": return try await (Value(encoding: world.questions(for: person)), true)
@@ -95,7 +104,7 @@ public struct Commands: Sendable {
                 switch try await world.answer(question, answer, by: person) {
                 case .accepted: return try await report(finish(String(question.prefix { $0 != "." }), in: world, person, false))
                 case .stale: throw Failure(problem: "This question was already answered, or has changed", fix: "Run `questions` to see what is open")
-                case .notAllowed: throw Failure(problem: "\(person) may not answer this", fix: "Add --person with the person the run belongs to")
+                case .notAllowed: throw Failure(problem: "\(person) may not answer this", fix: "Add --person with the person who was asked. `show` says who that is")
                 }
             case "unfinished": return try await (.list(world.store.ready(limit: 100).map(Value.string)), true)
             case "resume": return try await report(world.drive(word(1, "a run id")))
@@ -268,6 +277,8 @@ public struct Commands: Sendable {
         case .waiting(let question): fields["asked \(question.person)"] = .list(question.changes.map { ["tool": .string($0.tool), "input": $0.input, "line": .int($0.line)] })
         case .answered(let answer, _, let person): fields["\(person) said"] = .string(answer.rawValue)
         case .stopped(let why, _): fields["stopped"] = .string(why)
+        case .sleeping(let until): fields["waits until"] = .string(until.formatted(.iso8601))
+        case .woke: fields["note"] = "The wait was over"
         case .retried: fields["note"] = "Tried again"
         case .finished(let value): fields["output"] = value
         case .ended(let failure): fields["problem"] = .string(failure.problem); fields["fix"] = .string(failure.fix)

@@ -50,6 +50,11 @@ extension World {
     func check(_ agent: Blueprint) -> [Problem] {
         var inspector = Inspector(world: self)
         inspector.inspect(agent)
+        if limits.dollarsPerMonth != nil {
+            for (role, model) in models where model.price == nil {
+                inspector.add(0, "The price of the .\(role.rawValue) model isn't known, so its cost can't be limited", "Give it a price: `price: Price(input: 2, output: 10)`, in dollars for a million tokens")
+            }
+        }
         var seen: Set<Problem> = []
         return inspector.problems.filter { seen.insert($0).inserted }.sorted { $0.line < $1.line }
     }
@@ -135,6 +140,19 @@ private struct Inspector {
             model(role, limit, line)
             count(1, most)
             if let name { locals[name] = Known(shape: shape, limit: limit) }
+        case .reply(let instructions, let message, let knowing, let tools, let most, let role, let name, _):
+            var limit = material(instructions, message, locals, line)
+            if let knowing { limit.formIntersection(look(knowing, locals, line).limit) }
+            if most < 1 { add(line, "`atMost` is \(most), so nothing would be said", "Allow at least 1 reply") }
+            for contract in tools {
+                if contract.does == .reads { limit.formIntersection(contract.resultMayReach ?? world.rules.mayReach) }
+            }
+            for contract in tools { use(contract, limit, line) }
+            model(role, limit, line)
+            count(1, most)
+            if let name { locals[name] = Known(shape: .text, limit: limit) }
+        case .pause(let until, let seconds, _):
+            if let value = until ?? seconds { _ = look(value, locals, line) }
         case .when(let conditions, let then, let otherwise, _):
             var inner = locals
             for condition in conditions {

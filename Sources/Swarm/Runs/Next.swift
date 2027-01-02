@@ -5,8 +5,16 @@ public enum Action: Sendable, Hashable {
     /// Model replies and reads that can happen together, or a single change.
     case perform([Work])
     case wait(Question)
-    case finish(Value, madeFrom: [Int])
+    /// `limit` is where the result may go.
+    case finish(Value, madeFrom: [Int], limit: Reach)
+    case sleep(Pause, step: String, line: Int)
     case fail(Failure)
+}
+
+/// How long an agent waits.
+public enum Pause: Sendable, Hashable {
+    case until(Date)
+    case seconds(Int)
 }
 
 public enum Work: Sendable, Hashable {
@@ -56,6 +64,7 @@ private struct Walk {
     /// Changes waiting for a yes.
     var held: [Call] = []
     var cutOff: Call?
+    var sleep: Action?
     /// Whether something after a held change couldn't be worked out.
     var isPartial = false
     /// Whether the failure under way is a person's no. Nothing works around that, except a model in `pursue`.
@@ -80,11 +89,12 @@ private struct Walk {
             if case .blocked = flow { complete = false }
             return .wait(question(.approve, held, complete: complete))
         }
+        if let sleep { return sleep }
         switch flow {
-        case .next: return .finish(.null, madeFrom: [])
+        case .next: return .finish(.null, madeFrom: [], limit: .anywhere)
         case .finished(let result):
             guard let value = result.value else { break }
-            return .finish(value, madeFrom: result.from.sorted())
+            return .finish(value, madeFrom: result.from.sorted(), limit: result.limit)
         case .failed(let failure): return .fail(failure)
         case .blocked: break
         }
@@ -92,9 +102,14 @@ private struct Walk {
     }
 
     private func question(_ kind: Question.Kind, _ changes: [Call], complete: Bool) -> Question {
-        let id = Fingerprint(of: [kind.rawValue, "\(history.answers)"] + changes.map(\.fingerprint.description))
-        return Question(id: "\(run.id).\(id)", kind: kind, person: run.person, agent: run.agent.name, changes: changes, isComplete: complete)
+        // One question goes to one person. Someone else's changes are asked about after it.
+        let person = asked(about: changes[0].tool)
+        let theirs = changes.filter { asked(about: $0.tool) == person }
+        let id = Fingerprint(of: [kind.rawValue, "\(history.answers)"] + theirs.map(\.fingerprint.description))
+        return Question(id: "\(run.id).\(id)", kind: kind, person: person, agent: run.agent.name, changes: theirs, isComplete: complete && theirs.count == changes.count)
     }
+
+    private func asked(about tool: String) -> Person { rules.asks[tool] ?? run.person }
 
     // MARK: Steps
 
@@ -177,6 +192,25 @@ private struct Walk {
         case .pursue(let goal, let about, let tools, let limit, let shape, let role, let name, let line):
             let text = try goal.evaluate(locals), material = try about?.evaluate(locals)
             return save(pursue(text, material, shape, tools, limit, role, id, line), as: name, &locals)
+        case .reply(let instructions, let message, let knowing, let tools, let limit, let role, let name, let line):
+            let text = try instructions.evaluate(locals), said = try message.evaluate(locals), known = try knowing?.evaluate(locals)
+            return save(reply(text, said, known, tools, limit, role, id, line), as: name, &locals)
+        case .pause(let until, let seconds, let line):
+            if history.woke.contains(id) { return .next }
+            let time = try until?.evaluate(locals), length = try seconds?.evaluate(locals)
+            guard let value = (time ?? length)?.value else { return stuck() }
+            guard pending.isEmpty, held.isEmpty else { return .blocked }
+            let pause: Pause
+            if let known = history.sleeping[id] {
+                pause = .until(known)
+            } else if case .int(let seconds) = value {
+                pause = .seconds(seconds)
+            } else {
+                guard let date = try? value.decoded(as: Date.self) else { throw Failure(line: line, problem: "\(value.json) isn't a time to wait for") }
+                pause = .until(date)
+            }
+            sleep = .sleep(pause, step: id, line: line)
+            return .blocked
 
         case .when(let conditions, let then, let otherwise, _):
             var inner = locals
@@ -302,7 +336,7 @@ private struct Walk {
 
     private mutating func reply(
         _ prompt: Tracked, _ about: Tracked?, _ wants: Shape, _ tools: [Contract], _ turns: [ModelRequest.Turn], _ mustAnswer: Bool,
-        _ role: Role, _ id: String, _ line: Int
+        _ role: Role, _ id: String, _ line: Int, _ conversation: Conversation? = nil
     ) -> (Replied, Tracked) {
         var source = prompt
         source.absorb(reason)
@@ -311,7 +345,7 @@ private struct Walk {
             if pending.isEmpty { isPartial = true }
             return (.unknown, source)
         }
-        let request = ModelRequest(prompt: text, about: about?.value, wants: wants, tools: tools, turns: turns, mustAnswer: mustAnswer)
+        let request = ModelRequest(prompt: text, about: about?.value, wants: wants, tools: tools, turns: turns, mustAnswer: mustAnswer, conversation: conversation)
         let fingerprint = Fingerprint(of: request)
         switch history.reply(at: id, to: fingerprint) {
         case .replied(let reply, let event):
@@ -327,14 +361,42 @@ private struct Walk {
         return (.unknown, source)
     }
 
+    /// The next thing to say in a chat. It works as `pursue` does, and also sees what was said before.
+    private mutating func reply(
+        _ instructions: Tracked, _ message: Tracked, _ knowing: Tracked?, _ tools: [Contract], _ limit: Int, _ role: Role, _ id: String, _ line: Int
+    ) -> Outcome {
+        var source = instructions
+        var past: [Said] = []
+        // What may not go where this model is stays out of the conversation it sees.
+        let reach = rules.models[role] ?? .nowhere
+        for line in run.chat?.past ?? [] {
+            if reach.isSubset(of: line.limit) {
+                past.append(line.said)
+                source.limit.formIntersection(line.limit)
+            } else if past.last != Conversation.hidden {
+                past.append(Conversation.hidden)
+            }
+        }
+        if let knowing {
+            source.absorb(knowing)
+            guard knowing.value != nil else {
+                if pending.isEmpty { isPartial = true }
+                return .unknown
+            }
+        }
+        let conversation = Conversation(past: past, knowing: knowing?.value, startedAt: run.startedAt)
+        return pursue(source, message, .text, tools, limit, role, id, line, conversation)
+    }
+
     private mutating func pursue(
-        _ goal: Tracked, _ about: Tracked?, _ wants: Shape, _ tools: [Contract], _ limit: Int, _ role: Role, _ id: String, _ line: Int
+        _ goal: Tracked, _ about: Tracked?, _ wants: Shape, _ tools: [Contract], _ limit: Int, _ role: Role, _ id: String, _ line: Int,
+        _ conversation: Conversation? = nil
     ) -> Outcome {
         var goal = goal
         var turns: [ModelRequest.Turn] = []
         for turn in 0 ..< max(1, limit) {
             let last = turn == max(1, limit) - 1
-            let (replied, source) = reply(goal, about, wants, tools, turns, last, role, "\(id)#\(turn)", line)
+            let (replied, source) = reply(goal, about, wants, tools, turns, last, role, "\(id)#\(turn)", line, conversation)
             guard case .known(let reply, _) = replied else { return replied.map { _ in nil } }
             goal.absorb(source)
             guard case .calls(let calls) = reply.content else { return .known(source.with(reply.answer)) }
@@ -416,11 +478,16 @@ private struct Walk {
         case .failed(let why): return .failed(Failure(line: call.line, problem: "\(contract.name) failed: \(why)"))
         case .cutOff:
             guard pending.isEmpty, held.isEmpty else { return .blocked }
+            if contract.afterCrash == .sendAgain {
+                guard history.tries(call) < 4 else { return .failed(Failure(line: call.line, problem: "\(contract.name) was tried 4 times, and never said how it ended")) }
+                pending = [.change(call)]
+                return .blocked
+            }
             if rules.canSettle.contains(contract.name) { pending = [.settle(call)] } else { cutOff = call }
             return .blocked
         case .declined:
             saidNo = true
-            return .failed(Failure(line: call.line, problem: "\(run.person) said no to \(contract.name)"))
+            return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name)) said no to \(contract.name)"))
         case nil: break
         }
         guard pending.isEmpty else {
@@ -457,7 +524,7 @@ extension Step {
     var line: Int {
         switch self {
         case .set, .finish: 0
-        case .call(_, _, _, let line), .ask(_, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .when(_, _, _, let line),
+        case .call(_, _, _, let line), .ask(_, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .reply(_, _, _, _, _, _, _, let line), .pause(_, _, let line), .when(_, _, _, let line),
              .choose(_, _, _, let line), .each(_, _, _, let line), .collect(_, _, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
         }
     }
@@ -469,7 +536,7 @@ extension Step {
         case .when(_, let then, let otherwise, _): (then + otherwise).contains(where: \.canLeave)
         case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).contains(where: \.canLeave)
         case .each(_, _, let steps, _): steps.contains(where: \.canLeave)
-        case .set, .call, .ask, .pursue, .collect, .improve, .attempt: false
+        case .set, .call, .ask, .pursue, .reply, .pause, .collect, .improve, .attempt: false
         }
     }
 }

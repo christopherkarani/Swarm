@@ -114,6 +114,9 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
         case answered(Answer, question: String, by: Person)
         /// Paused with everything saved. `resume` carries on.
         case stopped(String, retryAt: Date?)
+        /// The agent waits for a time.
+        case sleeping(until: Date)
+        case woke
         case retried
         case finished(Value)
         case ended(Failure)
@@ -129,15 +132,18 @@ public struct SavedRun: Codable, Sendable, Hashable, Identifiable {
     /// The steps this run started with. A newer version of the agent never changes a run that is under way.
     public let agent: Blueprint
     public let startedAt: Date
+    /// The chat this run answers in, if it does.
+    public let chat: Turn?
     public internal(set) var events: [Event]
 
     public enum Status: String, Codable, Sendable { case working, waiting, stopped, done, failed }
 
-    public init(id: String, person: Person, agent: Blueprint, input: Value, startedAt: Date) {
+    public init(id: String, person: Person, agent: Blueprint, input: Value, startedAt: Date, chat: Turn? = nil) {
         self.id = id
         self.person = person
         self.agent = agent
         self.startedAt = startedAt
+        self.chat = chat
         events = [Event(id: 0, step: "", line: 0, at: startedAt, madeFrom: [], fact: .started(input: input))]
     }
 
@@ -149,7 +155,7 @@ public struct SavedRun: Codable, Sendable, Hashable, Identifiable {
     public var status: Status {
         switch events.last?.fact {
         case .waiting: .waiting
-        case .stopped: .stopped
+        case .stopped, .sleeping: .stopped
         case .finished: .done
         case .ended: .failed
         default: .working
@@ -169,6 +175,7 @@ public struct SavedRun: Codable, Sendable, Hashable, Identifiable {
         switch events.last?.fact {
         case .waiting, .finished, .ended: nil
         case .stopped(_, let retryAt): retryAt ?? events.last?.at
+        case .sleeping(let until): until
         default: events.last?.at
         }
     }

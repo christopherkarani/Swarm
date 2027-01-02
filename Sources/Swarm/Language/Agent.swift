@@ -45,11 +45,12 @@ extension Step {
         case .call(.tool(let contract), _, _, let line): [(contract, line)]
         case .call(.agent(let agent), _, _, _): agent.steps.flatMap(\.tools)
         case .pursue(_, _, let tools, _, _, _, _, let line): tools.map { ($0, line) }
+        case .reply(_, _, _, let tools, _, _, _, let line): tools.map { ($0, line) }
         case .when(_, let then, let otherwise, _): (then + otherwise).flatMap(\.tools)
         case .choose(_, let cases, let otherwise, _): (cases.flatMap(\.steps) + (otherwise ?? [])).flatMap(\.tools)
         case .each(_, _, let steps, _), .collect(_, _, let steps, _, _), .improve(_, _, _, let steps, _, _): steps.flatMap(\.tools)
         case .attempt(let first, let second, _, _): (first + second).flatMap(\.tools)
-        case .set, .ask, .require, .finish: []
+        case .set, .ask, .pause, .require, .finish: []
         }
     }
 }
@@ -76,7 +77,7 @@ extension Agent: AnyAgent {}
 ///
 /// The compiler checks the body, and then Swarm turns it into steps that are saved as they run.
 /// It can use `let`, `if`, `guard`, `switch`, `for`, `return`, tools, other agents, ``ask(_:about:as:by:)``,
-/// ``pursue(_:about:with:atMost:as:by:)``, ``improve(_:atMost:_:)``, ``attempt(_:otherwise:)`` and
+/// ``pursue(_:about:with:atMost:as:by:)``, ``reply(_:to:knowing:with:atMost:by:)``, ``improve(_:atMost:_:)``, ``attempt(_:otherwise:)`` and
 /// ``require(_:_:)``. Anything else belongs in a ``Tool``.
 @freestanding(expression)
 public macro Agent<Input: Generable, Output: Generable>(

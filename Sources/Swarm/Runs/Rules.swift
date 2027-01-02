@@ -6,6 +6,8 @@ public struct Rules: Codable, Sendable, Hashable {
     var askFirst: Set<String> = []
     /// Changes the host can look up after a crash.
     var canSettle: Set<String> = []
+    /// Who is asked about these tools, when it isn't the person the run is for.
+    var asks: [String: Person] = [:]
     /// Where each model sends what it is given.
     var models: [Role: Reach] = [:]
     /// Where the input and tool results may go, unless a tool sets its own limit.

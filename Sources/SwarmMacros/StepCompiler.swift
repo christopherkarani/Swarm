@@ -145,7 +145,7 @@ final class StepCompiler {
         } else if statement.is(BreakStmtSyntax.self) || statement.is(ContinueStmtSyntax.self) {
             fail(statement, "jump", "`break` and `continue` aren't steps. Put the condition in an `if` around the work.")
         } else {
-            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, collect, improve, attempt and require. Put calculations in an ordinary function next to the agent, and everything else in a Tool.")
+            fail(statement, "statement", "This can't be saved as a step. An agent can use let, if, guard, switch, for, return, tools, ask, pursue, reply, wait, collect, improve, attempt and require. Put calculations in an ordinary function next to the agent, and everything else in a Tool.")
         }
         return []
     }
@@ -318,6 +318,17 @@ final class StepCompiler {
             let tools = argument("with")?.trimmedDescription ?? "[]"
             let limit = argument("atMost")?.trimmedDescription ?? "8"
             return ".pursue(\(text), about: \(about), with: Swarm.__contracts(\(tools)), atMost: \(limit), as: Swarm.__shape(\(type)), by: \(role), save: \(save), line: \(at))"
+        case "reply":
+            guard let instructions = call.arguments.first?.expression, let message = argument("to") else { return nil }
+            let text = expression(instructions, &steps), said = expression(message, &steps)
+            let knowing = argument("knowing").map { expression($0, &steps) } ?? "nil"
+            return ".reply(\(text), to: \(said), knowing: \(knowing), with: Swarm.__contracts(\(argument("with")?.trimmedDescription ?? "[]")), atMost: \(argument("atMost")?.trimmedDescription ?? "8"), by: \(argument("by")?.trimmedDescription ?? ".standard"), save: \(save), line: \(at))"
+        case "wait":
+            guard let first = call.arguments.first, let label = first.label?.text else { return nil }
+            let value = expression(first.expression, &steps)
+            if label == "until" { return ".pause(until: \(value), seconds: nil, line: \(at))" }
+            let seconds = ["days": 86400, "hours": 3600, "minutes": 60][label] ?? 1
+            return ".pause(until: nil, seconds: .math(.times, \(value), .literal(.int(\(seconds)))), line: \(at))"
         case "attempt":
             guard let first = closure(nil), let second = closure("otherwise") else { return nil }
             return ".attempt([\(list(body(first.statements)))], otherwise: [\(list(body(second.statements)))], save: \(save), line: \(at))"

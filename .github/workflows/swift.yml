@@ -42,5 +42,7 @@ jobs:
           apt-get update -q && apt-get install -yq python3
           (cd Examples/SchoolLetter && swift test)
           scripts/ci/check-server-example.sh
+          (cd Examples/Shop && swift test)
+          scripts/ci/check-chats.sh 30
         env:
           POSTGRES_HOST: postgres

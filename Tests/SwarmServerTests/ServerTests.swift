@@ -16,6 +16,9 @@ private let errand = #Agent("errand") { (words: [String]) in
     return words.count
 }
 
+/// Messages that arrive together become one.
+private func wantsRefund(_ text: String) -> Bool { text.contains("refund") }
+
 private func world(_ log: ToolLog, _ store: any RunStore) -> World {
     World("server", models: [:], store: store).faking(find, log) { "<\($0)>" }.faking(send, log)
 }
@@ -119,6 +122,46 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
             #expect(try await store.ready(limit: 1000).contains(id))
             await #expect(throws: StoreError.notFound("nope")) { try await store.claim("nope", for: 1) }
             try await store.remove(id)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func workersAnswerChats() async throws {
+        try await with { store in
+            let model = Scripted { .answer("re: \($0.about?["text"]?.text ?? "")") }
+            let log = ToolLog(), owner = Person("owner-\(UUID().uuidString)"), name = "chat-\(UUID().uuidString)"
+            let helper = #Agent("helper") { (message: Message) in
+                if wantsRefund(message.text) { try await send(message.text) }
+                return try await reply("Help.", to: message)
+            }
+            let world = World("server", models: [.standard: model], store: store).faking(send, log).asking(send, of: owner).limiting(messagesPerDay: 100)
+            let workers = (0 ..< 3).map { _ in Worker(world, agents: [helper], checkingEvery: 0.05) }
+            let running = Task { try await withThrowingTaskGroup(of: Void.self) { group in
+                for worker in workers { group.addTask { try await worker.run(stoppingOn: []) } }
+                try await group.waitForAll()
+            } }
+            for chat in 0 ..< 10 {
+                for text in ["one", "refund", "two", "two"] {
+                    try await world.receive(Message(text), in: "\(name)-\(chat)", of: helper, from: Person("\(name)-\(chat)"), id: text)
+                }
+            }
+            #expect(try await eventually(30) { try await world.questions(for: owner).count == 10 })
+            for question in try await world.questions(for: owner) { #expect(try await world.answer(question.id, .yes, by: owner) == .accepted) }
+            for chat in 0 ..< 10 {
+                let id = "\(name)-\(chat)"
+                #expect(try await eventually(30) {
+                    guard let state = try await store.chat(id) else { return false }
+                    return !state.isBusy && !state.hasUnanswered && state.lines > 5
+                })
+                let lines = try await store.lines(of: id, after: 0, limit: 100)
+                #expect(lines.map(\.number) == Array(1 ... lines.count))
+                #expect(lines.count { if case .person = $0.fact { true } else { false } } == 3)
+                try await store.removeChat(id)
+                for run in Set(lines.compactMap(\.run)) { try await store.remove(run) }
+            }
+            for worker in workers { worker.stop() }
+            try await running.value
+            #expect(try await store.count("total \(name)", adding: 1.5) == 1.5)
+            #expect(try await store.count("total \(name)", adding: 1) == 2.5)
         }
     }
 

@@ -19,7 +19,7 @@ public func __callee<each Argument: Generable, Result: Generable>(
     var shapes: [Shape] = []
     repeat shapes.append((each Argument).shape)
     let takes = shapes.count == 1 ? shapes[0] : .list(.nothing)
-    let contract = Contract(name: name, about: file, does: .calculates, sends: .nowhere, resultMayReach: nil, takes: takes, gives: Result.shape)
+    let contract = Contract(name: name, about: file, does: .calculates, sends: .nowhere, resultMayReach: nil, afterCrash: nil, takes: takes, gives: Result.shape)
     let count = shapes.count
     Functions.add(name, file) { input in
         var inputs = [input]

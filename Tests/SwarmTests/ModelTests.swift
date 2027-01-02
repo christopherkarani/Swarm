@@ -91,6 +91,67 @@ private let open = #Agent("open") { (photo: Photo) in
         #expect(messages[3] == ["role": "tool", "tool_call_id": "c1", "content": "\"dentist\""])
     }
 
+    /// A service that sends its reply in small pieces.
+    private func streaming(_ events: [Value], status: Int = 200) -> StreamTransport {
+        { request in
+            let (parts, send) = AsyncThrowingStream.makeStream(of: Data.self, throwing: (any Error).self)
+            let bytes = Array(events.map { "event: x\ndata: \($0.json)\n\n" }.joined().utf8)
+            for start in stride(from: 0, to: bytes.count, by: 7) { send.yield(Data(bytes[start ..< min(start + 7, bytes.count)])) }
+            send.finish()
+            return (parts, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    private let chat = ModelRequest(
+        prompt: "Help.", about: ["text": "Hi"], wants: .text, tools: [findClash.contract], turns: [], mustAnswer: false,
+        conversation: Conversation(past: [Said(.person, "Before"), Said(.agent, "Yes?"), Said(.note, "Waiting")], knowing: ["likes tea"], startedAt: Date(timeIntervalSince1970: 0)))
+
+    @Test func claudeWritesAsItGoes() async throws {
+        let events: [Value] = [
+            ["type": "message_start", "message": ["model": "claude-opus-5-6", "content": [], "usage": ["input_tokens": 9]]],
+            ["type": "content_block_start", "index": 0, "content_block": ["type": "thinking", "thinking": ""]],
+            ["type": "content_block_delta", "index": 0, "delta": ["type": "signature_delta", "signature": "abc"]],
+            ["type": "content_block_start", "index": 1, "content_block": ["type": "text", "text": ""]],
+            ["type": "content_block_delta", "index": 1, "delta": ["type": "text_delta", "text": "Caf\u{e9}"]],
+            ["type": "content_block_delta", "index": 1, "delta": ["type": "text_delta", "text": " ☕️\n"]],
+            ["type": "content_block_start", "index": 2, "content_block": ["type": "tool_use", "id": "t1", "name": "find_clash", "input": [:]]],
+            ["type": "content_block_delta", "index": 2, "delta": ["type": "input_json_delta", "partial_json": "{\"input\":"]],
+            ["type": "content_block_delta", "index": 2, "delta": ["type": "input_json_delta", "partial_json": "\"Tue\"}"]],
+            ["type": "content_block_stop", "index": 2],
+            ["type": "message_delta", "delta": ["stop_reason": "tool_use"], "usage": ["output_tokens": 4]],
+            ["type": "message_stop"],
+        ]
+        let texts = Locked<[String]>([])
+        let reply = try await Claude(apiKey: "", stream: streaming(events)).reply(to: chat) { text in texts.with { $0.append(text) } }
+        #expect(reply.content == .calls([.init(id: "t1", tool: "find_clash", input: "Tue")]))
+        #expect(reply.inputTokens == 9 && reply.outputTokens == 4)
+        #expect(reply.original?["claude"]?.json.contains("\"signature\":\"abc\"") == true)
+        #expect(texts.with { $0 } == ["Caf\u{e9}", "Caf\u{e9} ☕️\n"])
+        await #expect(throws: ModelError.self) { try await Claude(apiKey: "", stream: streaming(Array(events.prefix(6)))).reply(to: chat) { _ in } }
+        await #expect(throws: ModelError.self) { try await Claude(apiKey: "", stream: streaming([["error": ["message": "no"]]], status: 401)).reply(to: chat) { _ in } }
+    }
+
+    @Test func aChatGoesInAsAConversation() throws {
+        let body = Claude(apiKey: "").body(for: chat)
+        guard case .list(let messages)? = body["messages"] else { Issue.record("no messages"); return }
+        #expect(messages.map { $0["role"] } == ["user", "assistant", "user", "user"])
+        #expect(messages[2]["content"] == "[Waiting]")
+        #expect(messages[3]["content"] == [["type": "text", "text": "Hi"]])
+        #expect(body["system"]?.text.contains("Help.") == true && body["system"]?.text.contains("likes tea") == true)
+    }
+
+    @Test func compatibleServicesWriteAsTheyGo() async throws {
+        let events: [Value] = [
+            ["model": "m", "choices": [["delta": ["role": "assistant", "content": "Hel"]]]],
+            ["choices": [["delta": ["content": "lo"], "finish_reason": nil]]],
+            ["choices": [["delta": [:], "finish_reason": "stop"]]],
+            ["choices": [], "usage": ["prompt_tokens": 3, "completion_tokens": 2]],
+        ]
+        let model = OpenAICompatible(url: URL(string: "http://localhost:1")!, model: "m", stream: streaming(events))
+        let reply = try await model.reply(to: chat) { _ in }
+        #expect(reply.answer == "Hello" && reply.inputTokens == 3)
+    }
+
     @Test func picturesTravelAsPictures() throws {
         let scan = try Value(encoding: Scan(page: Image(Data("jpeg".utf8)), name: "p1"))
         let request = ModelRequest(prompt: "Read.", about: scan, wants: .text, tools: [], turns: [], mustAnswer: false)

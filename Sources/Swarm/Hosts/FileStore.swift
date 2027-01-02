@@ -160,12 +160,16 @@ public struct FileStore: RunStore {
     private func locked<Result>(_ id: String, _ body: (URL) throws -> Result) throws -> Result {
         let place = try path(id)
         guard FileManager.default.fileExists(atPath: place.path) else { throw StoreError.notFound(id) }
-        let file = open(place.appendingPathComponent("lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        return try alone(place) { try body(place) }
+    }
+
+    func alone<Result>(_ place: URL, _ body: () throws -> Result) throws -> Result {
+        let file = Foundation.open(place.appendingPathComponent("lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw CocoaError(.fileWriteNoPermission) }
         defer { close(file) }
         while flock(file, LOCK_EX) != 0 {
             guard errno == EINTR else { throw CocoaError(.fileLocking) }
         }
-        return try body(place)
+        return try body()
     }
 }

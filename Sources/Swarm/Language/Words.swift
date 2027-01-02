@@ -1,3 +1,5 @@
+import Foundation
+
 // The words an agent can use besides tools. They have no body of their own: `#Agent` reads them.
 
 /// One reply from a model, in the type you ask for.
@@ -25,6 +27,25 @@ public func pursue<Output: Generable>(
 public func pursue(
     _ goal: String, about: (some Generable)? = Nothing?.none, with tools: [any AnyTool], atMost: Int, by role: Role = .standard
 ) async throws -> String { throw OnlyInAgent("pursue") }
+
+/// Answers a person in a chat. It works as ``pursue(_:about:with:atMost:by:)`` does, and the model also sees what was said before.
+///
+/// - Parameters:
+///   - instructions: How to answer. Written by you, and never shown to the person.
+///   - message: What the person just wrote: the input of the agent.
+///   - knowing: Anything else the model should know, such as what is remembered about this person.
+@discardableResult
+public func reply(
+    _ instructions: String, to message: Message, knowing: (some Generable)? = Nothing?.none, with tools: [any AnyTool] = [], atMost: Int = 8, by role: Role = .standard
+) async throws -> String { throw OnlyInAgent("reply") }
+
+/// Waits until a time. The run is saved meanwhile, and uses nothing.
+///
+/// A server carries on at the right time. A phone may not: there the run carries on when the app next runs.
+public func wait(until date: Date) async throws { throw OnlyInAgent("wait") }
+public func wait(days: Int) async throws { throw OnlyInAgent("wait") }
+public func wait(hours: Int) async throws { throw OnlyInAgent("wait") }
+public func wait(minutes: Int) async throws { throw OnlyInAgent("wait") }
 
 /// Does the same steps for every item and returns the results in order.
 ///

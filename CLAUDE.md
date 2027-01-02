@@ -16,7 +16,7 @@ Sources/
   Swarm/Values/      Value, Shape, @Generable, fingerprints
   Swarm/Language/    Function (ordinary functions as steps), Tool, Step, Expr, Blueprint, Agent, and the words ask, pursue, collect, improve, attempt, require
   Swarm/Runs/        Events, next(), history for `why`, replay. Pure: no clock, no files, no network
-  Swarm/Hosts/       World, Driver, stores, check, stopping
+  Swarm/Hosts/       World, Driver, stores, chats, limits, check, stopping
   Swarm/Models/      Claude and OpenAI-compatible services, over plain HTTP
   SwarmApple/        Apple's on-device model. Empty on Linux. Test the real one with SWARM_TEST_APPLE=1
   SwarmTesting/  SwarmServer/  SwarmCommands/  SwarmCLI/
@@ -26,6 +26,8 @@ Tests/Mistakes/      Right and wrong code, with what the compiler has to say abo
 ## Rules that must stay true
 
 - `next` is pure, and the same events always give the same answer. Test it without a model or a store.
+- A chat is a list of lines and a run for each answer. A line's id makes saving it twice harmless, so a turn can be
+  cut off anywhere. Whoever finds it does the same steps again.
 - `began` is saved before a change is made. A change that was cut off is looked up or asked about, never repeated.
 - A yes covers the listed changes with those exact inputs. Anything else asks again.
 - A run keeps the blueprint it started with. Saved blueprints and events have to stay readable, so add to them
@@ -41,11 +43,12 @@ Tests/Mistakes/      Right and wrong code, with what the compiler has to say abo
 swift build --build-tests && swift test --skip-build
 scripts/ci/check-mistakes.sh            # after a change to a macro or to its messages. Takes a name to check a few
 SWARM_TEST_POSTGRES=1 swift test --filter PostgresTests    # Postgres on localhost, user, password, database `swarm`
+scripts/ci/check-chats.sh 30              # chats with processes killed at random. Needs Postgres and python3
 scripts/ci/check-server-example.sh      # real processes, Postgres, a kill -9 and a SIGTERM
 ```
 
 - Public types are `Sendable` and have a doc comment. No `@unchecked Sendable` without a comment that says why.
 - New syntax in `#Agent` needs an `accept-` file and a `stop-` file in `Tests/Mistakes`, and a line in USING_SWARM.md.
-- USING_SWARM.md stays one page. Record what users notice under `Unreleased` in CHANGELOG.md.
+- USING_SWARM.md stays one page, and so does each page in `docs/using/`. Record what users notice under `Unreleased` in CHANGELOG.md.
 - Never push to `main`. Don't commit `Package.resolved`.
 - Issues are GitHub Issues on `christopherkarani/Swarm`: see `docs/agents/`.

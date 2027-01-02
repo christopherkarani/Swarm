@@ -12,18 +12,62 @@ public struct OpenAICompatible: Model {
     private let apiKey: String?
     private let usesSchema: Bool
     private let transport: Transport
+    private let stream: StreamTransport
+    private let cost: Price?
 
     /// - Parameters:
     ///   - url: The full address, ending in `/chat/completions`.
     ///   - reach: Where requests go. Left out, it is `.nowhere` for this machine and `.internet` for any other.
     ///   - usesSchema: Set to false for a service without `json_schema`. The form is then described in words.
-    public init(url: URL, model: String, apiKey: String? = nil, reach: Reach? = nil, usesSchema: Bool = true, transport: Transport? = nil) {
+    ///   - price: For `World.limiting`, in dollars for a million tokens.
+    public init(url: URL, model: String, apiKey: String? = nil, reach: Reach? = nil, usesSchema: Bool = true, transport: Transport? = nil, stream: StreamTransport? = nil, price: Price? = nil) {
         self.url = url
         self.model = model
         self.apiKey = apiKey
         self.reach = reach ?? (["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") ? .nowhere : .internet)
         self.usesSchema = usesSchema
         self.transport = transport ?? HTTP.session
+        self.stream = stream ?? HTTP.streaming
+        cost = price
+    }
+
+    public var price: Price? { cost ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil) }
+
+    public func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply {
+        guard case .record(var fields) = body(for: request) else { return try await reply(to: request) }
+        fields["stream"] = true
+        fields["stream_options"] = ["include_usage": true]
+        let headers = apiKey.map { ["Authorization": "Bearer \($0)"] } ?? [:]
+        var whole: [String: Value] = [:], message: [String: Value] = ["role": "assistant"], reason = Value.null, text = ""
+        var calls: [Int: (id: String, name: String, input: String)] = [:]
+        for try await data in try await HTTP.events(.record(fields), to: url, headers: headers, seconds: 600, stream) {
+            if let error = data["error"], error != .null { throw ModelError.unavailable(error["message"]?.text ?? error.text) }
+            if let model = data["model"] { whole["model"] = model }
+            if let usage = data["usage"], usage != .null { whole["usage"] = usage }
+            guard case .list(let choices)? = data["choices"], let choice = choices.first else { continue }
+            if let end = choice["finish_reason"], end != .null { reason = end }
+            guard let delta = choice["delta"] else { continue }
+            if let more = delta["content"]?.text, !more.isEmpty { text += more; writing(text) }
+            if let more = delta["refusal"], more != .null { message["refusal"] = .string((message["refusal"]?.text ?? "") + more.text) }
+            guard case .list(let parts)? = delta["tool_calls"] else { continue }
+            for part in parts {
+                guard case .int(let index) = part["index"] ?? .int(0) else { continue }
+                var call = calls[index] ?? ("", "", "")
+                if let id = part["id"]?.text, !id.isEmpty { call.id = id }
+                call.name += part["function"]?["name"]?.text ?? ""
+                call.input += part["function"]?["arguments"]?.text ?? ""
+                calls[index] = call
+            }
+        }
+        guard reason != .null else { throw ModelError.unavailable("The reply broke off") }
+        message["content"] = .string(text)
+        if !calls.isEmpty {
+            message["tool_calls"] = .list(calls.sorted { $0.key < $1.key }.map { _, call in
+                ["id": .string(call.id), "type": "function", "function": ["name": .string(call.name), "arguments": .string(call.input)]]
+            })
+        }
+        whole["choices"] = [["message": .record(message), "finish_reason": reason]]
+        return try read(.record(whole), request)
     }
 
     public func reply(to request: ModelRequest) async throws -> ModelReply {
@@ -34,9 +78,10 @@ public struct OpenAICompatible: Model {
     func body(for request: ModelRequest) -> Value {
         let opening = Wording.opening(request)
         let schema = Wording.wrap(request.wants, as: "answer")
-        var system = Wording.system
+        var system = Wording.instructions(request)
         if !usesSchema, !Wording.isPlain(request.wants) { system += "\n\nAnswer with JSON only, and nothing around it. It must match this JSON Schema:\n\(schema.json)" }
         var messages: [Value] = [["role": "system", "content": .string(system)]]
+        messages += Wording.past(request).map { ["role": .string($0.who == .agent ? "assistant" : "user"), "content": .string($0.text)] }
         if opening.images.isEmpty {
             messages.append(["role": "user", "content": .string(opening.text)])
         } else {
