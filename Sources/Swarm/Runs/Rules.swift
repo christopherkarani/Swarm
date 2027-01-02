@@ -8,12 +8,14 @@ public struct Rules: Codable, Sendable, Hashable {
     var canSettle: Set<String> = []
     /// Who is asked about these tools, when it isn't the person the run is for.
     var asks: [String: Person] = [:]
+    /// Who is asked about all other changes.
+    var asksUnlessSaid: Person?
     /// Where each model sends what it is given.
     var models: [Role: Reach] = [:]
     /// How many tokens each model takes, for those where that matters.
     var holds: [Role: Int] = [:]
     /// Where the input and tool results may go, unless a tool sets its own limit.
-    var mayReach: Reach = .nowhere
+    package var mayReach: Reach = .nowhere
 
     func needsYes(_ contract: Contract) -> Bool {
         // Remembering harms nobody, and can be undone. `next` still asks if the fact came from outside.

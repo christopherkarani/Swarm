@@ -109,6 +109,7 @@ public struct Chat: Sendable {
                 guard let state = try await world.chats.chat(id) else { return }
                 // Someone else began and finished it.
                 if let found = try await outcome(covers) { return yield(found) }
+                if let holder = state.holder { return yield(.paused("\(holder) answers this chat now")) }
                 if !state.isBusy, !state.hasUnanswered { return }
                 continue
             }
@@ -174,9 +175,13 @@ extension World {
     /// Saves a message without answering it. A `Worker` then does. Returns nil if this message was already there.
     @discardableResult
     public func receive(_ message: Message, in chat: String, of agent: Agent<Message, String>, from person: Person, id: String? = nil) async throws -> ChatLine? {
+        try await receive(message, in: chat, of: agent, from: person, id: id, on: nil, called: nil)
+    }
+
+    package func receive(_ message: Message, in chat: String, of agent: Agent<Message, String>, from person: Person, id: String?, on service: String?, called name: String?) async throws -> ChatLine? {
         let problems = check(agent)
         if !problems.isEmpty { throw Problems(problems) }
-        let state = try await chats.open(ChatState(id: chat, person: person, agent: agent.name))
+        let state = try await chats.open(ChatState(id: chat, person: person, agent: agent.name, service: service, name: name))
         guard state.person == person else { throw NotAllowed(person: person, question: "chat \(chat)") }
         try await allowMessage(from: person)
         let line = try await chats.add(ChatLine(id: "in \(id ?? UUID().uuidString)", at: now(), limit: rules.mayReach, .person(message)), to: chat)
@@ -199,7 +204,7 @@ extension World {
         let chats = try chats
         guard let state = try await chats.chat(id) else { return nil }
         if state.isBusy { return (Self.run(id, state.turn), state.covered) }
-        guard state.hasUnanswered else { return nil }
+        guard state.isReady else { return nil }
         let number = state.turn + 1, run = Self.run(id, number)
         let recapped = state.recaps?.map(\.covers).min() ?? 0
         let lines = try await chats.lines(of: id, after: min(state.covered, max(recapped, state.lines - 400)), limit: .max)
@@ -225,7 +230,7 @@ extension World {
         return (run, covers)
     }
 
-    static func run(_ chat: String, _ number: Int) -> String { "chat_\(FileStore.safe(chat))_\(number)" }
+    package static func run(_ chat: String, _ number: Int) -> String { "chat_\(FileStore.safe(chat))_\(number)" }
 
     /// What a model is shown of the lines before the newest messages.
     private static func past(_ lines: [ChatLine], _ state: ChatState) -> [Turn.Past] { shown(lines, state).map(\.1) }
@@ -251,7 +256,8 @@ extension World {
                 guard !settled.contains(question.run) else { return nil }
                 said = Said(.note, Conversation.waiting + question.changes.map { "\($0.tool) \($0.input.json)" }.joined(separator: ", "))
             case .failed: said = Said(.note, "That message got no answer, because something went wrong")
-            case .began, .later, .recap, .learned, .forgotten: return nil
+            case .began, .later, .recap, .learned, .forgotten, .taken, .givenBack, .holding: return nil
+            case .staff(let text): said = Said(.agent, "(Written by a person in your place) \(text)")
             }
             return (line.number, Turn.Past(said: said, limit: line.limit, outside: line.outside))
         }

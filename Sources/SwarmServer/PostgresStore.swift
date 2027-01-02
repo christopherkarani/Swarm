@@ -53,6 +53,8 @@ public struct PostgresStore: RunStore {
                 person text NOT NULL, memory text NOT NULL, key text NOT NULL, body text NOT NULL, forgotten timestamptz, PRIMARY KEY (person, memory, key))
             """, logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_facts_forgotten ON swarm_facts (forgotten) WHERE forgotten IS NOT NULL", logger: logger)
+            try await connection.query("ALTER TABLE swarm_chats ADD COLUMN IF NOT EXISTS service text, ADD COLUMN IF NOT EXISTS news boolean NOT NULL DEFAULT false", logger: logger)
+            try await connection.query("CREATE INDEX IF NOT EXISTS swarm_chats_service ON swarm_chats (service, changed) WHERE service IS NOT NULL", logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_chats_ready ON swarm_chats (changed) WHERE ready", logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_runs_wake ON swarm_runs (wake_at) WHERE wake_at IS NOT NULL", logger: logger)
             try await connection.query("CREATE INDEX IF NOT EXISTS swarm_runs_person ON swarm_runs (person, asked_at) WHERE question IS NOT NULL", logger: logger)

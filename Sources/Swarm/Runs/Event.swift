@@ -9,6 +9,8 @@ public struct Person: Codable, Sendable, Hashable, ExpressibleByStringLiteral, C
     public var description: String { id }
     /// The person holding the device. For apps with one user.
     public static let owner: Person = "owner"
+    /// In `World.asking(_:of:)`: the person the run is for.
+    public static let whoeverAsks: Person = "*"
 
     public init(from decoder: any Decoder) throws { id = try decoder.singleValueContainer().decode(String.self) }
     public func encode(to encoder: any Encoder) throws {

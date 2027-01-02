@@ -109,7 +109,11 @@ private struct Walk {
         return Question(id: "\(run.id).\(id)", kind: kind, person: person, agent: run.agent.name, changes: theirs, isComplete: complete && theirs.count == changes.count)
     }
 
-    private func asked(about tool: String) -> Person { rules.asks[tool] ?? run.person }
+    private func asked(about tool: String) -> Person {
+        if let person = rules.asks[tool] { return person == .whoeverAsks ? run.person : person }
+        // What is remembered about someone is theirs to decide about.
+        return tool.hasPrefix("forget_") || tool.hasPrefix("remember_") ? run.person : rules.asksUnlessSaid ?? run.person
+    }
 
     // MARK: Steps
 

@@ -19,6 +19,7 @@ Sources/
   Swarm/Hosts/       World, Driver, stores, chats, limits, check, stopping
   Swarm/Models/      Claude and OpenAI-compatible services, over plain HTTP
   SwarmApple/        Apple's on-device model. Empty on Linux. Test the real one with SWARM_TEST_APPLE=1
+  SwarmBots/         Telegram: receiving, buttons, delivering. Messenger is what another service has to do
   SwarmTesting/  SwarmServer/  SwarmCommands/  SwarmCLI/
 Tests/Mistakes/      Right and wrong code, with what the compiler has to say about it
 ```
@@ -44,6 +45,7 @@ swift build --build-tests && swift test --skip-build
 scripts/ci/check-mistakes.sh            # after a change to a macro or to its messages. Takes a name to check a few
 SWARM_TEST_POSTGRES=1 swift test --filter PostgresTests    # Postgres on localhost, user, password, database `swarm`
 scripts/ci/check-chats.sh 30              # chats with processes killed at random. Needs Postgres and python3
+scripts/ci/check-bot.sh 20                # the Telegram bot that swarm-cli writes, killed at random. Needs Postgres and python3
 scripts/ci/check-server-example.sh      # real processes, Postgres, a kill -9 and a SIGTERM
 ```
 

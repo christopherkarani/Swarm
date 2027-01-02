@@ -204,8 +204,8 @@ extension SavedFact {
 extension ChatLine {
     var canBeForgotten: Bool {
         switch fact {
-        case .person, .agent, .asked, .failed: true
-        case .began, .later, .recap, .learned, .forgotten: false
+        case .person, .agent, .asked, .failed, .staff: true
+        case .taken, .givenBack, .holding, .began, .later, .recap, .learned, .forgotten: false
         }
     }
 

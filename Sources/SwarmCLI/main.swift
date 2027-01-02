@@ -3,6 +3,7 @@ import Foundation
 // Makes a new package with one agent, its test and its commands:
 //
 //     swift run swarm-cli new MyAgents
+//     swift run swarm-cli new Shop --bot telegram
 //
 // Everything else (`check`, `run`, `why`, `replay`, `mcp`) runs inside that package, because only it
 // contains your agents.
@@ -15,7 +16,7 @@ func stop(_ message: String) -> Never {
 }
 
 guard arguments.first == "new", arguments.count >= 2 else {
-    stop("Use: swarm-cli new <Name> [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
+    stop("Use: swarm-cli new <Name> [--bot telegram] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
 }
 let name = arguments[1]
 guard name.first?.isLetter == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -34,7 +35,13 @@ if let index = arguments.firstIndex(of: "--swarm"), arguments.indices.contains(i
     docs = "\(path.path)/USING_SWARM.md"
 }
 
-let files = [
+var isBot = false
+if let index = arguments.firstIndex(of: "--bot") {
+    guard arguments.indices.contains(index + 1), arguments[index + 1] == "telegram" else { stop("Swarm knows one bot so far: --bot telegram") }
+    isBot = true
+}
+
+let files = isBot ? botFiles(name, dependency, identity, docs) : [
     "Package.swift": """
     // swift-tools-version: 6.2
     import PackageDescription
@@ -142,7 +149,13 @@ for (path, text) in files {
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(text.utf8).write(to: file)
 }
-print("""
+print(isBot ? """
+Made \(name), a Telegram bot. Next:
+  cd \(name)
+  swift test
+  swift run bot chat shop_helper      (needs ANTHROPIC_API_KEY)
+README.md says how to put it on a server.
+""" : """
 Made \(name). Next:
   cd \(name)
   swift run agents check

@@ -60,6 +60,7 @@ extension World {
             try await go(&run, lease)
             result = run
         }
+        cuts.forget(id)
         // A chat does this once its answer was seen.
         if let result, result.chat == nil, result.events.contains(where: { if case .returned(_, let call, _) = $0.fact { call.memory?.kind == .forget } else { false } }) { try await tidy(result.person) }
         return result!
@@ -230,9 +231,9 @@ extension World {
         while true {
             do {
                 let reply: ModelReply
-                if let previewing, request.conversation != nil {
-                    previewing(run, "")
-                    reply = try await model.reply(to: request) { previewing(run, $0) }
+                if request.conversation != nil {
+                    previewing?(run, "")
+                    reply = try await cuts.reply(run.id, request, model) { previewing?(run, $0) }
                 } else {
                     reply = try await model.reply(to: request)
                 }

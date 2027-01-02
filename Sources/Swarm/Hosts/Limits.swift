@@ -1,8 +1,8 @@
 import Foundation
 
-struct Limits: Sendable {
-    var messagesPerDay: Int?
-    var dollarsPerMonth: Double?
+package struct Limits: Sendable {
+    package var messagesPerDay: Int?
+    package var dollarsPerMonth: Double?
 }
 
 /// Why a message wasn't taken.
@@ -20,6 +20,8 @@ public enum ChatLimit: Error, Sendable, Hashable, CustomStringConvertible {
 }
 
 extension World {
+    package var knowsPrices: Bool { models.values.allSatisfy { $0.price != nil } }
+
     /// The same calendar on every server.
     private static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)

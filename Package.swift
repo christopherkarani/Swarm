@@ -14,6 +14,8 @@ let package = Package(
         .library(name: "SwarmTesting", targets: ["SwarmTesting"]),
         // Runs shared by several Linux servers: Postgres storage, a worker, clean shutdown.
         .library(name: "SwarmServer", targets: ["SwarmServer"]),
+        // Chat agents on Telegram.
+        .library(name: "SwarmBots", targets: ["SwarmBots"]),
         // `check`, `run`, `why`, `replay` and `mcp` for your own agents.
         .library(name: "SwarmCommands", targets: ["SwarmCommands"]),
         // `swift run swarm-cli new MyAgent`
@@ -38,10 +40,12 @@ let package = Package(
             .product(name: "PostgresNIO", package: "postgres-nio"),
             .product(name: "Logging", package: "swift-log"),
         ]),
+        .target(name: "SwarmBots", dependencies: ["Swarm", "SwarmServer", .product(name: "Logging", package: "swift-log")]),
         .target(name: "SwarmCommands", dependencies: ["Swarm", "SwarmTesting"]),
         .executableTarget(name: "swarm-cli", path: "Sources/SwarmCLI"),
         .testTarget(name: "SwarmTests", dependencies: ["Swarm", "SwarmTesting", "SwarmCommands"]),
         .testTarget(name: "SwarmAppleTests", dependencies: ["SwarmApple", "SwarmTesting"]),
         .testTarget(name: "SwarmServerTests", dependencies: ["Swarm", "SwarmServer", "SwarmTesting"]),
+        .testTarget(name: "SwarmBotsTests", dependencies: ["Swarm", "SwarmBots", "SwarmTesting"]),
     ]
 )

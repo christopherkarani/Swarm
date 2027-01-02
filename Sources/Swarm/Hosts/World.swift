@@ -42,7 +42,8 @@ public struct World: Sendable {
     var atOnce = 8
     var watching: (@Sendable (SavedRun, [Event]) -> Void)?
     var previewing: (@Sendable (SavedRun, String) -> Void)?
-    var limits = Limits()
+    package var limits = Limits()
+    let cuts = Cuts()
     var learns: [MemoryDefinition] = []
     package var now: @Sendable () -> Date = { Date() }
 
@@ -122,10 +123,18 @@ public struct World: Sendable {
         return copy
     }
 
-    /// Asks someone else about these tools, such as the owner of a shop about a customer's refund.
+    /// Asks someone else about these tools, such as the owner of a shop about a customer's refund. ``Person/whoeverAsks``
+    /// means the person a run is for, which is what happens without this.
     public func asking(_ tools: any AnyTool..., of person: Person) -> World {
         var copy = self
         for tool in tools { copy.rules.asks[tool.contract.name] = person }
+        return copy
+    }
+
+    /// Asks this person about every change that isn't named in `asking`. A forgotten fact is still the person's own matter.
+    package func askingUnlessSaid(_ person: Person) -> World {
+        var copy = self
+        copy.rules.asksUnlessSaid = person
         return copy
     }
 

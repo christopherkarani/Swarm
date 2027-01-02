@@ -12,6 +12,10 @@ public protocol ChatStore: Sendable {
     /// Chats where the next turn can begin.
     func readyChats(limit: Int) async throws -> [String]
     func removeChat(_ id: String) async throws
+    /// Chats on a messaging service, the newest first. With `undelivered`, only those with lines it has to deliver.
+    func chats(on service: String, undelivered: Bool, limit: Int) async throws -> [ChatState]
+    /// Notes that the service delivered everything up to a line.
+    func delivered(_ number: Int, in chat: String) async throws
     /// Adds to a running total and returns it. For limits.
     func count(_ key: String, adding amount: Double) async throws -> Double
 }
@@ -40,6 +44,12 @@ extension MemoryStore: ChatStore {
 
     public func readyChats(limit: Int) -> [String] { chats.values.filter(\.state.isReady).map(\.state.id).sorted().prefix(limit).map(\.self) }
     public func removeChat(_ id: String) { chats[id] = nil }
+    public func chats(on service: String, undelivered: Bool, limit: Int) -> [ChatState] {
+        chats.values.filter { $0.state.service == service && (!undelivered || $0.state.hasNews) }
+            .sorted { ($0.lines.last?.at ?? .distantPast) > ($1.lines.last?.at ?? .distantPast) }.prefix(limit).map(\.state)
+    }
+
+    public func delivered(_ number: Int, in chat: String) { chats[chat]?.state.delivered = number }
 
     public func count(_ key: String, adding amount: Double) -> Double {
         totals[key, default: 0] += amount
@@ -122,6 +132,27 @@ extension FileStore: ChatStore {
         guard FileManager.default.fileExists(atPath: all.path) else { return [] }
         return try FileManager.default.contentsOfDirectory(at: all, includingPropertiesForKeys: nil)
             .compactMap { try? entry($0)?.state }.filter(\.isReady).map(\.id).sorted().prefix(limit).map(\.self)
+    }
+
+    public func chats(on service: String, undelivered: Bool, limit: Int) async throws -> [ChatState] {
+        let all = folder.appendingPathComponent(".chats")
+        guard FileManager.default.fileExists(atPath: all.path) else { return [] }
+        let found = try FileManager.default.contentsOfDirectory(at: all, includingPropertiesForKeys: nil).compactMap { place -> (ChatState, Date)? in
+            guard let state = try? entry(place)?.state, state.service == service, !undelivered || state.hasNews else { return nil }
+            let changed = try? FileManager.default.attributesOfItem(atPath: place.appendingPathComponent("chat.json").path)[.modificationDate] as? Date
+            return (state, changed ?? .distantPast)
+        }
+        return found.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
+    }
+
+    public func delivered(_ number: Int, in chat: String) async throws {
+        let place = place(chat)
+        guard FileManager.default.fileExists(atPath: place.path) else { return }
+        try alone(place) {
+            guard var entry = try entry(place) else { return }
+            entry.state.delivered = number
+            try save(entry, place)
+        }
     }
 
     public func removeChat(_ id: String) async throws {

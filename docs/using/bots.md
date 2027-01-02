@@ -1,0 +1,66 @@
+# Bots
+
+Read [USING_SWARM.md](../../USING_SWARM.md) and [chats.md](chats.md) first. A bot is a chat agent, connected to a messaging service.
+
+```sh
+swift run swarm-cli new Shop --bot telegram
+```
+
+That writes the agent, the server, a test, a Dockerfile and `compose.yaml` with Postgres. The README it writes says how to
+get a token and a key, and how to put the bot on a server. The whole server is this:
+
+```swift
+import SwarmBots
+
+let telegram = Telegram(token: environment["TELEGRAM_TOKEN"]!)
+try await Bots(world, on: [telegram], agent: shopHelper, owner: "telegram:1001").run()   // Until SIGTERM.
+```
+
+`/id` to the bot says which id to write as `owner:`. People are `Person("telegram:<their id>")`, and so are their chats.
+
+## What it does by itself
+
+- **Changes**: the owner gets each one with Yes and No buttons, and the customer hears that someone was asked. A change that
+  the customer decides is `world.asking(cancelOrder, of: .whoeverAsks)`. Without an owner, each person decides about their own.
+- **The owner answers instead**: with `/chats`, or "Answer myself" under a question. What the owner writes then goes to the
+  customer, and the agent is silent in that chat and reads along. `/done` gives the chat back.
+- **Writing live**: the answer appears while it is written. The person can stop it, and what they saw is the answer.
+- **Pictures and voice notes**: pictures reach the agent as `message.images`. For voice, pass
+  `listening: .openAI(apiKey:)`, or your own `Listening { voice in text }`. Without it the bot asks for writing.
+- **Limits**: 50 messages a day for each person, and 20 dollars a month for everyone. Change them with `world.limiting(…)`.
+- **`/delete`**, or "Delete my data": after a yes, deletes the chat, its runs and everything remembered about the person.
+
+`words:` changes what the bot says by itself:
+
+```swift
+var words = Bots.Words()
+words.hello = "Karibu! How can I help?"
+```
+
+## What to expect
+
+- Every message gets its answer, also when the process is killed or the service is away. A message that arrives twice is
+  answered once. If the process dies between sending a message and noting that it was sent, that message is sent again.
+- Run as many processes as you like. One is connected, and another takes over about 12 seconds after it dies.
+- Telegram calls nobody's server: the bot asks for news. It needs no address, no certificate and no open port.
+- Text in Markdown arrives formatted. Long answers arrive in parts.
+- It answers private chats. In groups it is silent.
+
+## Test it
+
+```swift
+let telegram = TelegramStandIn()                       // from SwarmTesting. No token, no network.
+let bots = Bots(world, on: [Telegram(token: "1:test", transport: telegram.transport)], agent: shopHelper, owner: "telegram:1001")
+let running = Task { try await bots.run() }
+defer { running.cancel() }
+
+telegram.says("I want my money back for 1182", from: 555)
+try await telegram.waits(for: "Yes", to: 1001)         // A message or a button, or it throws and says what came.
+telegram.taps("Yes", as: 1001)
+try await telegram.waits(for: "on its way", to: 555)
+```
+
+`sends(voice:from:)` and `sends(photo:saying:from:)` send those, `fails(next: 3)` makes Telegram fail, and `repeats(next: 5)`
+delivers updates again.
+
+To look into an answer: `swift run bot chats telegram:555`, then `why <run>`, and after a fix `replay <run>`.

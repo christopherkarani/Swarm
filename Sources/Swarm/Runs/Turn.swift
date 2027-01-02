@@ -53,6 +53,13 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
         case learned(covers: Int)
         /// What was here was forgotten, because the person asked for that.
         case forgotten
+        /// Someone answers this chat in the agent's place, until `givenBack`.
+        case taken(by: Person)
+        case givenBack
+        /// What that person wrote.
+        case staff(String)
+        /// In the chat of the person who took another over: the id of that chat, or nil when it was given back.
+        case holding(chat: String?)
         /// There will be no answer.
         case failed(Failure, run: String)
     }
@@ -89,7 +96,7 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
     /// The run this line is about.
     public var run: String? {
         switch fact {
-        case .person, .learned, .forgotten: nil
+        case .person, .learned, .forgotten, .taken, .givenBack, .staff, .holding: nil
         case .agent(_, let run), .began(_, _, let run), .later(_, let run), .failed(_, let run), .recap(_, _, let run): run
         case .asked(let question): question.run
         }
@@ -122,7 +129,20 @@ public struct ChatState: Codable, Sendable, Hashable {
         rewrites = (rewrites ?? 0) + 1
     }
 
-    package init(id: String, person: Person, agent: String) {
+    /// The messaging service this chat is on, and what the person is called there. Nil for chats in an app.
+    public let service: String?
+    public let name: String?
+    /// The newest line that the service has to deliver, and the newest one it did.
+    private var outgoing: Int?
+    package var delivered: Int?
+    /// Who answers in the agent's place.
+    public private(set) var holder: Person?
+    /// The chat this person answers now.
+    package private(set) var holding: String?
+
+    package init(id: String, person: Person, agent: String, service: String? = nil, name: String? = nil) {
+        self.service = service
+        self.name = name
         self.id = id
         self.person = person
         self.agent = agent
@@ -133,20 +153,36 @@ public struct ChatState: Codable, Sendable, Hashable {
     /// Whether something was said that no turn covers.
     package var hasUnanswered: Bool { newest > covered }
     /// Whether the next turn can begin.
-    public var isReady: Bool { hasUnanswered && !isBusy }
+    public var isReady: Bool { hasUnanswered && !isBusy && holder == nil }
+    /// Whether the service has something to deliver.
+    package var hasNews: Bool { service != nil && (outgoing ?? 0) > (delivered ?? 0) }
 
     /// Takes the next line, and returns it with its number.
     package mutating func add(_ line: ChatLine) -> ChatLine {
         lines += 1
         switch line.fact {
-        case .person: newest = lines
+        case .person:
+            newest = lines
+            if holder != nil { outgoing = lines }
+        case .staff: outgoing = lines
+        case .taken(let person): holder = person
+        case .givenBack:
+            holder = nil
+            // What was written meanwhile was answered by a person.
+            covered = max(covered, newest)
+        case .holding(let chat): holding = chat
         case .began(let number, let covers, _):
             turn = max(turn, number)
             covered = max(covered, covers)
         case .recap(let facts, let covers, _):
             recaps = (recaps ?? []).filter { $0.limit != line.limit } + [Turn.Facts(facts: facts, covers: covers, limit: line.limit, outside: line.outside)]
         case .learned(let covers): read = max(covers, read ?? 0)
-        default: if let number = line.turn { settled = max(settled, number) }
+        default:
+            switch line.fact {
+            case .agent, .asked, .failed: outgoing = lines
+            default: break
+            }
+            if let number = line.turn { settled = max(settled, number) }
         }
         return line.numbered(lines)
     }

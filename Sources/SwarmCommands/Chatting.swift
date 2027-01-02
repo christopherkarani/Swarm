@@ -39,6 +39,10 @@ extension Commands {
         case .began(let turn, let covers, _): fields["note"] = .string("Turn \(turn) answers everything up to line \(covers)")
         case .asked(let question): fields["asked \(question.person)"] = .list(question.changes.map { ["tool": .string($0.tool), "input": $0.input] })
         case .learned(let covers): fields["read for facts up to line"] = .int(covers)
+        case .taken(let person): fields["taken over by"] = .string(person.id)
+        case .givenBack: fields["given back to"] = "the agent"
+        case .staff(let text): fields["written by a person"] = .string(text)
+        case .holding(let chat): fields["answers"] = chat.map(Value.string) ?? .null
         case .forgotten: fields["forgotten"] = true
         case .recap(let facts, let covers, _): fields["facts up to line \(covers)"] = .list(facts.map(Value.string))
         case .later(let date, _): fields["waits until"] = .string(date.formatted(.iso8601))

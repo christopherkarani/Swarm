@@ -44,5 +44,6 @@ jobs:
           scripts/ci/check-server-example.sh
           (cd Examples/Shop && swift test)
           scripts/ci/check-chats.sh 30
+          scripts/ci/check-bot.sh 20
         env:
           POSTGRES_HOST: postgres

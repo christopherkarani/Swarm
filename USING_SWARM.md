@@ -192,5 +192,7 @@ On an iPhone or Mac, `import SwarmApple` and use `OnDevice()` as a model. It is 
 Older devices take 4,096 tokens in all: `OnDevice(holding: 4096)` shows how an agent does there, and `check` warns when its
 instructions and tools take too much of that. Swarm shortens old tool results by itself.
 
+A Telegram bot is `swift run swarm-cli new Shop --bot telegram`. See [Bots](docs/using/bots.md).
+
 `FileStore(folder)` does the same for several processes on one machine. `OpenAICompatible(url:model:)` connects
 to other services and to models on your own machine.
