@@ -68,7 +68,7 @@ print(run.output)                         // Int?
 | `if`, `if let`, `guard`, `switch`, `for … in list`, `for i in 1...3`, `return` | As in Swift |
 | `let xs = try await collect(list) { item in … return x }` | The same steps for each item. Gives the results in order. To leave some out, write `collect(list, as: T.self)` and return `nil` |
 | `try await improve(draft, atMost: 3) { draft in … }` | Rework a value up to 3 times. Return the new one, or `nil` to keep it. The third version isn't looked at again |
-| `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails. A model that is busy or switched off pauses the run instead. With `OnDevice().failingAtOnce()` in the `World`, `attempt` catches that too |
+| `let x = try await attempt { return … } otherwise: { return nil }` | Fall back when a tool, a model or a `require` fails. A model that is busy or switched off pauses the run instead. With `OnDevice().failingAtOnce()` in the `World`, `attempt` catches that too. `otherwise` isn't told why, so a tool whose failure matters returns it as a value |
 | `try require(condition, "why")` | Stop here, or fall to `otherwise` |
 
 Inside a step you can use fields, `list[0]`, `.count`, `.isEmpty`, `.first`, `.last`, string interpolation,
@@ -83,7 +83,7 @@ and formatting in an ordinary function next to the agent, and call it:**
 func cheapest(_ offers: [Offer], _ count: Int) -> [Offer] { Array(offers.sorted { $0.cents < $1.cents }.prefix(count)) }
 ```
 
-Such a function has a name that no other function has (otherwise: "ambiguous use"), takes and returns the types below, isn't `async`, gives the same answer for the same input, and
+Such a function has a name that no other function has (otherwise: "ambiguous use"), takes and returns the types below, isn't `async`, may throw to stop the agent, gives the same answer for the same input, and
 touches nothing outside. Files, network, the clock and random numbers belong in a tool.
 
 `return` inside `attempt`, `collect` and `improve` gives that block's value. It doesn't end the agent. To do that, write
@@ -100,7 +100,7 @@ An agent that takes nothing starts with `{ (_: Nothing) in`. One that needs seve
 
 - `@Generable` goes on a struct, or on `enum Kind: String` with plain cases. Write `Kind.bill` as `.bill`.
 - `///` comments on fields are what the model reads. Use them to say what a field should hold.
-- Built in: `String`, `Int`, `Double`, `Bool`, `Date`, `URL`, `Image`, lists, optionals and `Nothing`.
+- Built in: `String`, `Int`, `Double`, `Bool`, `Date` and `URL` (`import Foundation`), `Image`, lists, optionals and `Nothing`.
 - Make a field optional when the answer may be missing. A model fills in a required field even if it has to guess.
 
 ## Tools
@@ -191,7 +191,7 @@ let id = try await world.create(schoolLetter, text, for: Person(user.id), id: re
 let questions = try await world.questions(for: Person(user.id))
 try await world.answer(question.id, .yes, by: Person(user.id))   // .accepted, .stale or .notAllowed
 // In every server process, with all your agents. Returns after SIGTERM, with every run saved.
-// `telling` hears of each question, result and failure at least once, and with the same `news.id` if twice.
+// `telling` hears of each question, result, failure and long pause at least once, and with the same `news.id` if twice.
 let telling = world.telling { news in
     if case .question(let question) = news.kind { try await mail(news.person, question.changes.map(\.summary), key: news.id) }
 }

@@ -13,13 +13,16 @@ extension World {
     }
 
     /// Takes the run, works on it, and lets it go.
-    func claiming(_ id: String, _ body: (inout SavedRun, Lease) async throws -> Void) async throws {
+    func claiming(_ id: String, patience: Double = 0.75, _ body: (inout SavedRun, Lease) async throws -> Void) async throws {
         var lease: Lease?
         // Someone who is just saving an answer or a pause will be done in a moment.
-        for wait in [0.05, 0.1, 0.2, 0.4, 0] {
+        var wait = 0.05, waited = 0.0
+        while true {
             lease = try await store.claim(id, for: leaseSeconds)
-            if lease != nil || wait == 0 { break }
+            if lease != nil || waited >= patience { break }
             try await Task.sleep(for: .seconds(wait))
+            waited += wait
+            wait = min(wait * 2, 0.4)
         }
         guard let lease else { throw StoreError.busy(id) }
         do {
@@ -110,10 +113,19 @@ extension World {
             case .perform(let work):
                 if let stop = try await perform(Array(work.prefix(atOnce)), &run, lease) {
                     if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
+                    try await tellIfStuck(run, stop)
                     return try await add([event(run, stop)], to: &run, lease)
                 }
             }
         }
+    }
+
+    /// A short pause is nobody's concern, and the same long one is told once.
+    private func tellIfStuck(_ run: SavedRun, _ stop: Event.Fact) async throws {
+        guard run.chat == nil, stopSignal.reason == nil, case .stopped(let why, let retryAt) = stop, why != "Cancelled" else { return }
+        if let retryAt, retryAt.timeIntervalSince(now()) < 600 { return }
+        if case .stopped(why, _)? = run.events.last?.fact { return }
+        try await telling?(News(kind: .paused(why, until: retryAt), run: run))
     }
 
     /// Saving the pause has to work inside a cancelled task, so it gets a task of its own.

@@ -7,6 +7,9 @@ public struct News: Sendable, Identifiable {
         case question(Question)
         case done(Value)
         case failed(Failure)
+        /// It can't go on for ten minutes or more, such as with a wrong key or a used up budget. It is tried again at
+        /// this date, or when someone resumes it if there is none.
+        case paused(String, until: Date?)
     }
 
     public let kind: Kind
@@ -16,7 +19,7 @@ public struct News: Sendable, Identifiable {
     public var id: String {
         switch kind {
         case .question(let question): question.id
-        case .done, .failed: "\(run.id).\(run.events.count)"
+        case .done, .failed, .paused: "\(run.id).\(run.events.count)"
         }
     }
 

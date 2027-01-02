@@ -315,6 +315,35 @@ private let payer = #Agent("payer") { (cents: Int) in
         #expect(told.with { $0.count } == 3)
     }
 
+    @Test func tellsOnceThatARunIsStuck() async throws {
+        let told = Locked<[News.Kind]>([])
+        let agent = #Agent("asker") { (text: String) in return try await ask("Answer.", about: text) }
+        let world = World("test", models: [.standard: Scripted { _ in .fail(.misconfigured("The key is wrong")) }]).telling { news in told.with { $0.append(news.kind) } }
+        let run = try await world.start(agent, "Hi")
+        #expect(run.status == .stopped)
+        _ = try await world.resume(run)
+        #expect(told.with { $0.count } == 1)
+        guard case .paused(let why, let until)? = told.with({ $0.first }) else { Issue.record("Not told"); return }
+        #expect(why.contains("The key is wrong") && until != nil)
+    }
+
+    /// Someone taps the link in an email before the mail service has confirmed it.
+    @Test func anAnswerWaitsUntilTheQuestionIsSaved() async throws {
+        let (asked, send) = AsyncStream.makeStream(of: String.self)
+        let world = World("test", models: [:]).faking(pay, ToolLog()).telling { news in
+            guard case .question(let question) = news.kind else { return }
+            send.yield(question.id)
+            try await Task.sleep(for: .seconds(1.5))
+        }
+        let id = try await world.create(payer, 5, for: "ada")
+        async let run = world.drive(id)
+        for await question in asked {
+            #expect(try await world.answer(question, .yes, by: "ada") == .accepted)
+            break
+        }
+        _ = try await run
+    }
+
     @Test func aScriptedModelCanCostSomething() async throws {
         let agent = #Agent("plain") { (message: Message) in return try await reply("Answer.", to: message, atMost: 8) }
         let world = World("test", models: [.standard: Scripted(dollarsPerReply: 8) { _ in .answer("Hi") }]).limiting(dollarsPerMonth: 15)

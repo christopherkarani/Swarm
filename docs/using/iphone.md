@@ -35,7 +35,8 @@ RunStatus(letter) { count in Text("Found \(count) dates") }   // Progress with a
 lists exactly what the agent wants to do.
 
 A finished run keeps what it was given. Delete old ones with `try await world.clearRuns(endedBefore: monthAgo)`. To never do the
-same thing twice, such as for a letter that is chosen again, let a tool look up whether it was done, as the starter does.
+same thing twice, such as for a letter that is chosen again, let a tool look up whether it was done, as the starter does. Look
+for what the change came from (the letter and the sentence in it) and not for the model's words, which differ each time.
 
 ## Shortcuts, Spotlight, the Action button and Siri
 
@@ -51,10 +52,12 @@ func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesD
 
 - Changes are listed on the system's own card, and nothing is made before a yes.
 - Progress shows while it works, and the person can stop it. Stopped or cut off, the run is saved. Starting the same thing
-  again within a day carries it on.
+  again within a day carries it on, with what it had read before. If that can be out of date, such as numbers that the person edits,
+  put what makes it different into the input, such as `revision: book.revision`.
 - Apple reads titles and phrases when the app is built: they have to be fixed text. `check` says so when an agent takes or
   gives something else than its intent.
 - On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
+  Private files of your own need `.completeFileProtection` when you write them.
 - Agents that take text, numbers, dates, links, a choice, a picture, or a record of those can be written by `intents`.
   Others are left out with a comment. A list of pictures or a sound file needs an intent of your own.
 

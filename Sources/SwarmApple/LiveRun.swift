@@ -129,6 +129,8 @@ import SwiftUI
     }
 }
 
+extension LiveRun.Phase: Equatable where Output: Equatable {}
+
 /// Shows a ``LiveRun``: progress with a stop button, the question card, and the result.
 public struct RunStatus<Input: Generable, Output: Generable, Result: View>: View {
     private let run: LiveRun<Input, Output>

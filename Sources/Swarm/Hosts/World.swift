@@ -187,11 +187,12 @@ public struct World: Sendable {
         return copy
     }
 
-    /// Called when a run needs its person, is done or has failed, such as to write them an email. Chats tell people
-    /// themselves, so their runs aren't reported here.
+    /// Called when a run needs its person, is done, has failed or is stuck, such as to write them an email. Chats tell
+    /// people themselves, so their runs aren't reported here. A question may also be whether a change that was cut off
+    /// did happen: its ``Question/kind`` says so.
     ///
     /// It is called before the news is saved, so nobody misses it: if it throws or the process dies, it is called again
-    /// with the same ``News/id``. Until it returns, the run is held.
+    /// with the same ``News/id``. Until it returns, the run is held, and `answer` waits up to ten seconds for that.
     public func telling(_ body: @escaping @Sendable (News) async throws -> Void) -> World {
         var copy = self
         copy.telling = body
@@ -279,7 +280,8 @@ public struct World: Sendable {
     /// - Parameter question: The question's id, from ``Question/id``.
     public func answer(_ question: String, _ answer: Answer, by person: Person = .owner) async throws -> Answered {
         var result = Answered.stale
-        try await claiming(String(question.prefix { $0 != "." })) { saved, lease in
+        // Someone may answer while `telling` is still sending the question.
+        try await claiming(String(question.prefix { $0 != "." }), patience: 10) { saved, lease in
             guard let open = saved.question, open.id == question else { return }
             guard mayAnswer(person, open) else { result = .notAllowed; return }
             var events = [event(saved, .answered(answer, question: question, by: person))]

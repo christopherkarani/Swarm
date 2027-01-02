@@ -124,7 +124,8 @@ func botFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         } else {
             _ = need("ANTHROPIC_API_KEY")
             let telegram = Telegram(token: need("TELEGRAM_TOKEN"), url: URL(string: environment["TELEGRAM_URL"] ?? "https://api.telegram.org")!)
-            // The owner decides about refunds. Write /id to the bot to find yours.
+            // The owner decides about refunds. Write /id to the bot to find yours. Without an owner each customer would decide
+            // about their own, so until there is one nobody can. Leave `owner:` out if your agent changes nothing.
             let owner = environment["OWNER"].flatMap { $0.isEmpty ? nil : Person($0) }
             if owner == nil { note("No OWNER is set, so refunds can't be decided") }
             try await Bots(world, on: [telegram], agent: shopHelper, owner: owner ?? "nobody").run()
