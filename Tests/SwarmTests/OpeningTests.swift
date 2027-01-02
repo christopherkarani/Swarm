@@ -46,7 +46,7 @@ private let chatter = #Agent("chatter") { (message: Message) in return try await
         let text = try Intents.write([trips.blueprint, keepNote.blueprint, chatter.blueprint], world: "world")
         for part in [
             "import SwarmTests", "struct AddTripsIntent: LongRunningIntent, CancellableIntent {", #"static let title: LocalizedStringResource = "Add trips""#,
-            #"@Parameter(title: "Text") var text: String"#, "try await runAgent(addTrips, text, in: world)", "ReturnsValue<Int> & ProvidesDialog",
+            #"@Parameter(title: "Text", description: "What it works on") var text: String"#, "= .requiresAuthentication", "try await runAgent(addTrips, text, in: world)", "ReturnsValue<Int> & ProvidesDialog",
             #"@Parameter(title: "Text", description: "What it says.") var text: String"#, "enum KeepNoteMood: String, AppEnum {", #".notSoGood: "Not so good","#,
             "supportedContentTypes: [.image]) var photo: IntentFile?",
             "Note(text: text, mood: Mood(rawValue: mood.rawValue)!, photo: photo.map { Image($0) }, due: due)", "runAgent(chatter, Message(text), in: world)",
@@ -67,5 +67,32 @@ private let chatter = #Agent("chatter") { (message: Message) in return try await
         try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "// agent: add_trips ", with: "// agent: add_trips 0").write(to: file, atomically: true, encoding: .utf8)
         let (report, worked) = await commands.perform(["check"])
         #expect(!worked && report.json.contains("another version of it"))
+    }
+
+    @Test func noticesWhatKeepsSiriFromChoosingWell() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("SiriTools.swift")
+        let world = World("t", models: [.standard: Scripted([])]).faking(addTrip, ToolLog())
+        let one = Commands(world, agents: [trips], sources: folder), both = Commands(world, agents: [trips, keepNote], sources: folder)
+        func problems(_ commands: Commands) async -> String { await commands.perform(["check"]).0.json }
+        #expect(await !problems(both).contains("Siri"))
+        #expect(await one.perform(["siri", file.path]).1)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("extension AddTripsIntent: ToolIntent {}"))
+        #expect(await !problems(one).contains("hides all App Shortcuts"))
+        let found = await problems(both)
+        #expect(found.contains("Siri can't start keep_note any more") && found.contains("fills in `photo`"))
+        #expect(await !one.perform(["siri", "--requests"]).1)
+        let (test, _) = await one.perform(["siri", "--requests", "--app", "Trips", "--bundle", "com.example.trips"])
+        #expect(test.text.contains(#"("In Trips, add trips", "AddTripsIntent"),"#))
+    }
+
+    @Test func pretendsWithAnyShape() throws {
+        #expect(Note.shape.mismatch(Note.shape.blank) == nil)
+        #expect(try Note.shape.blank.decoded(as: Note.self).photo == nil)
+        #expect(try Int.shape.blank.decoded(as: Int.self) == 0)
+        #expect(try [Trip].shape.blank.decoded(as: [Trip].self).isEmpty)
+        #expect(try Trip.shape.blank.decoded(as: Trip.self).title == "Test")
     }
 }

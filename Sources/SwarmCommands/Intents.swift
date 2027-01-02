@@ -7,7 +7,7 @@ import Swarm
 enum Intents {
     private static let mark = "// agent: "
     private static func words(_ name: String) -> [String] { name.split { !$0.isLetter && !$0.isNumber }.map(String.init) }
-    private static func typeName(_ name: String) -> String { words(name).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined() }
+    static func typeName(_ name: String) -> String { words(name).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined() }
     static func title(_ name: String) -> String {
         // "firstName" and "first_name" both become "First name".
         var text = ""
@@ -23,7 +23,7 @@ enum Intents {
         return type.prefix(1).lowercased() + type.dropFirst()
     }
 
-    private static func literal(_ text: String) -> String { Value.string(text).json.replacingOccurrences(of: "\\/", with: "/") }
+    static func literal(_ text: String) -> String { Value.string(text).json.replacingOccurrences(of: "\\/", with: "/") }
 
     /// Changes when what the agent takes or gives changes.
     private static func line(_ agent: Blueprint) -> String {
@@ -91,7 +91,7 @@ enum Intents {
             }
             let isChat = agent.takes == Message.shape
             if isChat {
-                parameters = [Parameter(code: "    @Parameter(title: \"Message\") var text: String", use: "text")]
+                parameters = [Parameter(code: "    @Parameter(title: \"Message\", description: \"What the person says\") var text: String", use: "text")]
                 input = "Message(text)"
             } else if case .record(let record, _, let fields) = agent.takes {
                 for field in fields {
@@ -100,7 +100,7 @@ enum Intents {
                 }
                 input = "\(record)(\(zip(fields, parameters).map { "\($0.name): \($1.use)" }.joined(separator: ", ")))"
             } else if agent.takes != .nothing {
-                guard let found = parameter(agent.input, "", agent.takes, typeName(agent.name)) else { throw cannot(agent.takes.name) }
+                guard let found = parameter(agent.input, "What it works on", agent.takes, typeName(agent.name)) else { throw cannot(agent.takes.name) }
                 parameters = [found]
                 input = found.use
             }
@@ -121,6 +121,8 @@ enum Intents {
             struct \(type): LongRunningIntent, CancellableIntent {
                 static let title: LocalizedStringResource = \(literal(name))
                 static let description = IntentDescription(\(literal(agent.about.isEmpty ? name : agent.about)))
+                /// On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
+                static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
             \(parameters.map(\.code).joined(separator: "\n"))
 
@@ -158,18 +160,27 @@ enum Intents {
     static func problems(_ agents: [Blueprint], in folder: URL) -> [String: [Problem]] {
         var found: [String: [Problem]] = [:]
         let known = Dictionary(agents.map { ($0.name, $0) }) { first, _ in first }
-        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [:] }
+        for (file, number, line) in lines(mark, in: folder) {
+            let name = line.split(separator: " ").first.map(String.init) ?? ""
+            // Another package's agent.
+            guard let agent = known[name], (mark + line).trimmingCharacters(in: .whitespaces) != Intents.line(agent) else { continue }
+            found[name, default: []].append(Problem(
+                line: 0, problem: "The App Intent for \(name) was written for another version of it (\(file):\(number))",
+                fix: "It now takes \(agent.takes.name) and gives \(agent.gives.name). Change the intent, and write this above it: \(Intents.line(agent))"
+            ))
+        }
+        return found
+    }
+
+    /// What comes after a mark at the start of a line, in all Swift files under this folder.
+    static func lines(_ mark: String, in folder: URL) -> [(file: String, number: Int, line: String)] {
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        var found: [(file: String, number: Int, line: String)] = []
         for case let file as URL in files {
             if ["node_modules", "DerivedData", "build"].contains(file.lastPathComponent) || file.pathExtension == "xcodeproj" { files.skipDescendants() }
             guard file.pathExtension == "swift", let text = try? String(contentsOf: file, encoding: .utf8), text.contains(mark) else { continue }
             for (index, line) in text.components(separatedBy: "\n").enumerated() where line.hasPrefix(mark) {
-                let name = line.dropFirst(mark.count).split(separator: " ").first.map(String.init) ?? ""
-                // Another package's agent.
-                guard let agent = known[name], line.trimmingCharacters(in: .whitespaces) != Intents.line(agent) else { continue }
-                found[name, default: []].append(Problem(
-                    line: 0, problem: "The App Intent for \(name) was written for another version of it (\(file.lastPathComponent):\(index + 1))",
-                    fix: "It now takes \(agent.takes.name) and gives \(agent.gives.name). Change the intent, and write this above it: \(Intents.line(agent))"
-                ))
+                found.append((file.lastPathComponent, index + 1, String(line.dropFirst(mark.count))))
             }
         }
         return found

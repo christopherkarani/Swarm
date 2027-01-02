@@ -30,6 +30,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - WhatsApp: the same bot with `WhatsApp(…)`, behind a web address of yours. Questions and answers for someone who didn't write for 24 hours wait until they do. `swarm-cli new Shop --bot whatsapp`, and `WhatsAppStandIn` for tests.
 - Phone calls: `Phone(…)` lets OpenAI's voice answer calls while your agent does the work, and the owner decides about changes in writing.
 - iPhone and Mac apps: `runAgent` in an App Intent with Apple's question card, progress and stop, `LiveRun` and `RunStatus` for SwiftUI, `Spotlight` search for agents, and `DeviceCheck` for tests on a real device. `agents intents` writes the App Intents, and `check` notices when one no longer fits. `swarm-cli new Letters --app` writes a whole app.
+- Custom Siri tools, from iOS 27.3: `agents siri` lets Siri choose the agents by itself, `check` finds what would confuse it, and `agents siri --requests` writes a test that asks the real Siri. Not yet run with iOS 27.3.
 - Voice: `VoiceChat` speaks each sentence as it is written, stops when the person talks and keeps only what they heard, ignores its own voice, and takes a spoken yes only for changes you list. `AppleEars`, `AppleMouth`, `LiveVoice` and `VoiceButton` on an iPhone or Mac, `VoiceStandIn` for tests, `swarm-cli new Kitchen --app --voice`.
 - `World.startOnce` carries on with the run that is still open for the same input.
 - `afterCrash: .sendAgain` for changes that do no harm twice.
@@ -37,7 +38,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 
 ### Not here yet
 
-- Custom Siri tools and Instruments.
+- Instruments.
 
 ### Removed
 

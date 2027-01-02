@@ -39,6 +39,22 @@ public indirect enum Shape: Codable, Sendable, Hashable {
     public var isOptional: Bool { if case .optional = self { true } else { false } }
     var unwrapped: Shape { if case .optional(let inner) = self { inner } else { self } }
 
+    /// A value that fits and says nothing, for an agent that only pretends to work.
+    package var blank: Value {
+        switch self {
+        case .nothing, .optional: .null
+        case .text: "Test"
+        case .integer, .number: 0
+        case .bool: false
+        case .date: "2027-01-31T09:00:00Z"
+        case .link: "https://example.com"
+        case .image: (try? Value(encoding: Image(Data()))) ?? .null
+        case .choice(_, let names): .string(names.first ?? "")
+        case .list: []
+        case .record(_, _, let fields): .record(Dictionary(uniqueKeysWithValues: fields.map { ($0.name, $0.shape.blank) }))
+        }
+    }
+
     /// The first thing wrong with a value, or nil if it fits.
     public func mismatch(_ value: Value, at path: String = "") -> String? {
         let place = path.isEmpty ? "the value" : "`\(path)`"

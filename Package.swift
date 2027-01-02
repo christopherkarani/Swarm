@@ -54,7 +54,7 @@ let package = Package(
             .product(name: "NIOSSL", package: "swift-nio-ssl"),
         ]),
         .target(name: "SwarmCommands", dependencies: ["Swarm", "SwarmTesting"]),
-        .executableTarget(name: "swarm-cli", path: "Sources/SwarmCLI"),
+        .executableTarget(name: "swarm-cli", dependencies: ["SwarmCommands"], path: "Sources/SwarmCLI"),
         .testTarget(name: "SwarmTests", dependencies: ["Swarm", "SwarmTesting", "SwarmCommands"]),
         .testTarget(name: "SwarmAppleTests", dependencies: ["SwarmApple", "SwarmTesting"]),
         .testTarget(name: "SwarmServerTests", dependencies: ["Swarm", "SwarmServer", "SwarmTesting"]),

@@ -40,6 +40,8 @@ public struct Commands: Sendable {
         "agents": "List the agents, with what they take and give",
         "check [agent]": "Find everything that would stop an agent from working here, and say what it can do",
         "intents [file] [--world name]": "App Intents and App Shortcuts for these agents, as Swift. With a file it writes them there, unless the file exists. --world is the app's World, which is called `world` if you don't say",
+        "siri [file]": "Makes every agent a tool that Siri chooses by itself, without a set phrase. For the whole app at once, from iOS 27.3",
+        "siri --requests [file] --app <name> --bundle <id>": "A UI test that says things to the real Siri and counts how often it chooses the right agent",
         "run <agent> <input JSON> [--person id] [--yes]": "Run it for real. --yes approves everything it asks",
         "run <agent> <input JSON> --scripted <file>": "Run it with written replies and tool results. Touches nothing real and needs no key",
         "chat <agent> [message] [--chat id] [--person id]": "Talk to an agent that takes a Message. With a message it prints what came back as JSON. Without one it opens the chat here. The same --chat id goes on with that chat",
@@ -57,6 +59,17 @@ public struct Commands: Sendable {
         "mcp": "Offer check, run --scripted, show, why and replay to a coding agent over MCP",
         "scripted file": ["replies": ["one JSON value for each model reply, in order", ["use": [["tool": "find_clash", "input": "Tue"]]]], "tools": ["find_clash": ["one result for each use, and the last one repeats"]]],
     ]
+
+    /// Writes a file, or returns the text when there is none. It never writes over one.
+    private func give(_ text: String, _ words: [String], _ next: String) throws -> Value {
+        guard words.count > 1 else { return .string(text) }
+        let file = URL(fileURLWithPath: words[1])
+        if FileManager.default.fileExists(atPath: file.path) {
+            throw Failure(problem: "\(words[1]) already exists, and may hold your own changes", fix: "Run `\(words[0])` without a file, and take over what you need")
+        }
+        try Data(text.utf8).write(to: file)
+        return ["wrote": .string(words[1]), "next": .string(next)]
+    }
 
     /// Runs one command and returns what it prints, and whether it worked.
     public func perform(_ arguments: [String]) async -> (Value, Bool) {
@@ -87,19 +100,19 @@ public struct Commands: Sendable {
             case "agents": return (.list(agents.map(describe)), true)
             case "check":
                 let chosen = words.count > 1 ? try [find(words[1])] : agents
-                let drift = Intents.problems(chosen.map(\.blueprint), in: sources)
+                let all = agents.map(\.blueprint)
+                let drift = Intents.problems(all, in: sources).merging(SiriTools.problems(all, in: sources), uniquingKeysWith: +)
                 let reports = chosen.map { check($0, drift[$0.blueprint.name] ?? []) }
                 return (.list(reports), reports.allSatisfy { $0["problems"] == [] })
             case "intents":
                 let world = try option("--world") ?? "world"
                 let text = try Intents.write(agents.map(\.blueprint), world: world)
-                guard words.count > 1 else { return (.string(text), true) }
-                let file = URL(fileURLWithPath: words[1])
-                if FileManager.default.fileExists(atPath: file.path) {
-                    throw Failure(problem: "\(words[1]) already exists, and may hold your own changes", fix: "Run `intents` without a file, and take over what you need")
-                }
-                try Data(text.utf8).write(to: file)
-                return (["wrote": .string(words[1]), "next": .string("Add the file to the app target. The app needs a `let \(world): World`")], true)
+                return try (give(text, words, "Add the file to the app target. The app needs a `let \(world): World`"), true)
+            case "siri":
+                let app = try option("--app"), bundle = try option("--bundle"), all = agents.map(\.blueprint)
+                guard flag("--requests") else { return try (give(SiriTools.write(all.map(\.name)), words, "Add the file to the app target, run `check`, and measure with `siri --requests`"), true) }
+                guard let app, let bundle else { throw Failure(problem: "`siri --requests` needs the app", fix: "Add --app <the name people say> --bundle <its bundle identifier>") }
+                return try (give(SiriTools.requests(all.map(\.name), app: app, bundle: bundle), words, "Add the file to a UI test target, write at least 20 requests, and run it on a real iPhone"), true)
             case "run":
                 let agent = try find(word(1, "an agent"))
                 let input = try parse(word(2, "an input as JSON"), agent.blueprint.takes)

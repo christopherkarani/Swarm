@@ -52,7 +52,15 @@ func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesD
 - Apple reads titles and phrases when the app is built: they have to be fixed text. `check` says so when an agent takes or
   gives something else than its intent.
 - Agents that take text, numbers, dates, links, a choice, a picture, or a record of those can be written by `intents`.
-- Siri starts agents by their phrases. Custom Siri tools aren't here yet.
+
+## Siri chooses by itself (from iOS 27.3)
+
+`swift run agents siri ../App/SiriTools.swift` makes every agent a tool that Siri picks by what a person says. One Siri tool hides
+all App Shortcuts of an app from Siri, so it is all agents or none, and deleting the file goes back to phrases. `check` then
+finds missing agents and missing descriptions, which are what Siri chooses by. `siri --requests` writes a UI test that talks to
+the real Siri on a phone: it passes when 9 of 10 requests reach the right agent, and the agents only pretend meanwhile.
+`swarm-cli new Letters --app --siri` has both. Apple lets this run in builds from Xcode and for internal testers, and not yet in
+the App Store. It needs Xcode 27.3.
 
 ## Search the app's own content
 

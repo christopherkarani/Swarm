@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The iPhone apps that `swarm-cli new --app` writes, without and with `--voice`:
+# The iPhone apps that `swarm-cli new --app` writes, with `--siri` and with `--voice`:
 # their agents are checked and tested. With Xcode, the apps are built too.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,5 +27,5 @@ check() {
         echo "✔ The app builds for iOS"
     fi
 }
-check Letters
+check Letters --siri
 check Kitchen --voice

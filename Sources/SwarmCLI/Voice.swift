@@ -170,8 +170,10 @@ func voiceFiles(_ name: String, _ docs: String, _ local: String?) -> [String: St
         struct ListHelperIntent: LongRunningIntent, CancellableIntent {
             static let title: LocalizedStringResource = "List helper"
             static let description = IntentDescription("Keeps a shopping list.")
+            /// On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
+            static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-            @Parameter(title: "Message") var text: String
+            @Parameter(title: "Message", description: "What the person says") var text: String
 
             func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
                 let result = try await runAgent(listHelper, Message(text), in: world)

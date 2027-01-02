@@ -18,7 +18,7 @@ func stop(_ message: String) -> Never {
 }
 
 guard arguments.first == "new", arguments.count >= 2 else {
-    stop("Use: swarm-cli new <Name> [--bot telegram|whatsapp | --app [--voice]] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
+    stop("Use: swarm-cli new <Name> [--bot telegram|whatsapp | --app [--voice] [--siri]] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
 }
 let name = arguments[1]
 guard name.first?.isLetter == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -47,7 +47,7 @@ if let index = arguments.firstIndex(of: "--bot") {
 
 let isApp = arguments.contains("--app")
 
-let files = bot == "telegram" ? botFiles(name, dependency, identity, docs) : bot == "whatsapp" ? whatsAppFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local)
+let files = bot == "telegram" ? botFiles(name, dependency, identity, docs) : bot == "whatsapp" ? whatsAppFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local, siri: arguments.contains("--siri") ? arguments.contains("--voice") ? "list_helper" : "school_letter" : nil)
     .merging(arguments.contains("--voice") ? voiceFiles(name, docs, local) : [:]) { $1 } : [
     "Package.swift": """
     // swift-tools-version: 6.2

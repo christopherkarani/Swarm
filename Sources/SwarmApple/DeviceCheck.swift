@@ -3,6 +3,19 @@ import Foundation
 import FoundationModels
 import Swarm
 
+/// While a UI test talks to Siri, agents that were started by an intent only pretend to work: they change nothing and ask
+/// nobody, because Siri counts an intent that asks for a yes as not run.
+enum SiriTest {
+    private static let key = "swarm.siriTestUntil"
+
+    static func noteLaunch() {
+        let isTest = ProcessInfo.processInfo.arguments.contains("--siri-test")
+        UserDefaults.standard.set(isTest ? Date().timeIntervalSince1970 + 1800 : 0, forKey: key)
+    }
+
+    static var isOn: Bool { UserDefaults.standard.double(forKey: key) > Date().timeIntervalSince1970 }
+}
+
 /// Tests on a real device, which write their results as JSON for a coding agent to read.
 ///
 /// ```swift
@@ -38,6 +51,7 @@ public struct DeviceCheck: Sendable {
     /// Returns false when the app was started without `--check`.
     @discardableResult
     public static func runIfAsked(_ checks: [DeviceCheck]) async -> Bool {
+        SiriTest.noteLaunch()
         guard ProcessInfo.processInfo.arguments.contains("--check") else { return false }
         #if os(macOS)
         let file = URL(fileURLWithPath: "swarm-check.json")

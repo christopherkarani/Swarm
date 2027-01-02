@@ -1,10 +1,12 @@
+import SwarmCommands
+
 /// The files of a new iPhone app. SwiftPM looks for the word after the `@` in `@\("main")`, so it can't stand here whole.
-func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: String, _ local: String?) -> [String: String] {
+func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: String, _ local: String?, siri: String? = nil) -> [String: String] {
     let kit = "\(name)Kit"
     // The app's folder is above the package's.
     let guide = local == nil ? "Kit/\(docs)" : docs
     let pages = guide.replacing("USING_SWARM.md", with: "docs/using")
-    return [
+    var files = [
         "Kit/Package.swift": """
         // swift-tools-version: 6.2
         import PackageDescription
@@ -29,7 +31,9 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
 
         /// A letter as text, as a photo, or both.
         @Generable public struct Letter {
+            /// The words of the letter.
             public var text: String?
+            /// A photo of the letter, when its words aren't there.
             public var photo: Image?
         }
 
@@ -250,13 +254,15 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         import Swarm
         import SwarmApple
 
-        // agent: school_letter 9e5c236a77d2ff954ed8d855495e7a7e
+        // agent: school_letter 929d56690bdf8ddd2b6755d293240e2e
         struct SchoolLetterIntent: LongRunningIntent, CancellableIntent {
             static let title: LocalizedStringResource = "School letter"
             static let description = IntentDescription("Puts a letter's dates on the calendar.")
+            /// On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
+            static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-            @Parameter(title: "Text") var text: String?
-            @Parameter(title: "Photo", supportedContentTypes: [.image]) var photo: IntentFile?
+            @Parameter(title: "Text", description: "The words of the letter.") var text: String?
+            @Parameter(title: "Photo", description: "A photo of the letter, when its words aren't there.", supportedContentTypes: [.image]) var photo: IntentFile?
 
             func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
                 let result = try await runAgent(schoolLetter, Letter(text: text, photo: photo.map { Image($0) }), in: world)
@@ -276,7 +282,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         }
 
         """,
-        "\(name).xcodeproj/project.pbxproj": project(name, kit, local),
+        "\(name).xcodeproj/project.pbxproj": project(name, kit, local, siri: siri != nil),
         "AGENTS.md": """
         # \(name)
 
@@ -292,15 +298,21 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
           `xcrun devicectl device install app --device <udid> <app>`, then start the checks in `App/Checks.swift` with
           `xcrun devicectl device process launch --console --device <udid> com.example.\(name.lowercased()) --check`. Read them with
           `xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier com.example.\(name.lowercased()) --source Documents/swarm-check.json --destination check.json`.
+        - \(siri != nil ? "Siri chooses the agents by itself (`App/SiriTools.swift`). Measure it on an iPhone with 27.3: `xcodebuild test -project \(name).xcodeproj -scheme \(name) -destination 'platform=iOS,id=<udid>' -allowProvisioningUpdates DEVELOPMENT_TEAM=<team>`. Leave the phone unlocked and alone meanwhile. First write 20 requests in `SiriTests`." : "Siri starts an agent by its set phrases. To let it choose by itself from iOS 27.3: `\(pages)/iphone.md`.")
         - Every problem is printed with its line and what to write instead. Do that before trying something else.
 
         """,
         ".gitignore": ".build/\n.swarm/\nPackage.resolved\nDerivedData/\nbuild/\nxcuserdata/\n.DS_Store\n",
     ]
+    if let siri {
+        files["App/SiriTools.swift"] = SiriTools.write([siri])
+        files["SiriTests/SiriTests.swift"] = SiriTools.requests([siri], app: name, bundle: "com.example.\(name.lowercased())")
+    }
+    return files
 }
 
 /// An app target that takes every file in `App`, so that new files need no change here.
-private func project(_ name: String, _ kit: String, _ local: String?) -> String {
+private func project(_ name: String, _ kit: String, _ local: String?, siri: Bool) -> String {
     func id(_ number: Int) -> String { "5A000000000000000000" + (number < 10 ? "000" : "00") + String(number) }
     let swarm = local.map { path in
         """
@@ -309,6 +321,19 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
     } ?? """
     \(id(21)) = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/christopherkarani/Swarm.git"; requirement = {branch = rewrite; kind = branch; }; };
     """
+    // Talks to Siri. Only when asked for, because it is of no use before iOS 27.3.
+    let tests = !siri ? "" : """
+    \(id(30)) = {isa = PBXNativeTarget; buildConfigurationList = \(id(31)); buildPhases = (\(id(34)), \(id(35))); buildRules = (); dependencies = (\(id(37))); fileSystemSynchronizedGroups = (\(id(36))); name = SiriTests; packageProductDependencies = (); productName = SiriTests; productReference = \(id(39)); productType = "com.apple.product-type.bundle.ui-testing"; };
+    \(id(31)) = {isa = XCConfigurationList; buildConfigurations = (\(id(32)), \(id(33))); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    \(id(32)) = {isa = XCBuildConfiguration; buildSettings = {\(testSettings(name))}; name = Debug; };
+    \(id(33)) = {isa = XCBuildConfiguration; buildSettings = {\(testSettings(name))}; name = Release; };
+    \(id(34)) = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    \(id(35)) = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    \(id(36)) = {isa = PBXFileSystemSynchronizedRootGroup; path = SiriTests; sourceTree = "<group>"; };
+    \(id(37)) = {isa = PBXTargetDependency; target = \(id(5)); targetProxy = \(id(38)); };
+    \(id(38)) = {isa = PBXContainerItemProxy; containerPortal = \(id(1)); proxyType = 1; remoteGlobalIDString = \(id(5)); remoteInfo = \(name); };
+    \(id(39)) = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SiriTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+    """
     return """
     // !$*UTF8*$!
     {
@@ -316,10 +341,10 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
         classes = {};
         objectVersion = 77;
         objects = {
-            \(id(1)) = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = \(id(8)); developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = \(id(2)); minimizedProjectReferenceProxies = 1; packageReferences = (\(id(20)), \(id(21))); preferredProjectObjectVersion = 77; productRefGroup = \(id(4)); projectDirPath = ""; projectRoot = ""; targets = (\(id(5))); };
-            \(id(2)) = {isa = PBXGroup; children = (\(id(3)), \(id(4))); sourceTree = "<group>"; };
+            \(id(1)) = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; \(siri ? "TargetAttributes = {\(id(30)) = {TestTargetID = \(id(5)); }; }; " : "")}; buildConfigurationList = \(id(8)); developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = \(id(2)); minimizedProjectReferenceProxies = 1; packageReferences = (\(id(20)), \(id(21))); preferredProjectObjectVersion = 77; productRefGroup = \(id(4)); projectDirPath = ""; projectRoot = ""; targets = (\(id(5))\(siri ? ", \(id(30))" : "")); };
+            \(id(2)) = {isa = PBXGroup; children = (\(id(3)), \(siri ? "\(id(36)), " : "")\(id(4))); sourceTree = "<group>"; };
             \(id(3)) = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
-            \(id(4)) = {isa = PBXGroup; children = (\(id(6))); name = Products; sourceTree = "<group>"; };
+            \(id(4)) = {isa = PBXGroup; children = (\(id(6))\(siri ? ", \(id(39))" : "")); name = Products; sourceTree = "<group>"; };
             \(id(5)) = {isa = PBXNativeTarget; buildConfigurationList = \(id(9)); buildPhases = (\(id(14)), \(id(15)), \(id(16))); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (\(id(3))); name = \(name); packageProductDependencies = (\(id(22)), \(id(23)), \(id(24)), \(id(25))); productName = \(name); productReference = \(id(6)); productType = "com.apple.product-type.application"; };
             \(id(6)) = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = \(name).app; sourceTree = BUILT_PRODUCTS_DIR; };
             \(id(8)) = {isa = XCConfigurationList; buildConfigurations = (\(id(10)), \(id(11))); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -341,6 +366,7 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
             \(id(23)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = Swarm; };
             \(id(24)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = SwarmApple; };
             \(id(25)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = SwarmTesting; };
+            \(tests)
         };
         rootObject = \(id(1));
     }
@@ -349,6 +375,14 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
 }
 
 private let shared = "ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 27.0; MACOSX_DEPLOYMENT_TARGET = 27.0; SDKROOT = auto; SWIFT_VERSION = 6.0; "
+
+private func testSettings(_ name: String) -> String {
+    """
+    CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 27.3; MACOSX_DEPLOYMENT_TARGET = 27.3; MARKETING_VERSION = 1.0; \
+    PRODUCT_BUNDLE_IDENTIFIER = "com.example.\(name.lowercased()).siritests"; PRODUCT_NAME = "$(TARGET_NAME)"; \
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; TARGETED_DEVICE_FAMILY = "1,2"; TEST_TARGET_NAME = \(name); 
+    """
+}
 
 private func settings(_ name: String) -> String {
     """
