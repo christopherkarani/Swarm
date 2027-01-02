@@ -181,7 +181,15 @@ extension World {
 
     /// Looks for facts in the person's lines that weren't read yet.
     package func learn(_ id: String) async throws {
-        guard !learns.isEmpty, let state = try await chats.chat(id), state.covered > state.learned else { return }
+        // When something was forgotten in the middle, it starts over: the chat's next message may never come.
+        for _ in 0 ..< 5 {
+            do { if try await learnOnce(id) { return } } catch StoreError.notFound {}
+        }
+    }
+
+    /// Returns false if something was forgotten meanwhile, so that nothing was learned.
+    private func learnOnce(_ id: String) async throws -> Bool {
+        guard !learns.isEmpty, let state = try await chats.chat(id), state.covered > state.learned else { return true }
         let role = rules.models[.small] == nil ? Role.standard : .small
         let lines = try await chats.lines(of: id, after: max(state.learned, state.lines - 400), limit: .max).filter { $0.number <= state.covered }
         let said = lines.compactMap { line -> (ChatLine, String)? in
@@ -196,13 +204,17 @@ extension World {
                 do { try await store.create(run) } catch StoreError.alreadyExists {}
                 // Something in it may have been forgotten meanwhile.
                 let now = try await facts.facts(of: state.person).filter { $0.forgottenAt == nil }
-                if try await chats.chat(id)?.rewrites != state.rewrites || !Set(known).isSubset(of: now) { return try await store.remove(run.id) }
+                if try await chats.chat(id)?.rewrites != state.rewrites || !Set(known).isSubset(of: now) {
+                    try await store.remove(run.id)
+                    return false
+                }
                 let done = try await drive(run.id)
                 // It goes on later from here.
-                guard done.status == .done || done.status == .failed else { return }
+                guard done.status == .done || done.status == .failed else { return true }
             }
         }
         _ = try await chats.add(ChatLine(id: "learned \(state.covered)", at: now(), limit: .anywhere, .learned(covers: state.covered)), to: id)
+        return true
     }
 }
 
