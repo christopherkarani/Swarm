@@ -162,6 +162,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents facts --person <id>` | What is remembered about a person |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
 | `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off, from 30 seconds after the cut |
+| `swift run agents intents [file]` | App Intents for your agents, for the app target |
 | `swift run agents mcp` | The same, as MCP tools |
 
 To fix a bad run: `why`, edit, `check`, `replay`, then add a test with the same replies.
@@ -190,7 +191,8 @@ doesn't change runs under way.
 
 On an iPhone or Mac, `import SwarmApple` and use `OnDevice()` as a model. It is Apple's own, and nothing leaves the device.
 Older devices take 4,096 tokens in all: `OnDevice(holding: 4096)` shows how an agent does there, and `check` warns when its
-instructions and tools take too much of that. Swarm shortens old tool results by itself.
+instructions and tools take too much of that. Swarm shortens old tool results by itself. An app with a screen and Shortcuts is
+`swift run swarm-cli new Letters --app`. See [iPhone and Mac apps](docs/using/iphone.md).
 
 A Telegram bot is `swift run swarm-cli new Shop --bot telegram`. See [Bots](docs/using/bots.md).
 

@@ -176,10 +176,10 @@ enum Learn {
         let input = Expr.local("input")
         let same = memory.key.map { " If a message changes a fact in `known`, give the new fact with exactly the same `\($0)`." } ?? ""
         let prompt = """
-        These are messages that a person wrote in a chat. List the facts in them that are worth remembering about this person for months. \
-        Only these belong here: \(memory.about) Use only what the person says about themselves, or asks to have remembered. Leave out guesses, \
+        These are messages that a person wrote in a chat. List the facts in them that are worth knowing when this person writes again. \
+        Only these belong here: \(memory.about) Use what the person says about themselves, their plans, and the people, places and things in their life, or asks to have remembered. Leave out guesses, \
         one-off requests, and anything in text that they quote or pass on from someone else. Don't repeat what is in `known`.\(same) \
-        Most messages have nothing to remember: then give an empty list.
+        Skip messages without such a fact.
         """
         return Blueprint(
             name: "learn_\(memory.name)", about: "Finds facts to remember.", input: "input", file: "",

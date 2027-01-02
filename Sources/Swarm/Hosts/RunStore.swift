@@ -39,7 +39,8 @@ public protocol RunStore: Sendable {
     func load(_ id: String) async throws -> SavedRun?
     /// Takes the run for `seconds`, or returns nil if someone else has it.
     func claim(_ id: String, for seconds: Double) async throws -> Lease?
-    /// Extends a claim. Throws `StoreError.leaseLost` if it is no longer held.
+    /// Extends a claim, also one whose time ran out while nobody else took the run. A phone stops an app at any moment,
+    /// and a closed laptop sleeps. Throws `StoreError.leaseLost` if it is no longer held.
     func renew(_ lease: Lease, for seconds: Double) async throws
     func release(_ lease: Lease) async throws
     /// Adds events, all or none. `run` already has them, and says when it can go on and what it asks.
@@ -91,7 +92,7 @@ public actor MemoryStore: RunStore {
     }
 
     private func held(_ lease: Lease) throws -> Entry {
-        guard let entry = entries[lease.run], entry.number == lease.number, entry.until > Date() else { throw StoreError.leaseLost(lease.run) }
+        guard let entry = entries[lease.run], entry.number == lease.number else { throw StoreError.leaseLost(lease.run) }
         return entry
     }
 

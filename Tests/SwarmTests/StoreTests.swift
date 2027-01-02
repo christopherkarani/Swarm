@@ -41,6 +41,17 @@ import Testing
         #expect(try await store.load("one") == nil)
     }
 
+    @Test(arguments: [false, true]) func aSleepingPhoneKeepsItsRun(onDisk: Bool) async throws {
+        let store: any RunStore = onDisk ? try FileStore(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) : MemoryStore()
+        try await store.create(run())
+        let lease = try #require(try await store.claim("one", for: 0.05))
+        try await Task.sleep(for: .milliseconds(100))
+        // Its time ran out, and nobody else took the run.
+        try await store.append([Event(run(), .retried)], to: SavedRun(run(), adding: [Event(run(), .retried)]), holding: lease)
+        try await store.renew(lease, for: 60)
+        #expect(try await store.claim("one", for: 60) == nil)
+    }
+
     @Test func aLineCutShortByACrashIsDropped() async throws {
         let store = try folder(), run = run()
         try await store.create(run)

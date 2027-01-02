@@ -4,6 +4,7 @@ import Foundation
 //
 //     swift run swarm-cli new MyAgents
 //     swift run swarm-cli new Shop --bot telegram
+//     swift run swarm-cli new Letters --app
 //
 // Everything else (`check`, `run`, `why`, `replay`, `mcp`) runs inside that package, because only it
 // contains your agents.
@@ -16,7 +17,7 @@ func stop(_ message: String) -> Never {
 }
 
 guard arguments.first == "new", arguments.count >= 2 else {
-    stop("Use: swarm-cli new <Name> [--bot telegram] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
+    stop("Use: swarm-cli new <Name> [--bot telegram | --app] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
 }
 let name = arguments[1]
 guard name.first?.isLetter == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -27,10 +28,12 @@ guard !FileManager.default.fileExists(atPath: folder.path) else { stop("\(folder
 
 var dependency = #".package(url: "https://github.com/christopherkarani/Swarm.git", branch: "rewrite")"#
 var identity = "Swarm"
+var local: String?
 var docs = ".build/checkouts/Swarm/USING_SWARM.md"
 if let index = arguments.firstIndex(of: "--swarm"), arguments.indices.contains(index + 1) {
     let path = URL(fileURLWithPath: arguments[index + 1], isDirectory: true).standardizedFileURL
     dependency = ".package(path: \"\(path.path)\")"
+    local = path.path
     identity = path.lastPathComponent
     docs = "\(path.path)/USING_SWARM.md"
 }
@@ -41,7 +44,9 @@ if let index = arguments.firstIndex(of: "--bot") {
     isBot = true
 }
 
-let files = isBot ? botFiles(name, dependency, identity, docs) : [
+let isApp = arguments.contains("--app")
+
+let files = isBot ? botFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local) : [
     "Package.swift": """
     // swift-tools-version: 6.2
     import PackageDescription
@@ -149,7 +154,13 @@ for (path, text) in files {
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(text.utf8).write(to: file)
 }
-print(isBot ? """
+print(isApp ? """
+Made \(name), an iPhone app. Next:
+  cd \(name)/Kit
+  swift run agents check && swift test
+  open ../\(name).xcodeproj            (on a Mac with Xcode 27)
+AGENTS.md says how to build it and check it on a real iPhone.
+""" : isBot ? """
 Made \(name), a Telegram bot. Next:
   cd \(name)
   swift test

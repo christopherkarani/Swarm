@@ -17,8 +17,11 @@ public struct Commands: Sendable {
     let agents: [any AnyAgent]
     /// Where `run --scripted` keeps its runs.
     let folder: URL
+    /// Where `check` looks for App Intents.
+    let sources: URL
 
-    public init(_ world: World, agents: [any AnyAgent], folder: URL = URL(fileURLWithPath: ".swarm/runs")) {
+    public init(_ world: World, agents: [any AnyAgent], folder: URL = URL(fileURLWithPath: ".swarm/runs"), sources: URL = URL(fileURLWithPath: ".")) {
+        self.sources = sources
         self.world = world
         self.agents = agents
         self.folder = folder
@@ -28,13 +31,15 @@ public struct Commands: Sendable {
         if arguments.first == "mcp" { await serve() }
         if arguments.first == "chat", let (name, id, person) = open(arguments) { await talk(name, id, person) }
         let (output, worked) = await perform(arguments)
-        print(Commands.pretty(output))
+        // Swift code is printed as it is.
+        if case .string(let text) = output { print(text) } else { print(Commands.pretty(output)) }
         exit(worked ? 0 : 1)
     }
 
     static let help: Value = [
         "agents": "List the agents, with what they take and give",
         "check [agent]": "Find everything that would stop an agent from working here, and say what it can do",
+        "intents [file] [--world name]": "App Intents and App Shortcuts for these agents, as Swift. With a file it writes them there, unless the file exists. --world is the app's World, which is called `world` if you don't say",
         "run <agent> <input JSON> [--person id] [--yes]": "Run it for real. --yes approves everything it asks",
         "run <agent> <input JSON> --scripted <file>": "Run it with written replies and tool results. Touches nothing real and needs no key",
         "chat <agent> [message] [--chat id] [--person id]": "Talk to an agent that takes a Message. With a message it prints what came back as JSON. Without one it opens the chat here. The same --chat id goes on with that chat",
@@ -82,8 +87,19 @@ public struct Commands: Sendable {
             case "agents": return (.list(agents.map(describe)), true)
             case "check":
                 let chosen = words.count > 1 ? try [find(words[1])] : agents
-                let reports = chosen.map(check)
+                let drift = Intents.problems(chosen.map(\.blueprint), in: sources)
+                let reports = chosen.map { check($0, drift[$0.blueprint.name] ?? []) }
                 return (.list(reports), reports.allSatisfy { $0["problems"] == [] })
+            case "intents":
+                let world = try option("--world") ?? "world"
+                let text = try Intents.write(agents.map(\.blueprint), world: world)
+                guard words.count > 1 else { return (.string(text), true) }
+                let file = URL(fileURLWithPath: words[1])
+                if FileManager.default.fileExists(atPath: file.path) {
+                    throw Failure(problem: "\(words[1]) already exists, and may hold your own changes", fix: "Run `intents` without a file, and take over what you need")
+                }
+                try Data(text.utf8).write(to: file)
+                return (["wrote": .string(words[1]), "next": .string("Add the file to the app target. The app needs a `let \(world): World`")], true)
             case "run":
                 let agent = try find(word(1, "an agent"))
                 let input = try parse(word(2, "an input as JSON"), agent.blueprint.takes)
@@ -150,12 +166,12 @@ public struct Commands: Sendable {
         ]
     }
 
-    private func check(_ agent: any AnyAgent) -> Value {
+    private func check(_ agent: any AnyAgent, _ more: [Problem]) -> Value {
         let facts = world.facts(agent)
         return [
             "agent": .string(agent.blueprint.name),
             "file": .string(agent.blueprint.file),
-            "problems": (try? Value(encoding: world.check(agent))) ?? [],
+            "problems": (try? Value(encoding: world.check(agent) + more)) ?? [],
             "changes": .list(facts.changes.sorted().map(Value.string)),
             "reads": .list(facts.reads.sorted().map(Value.string)),
             "own functions": .list(facts.calculates.sorted().map(Value.string)),

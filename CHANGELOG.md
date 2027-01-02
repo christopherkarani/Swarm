@@ -27,12 +27,14 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - Memory: `Memory`, `recall`, `remember`, `forget` and `World.learning` keep typed facts about a person. Nothing that came from an email or a web page is remembered without a yes, and forgetting clears the chats and runs that hold a fact.
 - Every request is made to fit its model: old tool results are shortened, and older chat messages become a list of facts. `ask(…, long: .inPieces)` reads long material in parts.
 - `SwarmBots`: Telegram bots with approval buttons, answers that appear while they are written, voice notes, pictures, limits, "Delete my data", and an owner who can answer in the agent's place. `swarm-cli new Shop --bot telegram` writes one with Docker and Postgres. `TelegramStandIn` tests it without a token.
+- iPhone and Mac apps: `runAgent` in an App Intent with Apple's question card, progress and stop, `LiveRun` and `RunStatus` for SwiftUI, `Spotlight` search for agents, and `DeviceCheck` for tests on a real device. `agents intents` writes the App Intents, and `check` notices when one no longer fits. `swarm-cli new Letters --app` writes a whole app.
+- `World.startOnce` carries on with the run that is still open for the same input.
 - `afterCrash: .sendAgain` for changes that do no harm twice.
 - `SwarmTesting`, `SwarmCommands` (`check`, `run`, `why`, `replay`, `mcp`) and `swarm-cli new`.
 
 ### Not here yet
 
-- Shortcuts, Siri, the approval card and Instruments.
+- Custom Siri tools and Instruments.
 
 ### Removed
 

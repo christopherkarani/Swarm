@@ -65,7 +65,13 @@ public struct OnDevice: Swarm.Model {
         guard opening.images.isEmpty || model.capabilities.contains(.vision) else { throw ModelError.refused("Apple's model can't look at pictures on this device") }
         // Apple's model has gone silent before, without an error, and then doesn't notice a cancelled task either.
         return try await withDeadline(seconds) {
-            try await answer(request, opening.text, opening.images, writing)
+            do {
+                return try await answer(request, opening.text, opening.images, writing)
+            } catch ModelError.refused {
+                // It sometimes declines an ordinary sentence that it takes the next time.
+                writing("")
+                return try await answer(request, opening.text, opening.images, writing)
+            }
         }
     }
 

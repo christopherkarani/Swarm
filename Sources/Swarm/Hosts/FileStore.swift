@@ -144,7 +144,7 @@ public struct FileStore: RunStore {
 
     private func held(_ lease: Lease, _ place: URL) throws -> Claim {
         let claim = try read(place)
-        guard claim.number == lease.number, claim.until > Date() else { throw StoreError.leaseLost(lease.run) }
+        guard claim.number == lease.number else { throw StoreError.leaseLost(lease.run) }
         return claim
     }
 

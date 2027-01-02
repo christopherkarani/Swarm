@@ -98,7 +98,7 @@ public struct PostgresStore: RunStore {
     public func renew(_ lease: Lease, for seconds: Double) async throws {
         let rows = try await client.query("""
         UPDATE swarm_runs SET lease_until = clock_timestamp() + make_interval(secs => \(seconds))
-        WHERE id = \(lease.run) AND lease_number = \(lease.number) AND lease_until > clock_timestamp() RETURNING id
+        WHERE id = \(lease.run) AND lease_number = \(lease.number) RETURNING id
         """, logger: logger)
         for try await _ in rows { return }
         throw StoreError.leaseLost(lease.run)
@@ -117,7 +117,7 @@ public struct PostgresStore: RunStore {
                 // This locks the row, so nobody can claim the run until these events are in.
                 let rows = try await connection.query("""
                 UPDATE swarm_runs SET wake_at = \(run.wakeAt), question = \(question), asks = \(run.question?.person.id), asked_at = \(askedAt)
-                WHERE id = \(lease.run) AND lease_number = \(lease.number) AND lease_until > clock_timestamp() RETURNING id
+                WHERE id = \(lease.run) AND lease_number = \(lease.number) RETURNING id
                 """, logger: logger)
                 var isHeld = false
                 for try await _ in rows { isHeld = true }

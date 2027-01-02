@@ -158,13 +158,14 @@ package enum Fit {
 /// Turns older messages into a list of facts.
 ///
 /// The model only reads new messages. Code puts what it found together with the facts from before, because a small
-/// model that rewrites its own list loses some each time.
+/// model that rewrites its own list loses some each time. The prompt doesn't mention an empty list: Apple's model then
+/// gave one for a conversation full of facts.
 enum Recap {
     static let prompt = """
     This is an earlier part of a conversation. List what someone has to know to carry it on: every fact about the person and the \
     people and things in their life, every name, number, date, wish, decision and promise, and questions that nobody answered yet. \
     Write each as one short sentence that makes sense on its own, such as "The person's dog is called Rex". Leave out greetings, \
-    general knowledge, and questions that were answered. Never list what isn't known. If there is nothing, give an empty list.
+    general knowledge, and questions that were answered. Never list what isn't known.
     """
 
     static let name = "recap"
