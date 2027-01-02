@@ -154,7 +154,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents why <run> [event or tool]` | Only what led to the end, to one event, or to each use of a tool |
 | `swift run agents show <run>` | Everything that happened |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
-| `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off |
+| `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off, from 30 seconds after the cut |
 | `swift run agents mcp` | The same, as MCP tools |
 
 To fix a bad run: `why`, edit, `check`, `replay`, then add a test with the same replies.

@@ -40,7 +40,7 @@ public struct Commands: Sendable {
         "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
         "answer <question> yes|no [--person id]": "Answer a question and carry on",
-        "unfinished": "Runs that were cut off or paused, and can be carried on now",
+        "unfinished": "Runs that were cut off or paused, and can be carried on now. A run shows up here 30 seconds after it was cut off",
         "resume <run>": "Carry on with a run that was cut off or paused",
         "retry <run>": "Try a failed run again from the step that failed",
         "replay <run> [agent]": "What the agent, as it is written now, would have done in that run",
