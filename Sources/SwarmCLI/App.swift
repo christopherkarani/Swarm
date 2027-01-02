@@ -321,7 +321,8 @@ let commandModel = """
 import SwarmApple
 let model: any Model = OnDevice()
 #else
-let model: any Model = Claude(apiKey: ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "")
+// What the phone keeps to itself stays on this machine too. This is for a model in Ollama, and `--scripted` needs none.
+let model: any Model = OpenAICompatible(url: URL(string: "http://localhost:11434/v1/chat/completions")!, model: "qwen3")
 #endif
 
 """

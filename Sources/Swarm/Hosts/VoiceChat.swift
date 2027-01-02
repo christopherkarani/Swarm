@@ -110,8 +110,9 @@ public actor VoiceChat {
         let task = Task {
             await begin(send)
             do {
+                let hearing = try await ears.listen()
                 send.yield(.listening)
-                for try await heard in try await ears.listen() { await take(heard) }
+                for try await heard in hearing { await take(heard) }
                 send.finish()
             } catch is CancellationError {
                 send.finish()
@@ -154,6 +155,8 @@ public actor VoiceChat {
             send?.yield(.hearing(text))
         case .all(let text):
             defer { suspect = false }
+            // The sentence that a command cut off may be heard only after the command.
+            if Date().timeIntervalSince(silentSince) < echo { suspect = true }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isEcho(text) else { return }
             await interrupt()
             let plain = Self.list(text).joined(separator: " ")

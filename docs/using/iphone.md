@@ -31,7 +31,7 @@ RunStatus(letter) { count in Text("Found \(count) dates") }   // Progress with a
     .task { letter.carryOn() }                                 // What was open when the app last closed.
 ```
 
-`letter.phase` is there for a screen of your own (`.declined` after a no, `.failed(why)` after a mistake), with `letter.answer(.yes)` and `letter.stop()`. `QuestionCard(question)`
+`letter.phase` is there for a screen of your own (`.declined` after a no, `.failed(why)` after a mistake), with `letter.answer(.yes)`, `letter.stop()` and `letter.reset()`, which clears the result. `QuestionCard(question)`
 lists exactly what the agent wants to do.
 
 A finished run keeps what it was given. Delete old ones with `try await world.clearRuns(endedBefore: monthAgo)`. To never do the
@@ -53,11 +53,11 @@ func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesD
 - Changes are listed on the system's own card, and nothing is made before a yes.
 - Progress shows while it works, and the person can stop it. Stopped or cut off, the run is saved. Starting the same thing
   again within a day carries it on, with what it had read before. If that can be out of date, such as numbers that the person edits,
-  put what makes it different into the input, such as `revision: book.revision`.
+  put what makes it different into the input, such as `revision: book.revision`, and fill that in yourself in the App Intent.
 - Apple reads titles and phrases when the app is built: they have to be fixed text. `check` says so when an agent takes or
   gives something else than its intent.
 - On a locked iPhone the person unlocks it first. An agent without private data can have `.alwaysAllowed`.
-  Private files of your own need `.completeFileProtection` when you write them.
+  Private files of your own need `.completeFileProtection` when you write them. Saved runs can be read from the first unlock on, as is usual on iOS.
 - Agents that take text, numbers, dates, links, a choice, a picture, or a record of those can be written by `intents`.
   Others are left out with a comment. A list of pictures or a sound file needs an intent of your own.
 
@@ -81,6 +81,8 @@ world.providing(searchNotes) { try await notes.search($0) }
 ```
 
 Spotlight finds by words, on the device, and not yet by meaning, so tell the model to try other words. What you add also shows in the phone's own search.
+
+`try await AppleEars.words(in: file)` writes down a recording, such as a voice memo, on the device.
 
 ## Check it on a real iPhone
 

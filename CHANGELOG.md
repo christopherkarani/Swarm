@@ -36,6 +36,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - `World.clearRuns(endedBefore:)` deletes old runs, `Model.failingAtOnce()` lets `attempt` go on without a model that is away, and `Failure.saidNo` tells a no from a mistake.
 - `VoiceChat.say` speaks by itself, such as for a timer, and `AppleEars.words(in:)` writes down a recording.
 - `Chat.clear` deletes one chat with its runs, and `World.forget` says whether an open answer still holds the fact.
+- `LiveRun.reset` clears a result from the screen.
 - `World.requiring` looks at a change before anyone is asked about it. A bot's owner hears when a change they agreed to failed.
 - `World.startOnce` carries on with the run that is still open for the same input.
 - `afterCrash: .sendAgain` for changes that do no harm twice.

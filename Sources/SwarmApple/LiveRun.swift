@@ -85,6 +85,14 @@ import SwiftUI
         }
     }
 
+    /// Clears the result from the screen.
+    public func reset() {
+        guard !isBusy else { return }
+        phase = .idle
+        steps = 0
+        run = nil
+    }
+
     /// Saves the run where it is.
     public func stop() { signal.stop("Stopped", within: 3) }
 
@@ -149,14 +157,15 @@ public struct RunStatus<Input: Generable, Output: Generable, Result: View>: View
                 ProgressView()
                 Text(what)
                 Spacer()
-                Button("Stop", role: .cancel) { run.stop() }
+                // In a List, a row's plain buttons are all pressed together.
+                Button("Stop", role: .cancel) { run.stop() }.buttonStyle(.borderless)
             }
         case .asking(let question): QuestionCard(question) { run.answer($0) }
         case .paused(let why):
             HStack {
                 Text(why)
                 Spacer()
-                Button("Go on") { run.carryOn() }
+                Button("Go on") { run.carryOn() }.buttonStyle(.borderless)
             }
         case .done(let output): result(output)
         case .declined: Label("OK, I won't do that.", systemImage: "hand.raised")
@@ -191,7 +200,7 @@ public struct QuestionCard: View {
             }
             if let answer {
                 HStack {
-                    Button(isLost ? "No, it didn't" : "Don't", role: .cancel) { answer(.no) }
+                    Button(isLost ? "No, it didn't" : "Don't", role: .cancel) { answer(.no) }.buttonStyle(.bordered)
                     Button(isLost ? "Yes, it did" : "Do it") { answer(.yes) }.buttonStyle(.borderedProminent)
                 }
             }

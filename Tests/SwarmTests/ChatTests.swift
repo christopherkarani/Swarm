@@ -356,6 +356,13 @@ private let payer = #Agent("payer") { (cents: Int) in
         #expect(try await world.resume(run).output == 5)
     }
 
+    @Test func aReturnedNilIsAnOutput() async throws {
+        let agent = #Agent("finder") { (text: String) in return try await ask("Find it.", about: text, as: String?.self) }
+        let run = try await World("test", models: [.standard: Scripted([.value(.null)])]).start(agent, "Hi")
+        #expect(run.status == .done)
+        #expect(run.output == .some(.none))
+    }
+
     @Test func aScriptedModelCanCostSomething() async throws {
         let agent = #Agent("plain") { (message: Message) in return try await reply("Answer.", to: message, atMost: 8) }
         let world = World("test", models: [.standard: Scripted(dollarsPerReply: 8) { _ in .answer("Hi") }]).limiting(dollarsPerMonth: 15)

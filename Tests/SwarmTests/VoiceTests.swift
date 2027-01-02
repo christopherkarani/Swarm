@@ -70,6 +70,20 @@ private let long = "One two three four. Five six seven eight. Nine ten eleven tw
         }
     }
 
+    /// The command is heard first, and then the sentence that it cut off.
+    @Test(.timeLimit(.minutes(1))) func theSentenceThatACommandCutOffIsNotAMessage() async throws {
+        person.hearsItself()
+        try await talking(world(answers)) { chat in
+            person.says("something long")
+            try await person.waits(for: "three")
+            person.says("stop")
+            try await person.waits(for: "You said stop.")
+            try await Task.sleep(for: .milliseconds(300))
+            let said = try await chat.lines().compactMap { if case .person(let message) = $0.fact { message.text } else { nil } }
+            #expect(said == ["something long", "stop"])
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func hearsACommandThatItIsSayingItself() async throws {
         try await talking(world { request in
             request.about?["text"]?.text == "start" ? .answer("Next, stir the soup for a while until it is thick and brown.") : answers(request)

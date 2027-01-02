@@ -223,9 +223,11 @@ public struct Run<Output: Generable>: Sendable, Identifiable {
     public var question: Question? { saved.question }
     public var events: [Event] { saved.events }
 
+    /// What the agent returned, once it is done. An agent that may return nil then gives `.some(nil)`, so look at ``status`` there.
     public var output: Output? {
         guard case .finished(let value)? = saved.events.last?.fact else { return nil }
-        return try? value.decoded()
+        // Without the type it would be read as an `Output?`, and a returned nil would look like no output.
+        return try? value.decoded(as: Output.self)
     }
 
     public var failure: Failure? {
