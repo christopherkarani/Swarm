@@ -48,6 +48,9 @@ public struct Bots: Sendable {
     private let worker: Worker
     private let logger: Logger
     private let leaseSeconds: Double
+    private let phone: Phone?
+    private let port: Int
+    private let listeningOn: @Sendable (Int) -> Void
 
     /// - Parameters:
     ///   - messengers: One of each service.
@@ -56,21 +59,29 @@ public struct Bots: Sendable {
     ///   - owner: Such as `telegram:1001`. Is asked about every change, unless `World.asking` names someone for it.
     ///     Use `.asking(tool, of: .whoeverAsks)` for changes that customers decide themselves. Without an owner, each person
     ///     decides about their own.
+    ///   - phone: Also answers calls.
     ///   - listening: Writes down voice notes.
+    ///   - port: Where calls from ``WhatsApp`` and for ``Phone`` arrive, as plain HTTP. Put something in front of it that
+    ///     speaks HTTPS. `/health` there says that the bot runs.
     ///
     /// Without `World.limiting`, a person may send 50 messages a day, and all answers may cost 20 dollars a month
     /// if the models have a price.
     public init(
         _ world: World, on messengers: [any Messenger], agent: Agent<Message, String>, others: [any AnyAgent] = [], owner: Person? = nil,
-        words: Words = Words(), listening: Listening? = nil, logger: Logger = Logger(label: "swarm.bots")
+        phone: Phone? = nil, words: Words = Words(), listening: Listening? = nil, port: Int = 8080, logger: Logger = Logger(label: "swarm.bots")
     ) {
-        self.init(world, on: messengers, agent: agent, others: others, owner: owner, words: words, listening: listening, logger: logger, leaseSeconds: 12, checkingEvery: 0.5)
+        self.init(world, on: messengers, agent: agent, others: others, owner: owner, phone: phone, words: words, listening: listening, port: port, logger: logger, leaseSeconds: 12, checkingEvery: 0.5)
     }
 
     package init(
         _ world: World, on messengers: [any Messenger], agent: Agent<Message, String>, others: [any AnyAgent] = [], owner: Person? = nil,
-        words: Words = Words(), listening: Listening? = nil, logger: Logger = Logger(label: "swarm.bots"), leaseSeconds: Double, checkingEvery: Double
+        phone: Phone? = nil, words: Words = Words(), listening: Listening? = nil, port: Int = 8080, logger: Logger = Logger(label: "swarm.bots"), leaseSeconds: Double,
+        checkingEvery: Double, listeningOn: @escaping @Sendable (Int) -> Void = { _ in }
     ) {
+        self.phone = phone
+        self.port = port
+        self.listeningOn = listeningOn
+        let messengers = messengers + (phone == nil ? [] : [PhoneChats()])
         var world = world
         if let owner { world = world.askingUnlessSaid(owner) }
         world.limits.messagesPerDay = world.limits.messagesPerDay ?? 50
@@ -98,6 +109,7 @@ public struct Bots: Sendable {
         if !problems.isEmpty { throw Problems(problems) }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for messenger in messengers.values { group.addTask { try await connect(messenger) } }
+            if phone != nil || messengers.values.contains(where: { $0 is any WebMessenger }) { group.addTask { try await serve() } }
             group.addTask { try await worker.run(); throw CancellationError() }
             do { try await group.next() } catch {
                 worker.stop()
@@ -111,6 +123,76 @@ public struct Bots: Sendable {
     private static func split(_ chat: String) -> (String, String)? {
         guard let colon = chat.firstIndex(of: ":") else { return nil }
         return (String(chat[..<colon]), String(chat[chat.index(after: colon)...]))
+    }
+
+    /// Every process takes calls. Saving the same message twice is harmless.
+    private func serve() async throws {
+        let (calls, begin) = AsyncStream.makeStream(of: (@Sendable () async -> Void).self)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await withDiscardingTaskGroup { group in for await call in calls { group.addTask { await call() } } } }
+            group.addTask {
+                try await WebServer(port: port, logger: logger) { request in await answer(request) { begin.yield($0) } }.run(ready: listeningOn)
+            }
+            defer { group.cancelAll() }
+            try await group.next()
+        }
+    }
+
+    private func answer(_ request: WebRequest, _ background: @escaping @Sendable (@escaping @Sendable () async -> Void) -> Void) async -> WebReply {
+        if request.path == "/health" { return WebReply(200, "ok") }
+        if request.path == "/phone", let phone { return await phone.answer(request, world, agent, logger, background) }
+        guard let messenger = messengers.values.lazy.compactMap({ $0 as? any WebMessenger }).first(where: { $0.path == request.path }) else { return WebReply(404) }
+        return await messenger.answer(request) { arrival in
+            // The service waits only some seconds, and sends it again.
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask { try await take(arrival, from: messenger) }
+                group.addTask { try await Task.sleep(for: .seconds(20)); throw NotDelivered.later(1, "too slow") }
+                defer { group.cancelAll() }
+                try await group.next()
+            }
+        }
+    }
+
+    // MARK: Who can be written to
+
+    /// Which two hours, counted from 1970. Totals can be added to by several processes at once, and a time couldn't.
+    private func wroteKey(_ messenger: any Messenger, _ chat: String, _ ago: Int) -> String {
+        "wrote \(Self.mark("\(messenger.name):\(chat)")) \(Int(world.now().timeIntervalSince1970 / 7200) - ago)"
+    }
+
+    private func unasked(_ messenger: any Messenger, _ chat: String, adding: Double = 0) async throws -> Double {
+        try await world.chats.count("unasked \(Self.mark("\(messenger.name):\(chat)"))", adding: adding)
+    }
+
+    /// Up to two hours too careful, as the message still has to get there.
+    private func canWrite(_ messenger: any Messenger, _ chat: String) async throws -> Bool {
+        guard let hours = (messenger as? any WebMessenger)?.hours else { return true }
+        for ago in 0 ..< max(Int(hours / 2), 1) where try await world.chats.count(wroteKey(messenger, chat, ago), adding: 0) > 0 { return true }
+        return false
+    }
+
+    /// Notes that someone wrote. Questions that came while they couldn't be written to are asked now.
+    private func wrote(_ messenger: any Messenger, _ chat: String, _ person: Person) async throws {
+        guard messenger is any WebMessenger else { return }
+        _ = try await world.chats.count(wroteKey(messenger, chat, 0), adding: 1)
+        let waiting = try await unasked(messenger, chat)
+        guard waiting > 0 else { return }
+        try await askAgain(messenger, chat, person)
+        _ = try await unasked(messenger, chat, adding: -waiting)
+    }
+
+    /// Asks someone to write first.
+    private func knock(_ messenger: any Messenger, _ chat: String) async throws {
+        if try await (messenger as? any WebMessenger)?.knock(chat) != true {
+            logger.warning("Someone didn't write for a day, so \(messenger.name) takes no message for them until they do. Set a template")
+        }
+    }
+
+    private func askAgain(_ messenger: any Messenger, _ chat: String, _ person: Person) async throws {
+        for question in try await world.questions(for: person, limit: 10) {
+            let from = try await world.store.load(question.run)?.chat?.chat, state = if let from { try await world.chats.chat(from) } else { ChatState?.none }
+            try await messenger.send(text(question, state.flatMap { $0.person == person ? nil : $0.name ?? $0.person.id }), to: chat, buttons: buttons(question, state))
+        }
     }
 
     /// Only one process talks to a service at a time. The others take over when it is gone.
@@ -161,8 +243,10 @@ public struct Bots: Sendable {
         let person = Person("\(messenger.name):\(message.person)"), chat = "\(messenger.name):\(message.chat)"
         func say(_ text: String, _ buttons: [[Button]] = []) async throws { try await messenger.send(text, to: message.chat, buttons: buttons) }
 
+        try await wrote(messenger, message.chat, person)
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch text.lowercased() {
+        case "/questions": return try await askAgain(messenger, message.chat, person)
         case "/start": return try await say(words.hello)
         // What to write as `owner:`.
         case "/id": return try await say("\(person)")
@@ -216,6 +300,7 @@ public struct Bots: Sendable {
     private func take(_ press: Press, from messenger: any Messenger) async throws {
         let person = Person("\(messenger.name):\(press.person)"), chat = "\(messenger.name):\(press.chat)"
         let parts = press.data.split(separator: " ").map(String.init)
+        try await wrote(messenger, press.chat, person)
         func settle(_ text: String) async { await messenger.settle(press, showing: text) }
         switch parts.first {
         case "delete":
@@ -328,6 +413,14 @@ public struct Bots: Sendable {
 
     private func deliver(_ line: ChatLine, of chat: ChatState, to place: String, on messenger: any Messenger) async throws {
         switch line.fact {
+        case .agent, .failed, .staff:
+            guard try await !canWrite(messenger, place) else { break }
+            // It waits until they write.
+            if try await world.chats.count("knocked \(Self.mark(chat.id)) \(line.number)", adding: 1) == 1 { try await knock(messenger, place) }
+            throw NotDelivered.later(5, "the person has to write first")
+        default: break
+        }
+        switch line.fact {
         case .agent(let text, _):
             await messenger.preview(nil, in: place, turn: 0)
             try await messenger.send(text, to: place, buttons: [])
@@ -345,12 +438,23 @@ public struct Bots: Sendable {
             guard let (service, theirs) = Self.split(question.person.id), let messenger = messengers[service] else {
                 return logger.warning("Nobody can be asked: \(question.person) isn't on a service this bot has")
             }
-            let isLost = question.kind == .didItHappen, mark = Self.mark(question.id)
-            var buttons = [[Button(label: isLost ? words.didHappen : words.yes, data: "yes \(mark)"), Button(label: isLost ? words.didNot : words.no, data: "no \(mark)")]]
-            if !isOwn, question.person == owner, service == chat.service { buttons.append([Button(label: words.takeOver, data: "take \(Self.mark(chat.id))")]) }
-            try await messenger.send(text(question, isOwn ? nil : chat.name ?? chat.person.id), to: theirs, buttons: buttons)
+            // Noted before looking, so that it isn't missed if they write at this very moment.
+            let isWeb = messenger is any WebMessenger
+            if isWeb { _ = try await unasked(messenger, theirs, adding: 1) }
+            guard try await canWrite(messenger, theirs) else { return try await knock(messenger, theirs) }
+            if isWeb { _ = try await unasked(messenger, theirs, adding: -1) }
+            try await messenger.send(text(question, isOwn ? nil : chat.name ?? chat.person.id), to: theirs, buttons: buttons(question, chat))
         default: break
         }
+    }
+
+    private func buttons(_ question: Question, _ chat: ChatState?) -> [[Button]] {
+        let isLost = question.kind == .didItHappen, mark = Self.mark(question.id)
+        var buttons = [[Button(label: isLost ? words.didHappen : words.yes, data: "yes \(mark)"), Button(label: isLost ? words.didNot : words.no, data: "no \(mark)")]]
+        if let chat, question.person != chat.person, question.person == owner, Self.split(question.person.id)?.0 == chat.service {
+            buttons.append([Button(label: words.takeOver, data: "take \(Self.mark(chat.id))")])
+        }
+        return buttons
     }
 
     private func text(_ question: Question, _ name: String?) -> String {

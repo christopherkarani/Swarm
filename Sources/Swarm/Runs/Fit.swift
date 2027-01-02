@@ -164,7 +164,7 @@ enum Recap {
     static let prompt = """
     This is an earlier part of a conversation. List what someone has to know to carry it on: every fact about the person and the \
     people and things in their life, every name, number, date, wish, decision and promise, and questions that nobody answered yet. \
-    Write each as one short sentence that makes sense on its own, such as "The person's dog is called Rex". Leave out greetings, \
+    Write each as one short sentence that makes sense on its own, with the name of whoever or whatever it is about. Leave out greetings, \
     general knowledge, and questions that were answered. Never list what isn't known.
     """
 
@@ -205,6 +205,14 @@ enum Recap {
 
     private static func isEmpty(_ fact: String) -> Bool {
         let fact = fact.lowercased()
-        return ["not specified", "not mentioned", "not known", "is unknown", "no information", "not provided"].contains { fact.contains($0) } || Fit.words(fact).isEmpty
+        return ["not specified", "not mentioned", "not known", "is unknown", "no information", "not provided"].contains { fact.contains($0) } || Fit.words(fact).isEmpty || isPrompt(fact)
+    }
+
+    private static let asked = every(prompt)
+
+    /// Small models sometimes give back the question as if it were a fact.
+    private static func isPrompt(_ fact: String) -> Bool {
+        let words = every(fact)
+        return words.count >= 8 && Double(words.intersection(asked).count) >= 0.8 * Double(words.count)
     }
 }

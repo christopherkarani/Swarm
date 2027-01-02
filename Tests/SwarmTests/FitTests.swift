@@ -76,7 +76,7 @@ private func memory(_ holds: Int) -> Scripted {
     @Test func factsArePutTogetherByCode() {
         let known = ["The person's train pass runs out on 30 March.", "The person's dog is called Rex."]
         let long = (1...6).map { "The person's friend number \($0) lives in town\($0)" }.joined(separator: ". ")
-        let facts = Recap.joined(known, ["The person's gym pass runs out on 30 March.", "The person's age is not specified.", "The person's dog is called Rex", long])
+        let facts = Recap.joined(known, ["The person's gym pass runs out on 30 March.", "The person's age is not specified.", "The person has a question about every fact about the person and the people and things in their life", "The person's dog is called Rex", long])
         #expect(facts.count == 9)
         #expect(facts.contains("The person's friend number 6 lives in town6."))
         #expect(facts.filter { $0.contains("Rex") }.count == 1)

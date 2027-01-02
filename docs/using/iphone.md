@@ -64,7 +64,7 @@ try await notes.add(Found(id: "42", title: "Boiler", text: "Serviced in May by K
 world.providing(searchNotes) { try await notes.search($0) }
 ```
 
-Spotlight finds by words and by meaning, on the device. What you add also shows in the phone's own search.
+Spotlight finds by words, on the device, and not yet by meaning, so tell the model to try other words. What you add also shows in the phone's own search.
 
 ## Check it on a real iPhone
 

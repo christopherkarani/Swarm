@@ -195,7 +195,7 @@ instructions and tools take too much of that. Swarm shortens old tool results by
 `swift run swarm-cli new Letters --app`. See [iPhone and Mac apps](docs/using/iphone.md).
 With `--voice` the agent is talked to. See [Voice](docs/using/voice.md).
 
-A Telegram bot is `swift run swarm-cli new Shop --bot telegram`. See [Bots](docs/using/bots.md).
+A bot is `swift run swarm-cli new Shop --bot telegram` (or `whatsapp`, which also answers the phone). See [Bots](docs/using/bots.md).
 
 `FileStore(folder)` does the same for several processes on one machine. `OpenAICompatible(url:model:)` connects
 to other services and to models on your own machine.

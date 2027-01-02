@@ -3,7 +3,7 @@
 Read [USING_SWARM.md](../../USING_SWARM.md) and [chats.md](chats.md) first. A bot is a chat agent, connected to a messaging service.
 
 ```sh
-swift run swarm-cli new Shop --bot telegram
+swift run swarm-cli new Shop --bot telegram     # or whatsapp, which can also answer the phone
 ```
 
 That writes the agent, the server, a test, a Dockerfile and `compose.yaml` with Postgres. The README it writes says how to
@@ -46,6 +46,26 @@ words.hello = "Karibu! How can I help?"
 - Text in Markdown arrives formatted. Long answers arrive in parts.
 - It answers private chats. In groups it is silent.
 
+## WhatsApp
+
+```swift
+let whatsapp = WhatsApp(token: …, number: "<phone number ID>", appSecret: …, verifyToken: "<your own words>", template: (name: "news", language: "en"))
+try await Bots(world, on: [whatsapp], agent: shopHelper, owner: "whatsapp:254700000001", port: 8080).run()
+```
+
+- Meta calls your server, so it needs a domain with HTTPS. The starter's `compose.yaml` has Caddy for that.
+- **24 hours**: people can be written to only that long after their last message. Later, the template is sent, and questions and
+  answers wait until they write. Without one they wait silently, with a warning in the log. `/questions` shows open ones again.
+- Answers arrive at once when they are done, with "typing…" before. They can't be stopped, and there are at most 10 buttons.
+- People with a username may have an id such as `whatsapp:US.1349…` in place of their number.
+
+## Phone calls
+
+`Bots(…, phone: Phone(openAIKey: …, webhookSecret: …, about: "You answer the phone of a small shop."))` answers calls that your phone
+provider sends to OpenAI. OpenAI's voice talks. Questions and changes go to the same agent, in the chat `phone:<number>`. A change
+is asked of the owner in writing, and the caller hears that. A caller's number can be forged, so never let it unlock
+anything. If the process dies during a call, that call gets no more answers.
+
 ## Test it
 
 ```swift
@@ -60,7 +80,7 @@ telegram.taps("Yes", as: 1001)
 try await telegram.waits(for: "on its way", to: 555)
 ```
 
-`sends(voice:from:)` and `sends(photo:saying:from:)` send those, `fails(next: 3)` makes Telegram fail, and `repeats(next: 5)`
+WhatsApp has `WhatsAppStandIn(port:)` with the same calls. `sends(voice:from:)` and `sends(photo:saying:from:)` send those, `fails(next: 3)` makes Telegram fail, and `repeats(next: 5)`
 delivers updates again.
 
 To look into an answer: `swift run bot chats telegram:555`, then `why <run>`, and after a fix `replay <run>`.

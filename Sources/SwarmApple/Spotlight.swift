@@ -6,7 +6,7 @@ import Swarm
 /// Search over an app's own content, with Spotlight on the device.
 ///
 /// ```swift
-/// public let searchNotes = Tool<String, [Found]>("search_notes", "Searches the person's notes.", does: .reads, sends: .nowhere)
+/// public let searchNotes = Tool<String, [Found]>("search_notes", "Searches the person's notes by words. Try another word if nothing is found.", does: .reads, sends: .nowhere)
 ///
 /// let notes = Spotlight("notes")
 /// try await notes.add(Found(id: "42", title: "Boiler", text: "Serviced in May by Kim"))
@@ -54,8 +54,19 @@ public struct Spotlight: Sendable {
         try await CSSearchableIndex(name: name, protectionClass: .completeUntilFirstUserAuthentication).deleteSearchableItems(withDomainIdentifiers: [name])
     }
 
-    /// The best matches first, by words and by meaning.
+    /// The best matches first. Finds words in any form that Spotlight knows, and not yet by meaning: on macOS 27.0 a search for
+    /// "heating" doesn't find "boiler". If nothing has all the words, those with the most of them come first.
     public func search(_ text: String) async throws -> [Found] {
+        let found = try await matches(text), words = Set(text.split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 3 }.map(String.init))
+        guard found.isEmpty, words.count > 1 else { return found }
+        var hits: [String: (Found, Int)] = [:]
+        for word in words.sorted().prefix(6) {
+            for one in try await matches(word) { hits[one.id] = (one, (hits[one.id]?.1 ?? 0) + 1) }
+        }
+        return hits.values.sorted { ($1.1, $0.0.id) < ($0.1, $1.0.id) }.prefix(limit).map(\.0)
+    }
+
+    private func matches(_ text: String) async throws -> [Found] {
         let context = CSUserQueryContext()
         context.fetchAttributes = ["title", "contentDescription", "domainIdentifier"]
         context.maxResultCount = limit * 3

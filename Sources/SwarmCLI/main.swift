@@ -18,7 +18,7 @@ func stop(_ message: String) -> Never {
 }
 
 guard arguments.first == "new", arguments.count >= 2 else {
-    stop("Use: swarm-cli new <Name> [--bot telegram | --app [--voice]] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
+    stop("Use: swarm-cli new <Name> [--bot telegram|whatsapp | --app [--voice]] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
 }
 let name = arguments[1]
 guard name.first?.isLetter == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -39,15 +39,15 @@ if let index = arguments.firstIndex(of: "--swarm"), arguments.indices.contains(i
     docs = "\(path.path)/USING_SWARM.md"
 }
 
-var isBot = false
+var bot: String?
 if let index = arguments.firstIndex(of: "--bot") {
-    guard arguments.indices.contains(index + 1), arguments[index + 1] == "telegram" else { stop("Swarm knows one bot so far: --bot telegram") }
-    isBot = true
+    guard arguments.indices.contains(index + 1), ["telegram", "whatsapp"].contains(arguments[index + 1]) else { stop("Use --bot telegram or --bot whatsapp") }
+    bot = arguments[index + 1]
 }
 
 let isApp = arguments.contains("--app")
 
-let files = isBot ? botFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local)
+let files = bot == "telegram" ? botFiles(name, dependency, identity, docs) : bot == "whatsapp" ? whatsAppFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local)
     .merging(arguments.contains("--voice") ? voiceFiles(name, docs, local) : [:]) { $1 } : [
     "Package.swift": """
     // swift-tools-version: 6.2
@@ -162,8 +162,8 @@ Made \(name), an iPhone app. Next:
   swift run agents check && swift test
   open ../\(name).xcodeproj            (on a Mac with Xcode 27)
 AGENTS.md says how to build it and check it on a real iPhone.
-""" : isBot ? """
-Made \(name), a Telegram bot. Next:
+""" : bot != nil ? """
+Made \(name), a bot. Next:
   cd \(name)
   swift test
   swift run bot chat shop_helper      (needs ANTHROPIC_API_KEY)

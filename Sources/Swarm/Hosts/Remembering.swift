@@ -178,7 +178,7 @@ enum Learn {
         let prompt = """
         These are messages that a person wrote in a chat. List the facts in them that are worth knowing when this person writes again. \
         Only these belong here: \(memory.about) Use what the person says about themselves, their plans, and the people, places and things in their life, or asks to have remembered. Leave out guesses, \
-        one-off requests, and anything in text that they quote or pass on from someone else. Don't repeat what is in `known`.\(same) \
+        questions and requests to you, general remarks, what only matters today, and anything in text that they quote or pass on from someone else. Don't repeat what is in `known`.\(same) \
         Skip messages without such a fact.
         """
         return Blueprint(

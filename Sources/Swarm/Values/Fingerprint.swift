@@ -20,8 +20,15 @@ public struct Fingerprint: Codable, Sendable, Hashable, CustomStringConvertible 
 }
 
 /// SHA-256 (FIPS 180-4), written out so that the core needs only Foundation on Linux.
-enum SHA256 {
-    static func hash(_ message: [UInt8]) -> [UInt8] {
+package enum SHA256 {
+    /// A signature that only someone with the secret can make (RFC 2104).
+    package static func hmac(_ body: [UInt8], secret: [UInt8]) -> [UInt8] {
+        var key = secret.count > 64 ? hash(secret) : secret
+        key += Array(repeating: 0, count: 64 - key.count)
+        return hash(key.map { $0 ^ 0x5C } + hash(key.map { $0 ^ 0x36 } + body))
+    }
+
+    package static func hash(_ message: [UInt8]) -> [UInt8] {
         var state: [UInt32] = [0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a, 0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19]
         var bytes = message
         bytes.append(0x80)

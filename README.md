@@ -37,7 +37,7 @@ This is ordinary Swift, checked by the compiler, and then kept as data. That is 
 ```sh
 git clone -b rewrite https://github.com/christopherkarani/Swarm && cd Swarm
 swift run swarm-cli new MyAgents
-swift run swarm-cli new Shop --bot telegram     # a Telegram bot for a Linux server
+swift run swarm-cli new Shop --bot telegram     # a bot for a Linux server. Or whatsapp, with phone calls
 swift run swarm-cli new Letters --app           # an iPhone app with Shortcuts. Add --voice to talk to it
 cd MyAgents && swift run agents check && swift test
 ```
@@ -48,7 +48,7 @@ Then read [USING_SWARM.md](USING_SWARM.md). It is one page, for people and for c
 | Library | For |
 |---|---|
 | `Swarm` | Writing and running agents. Needs only Foundation |
-| `SwarmBots` | Telegram bots on a server |
+| `SwarmBots` | Telegram, WhatsApp and phone calls on a server |
 | `SwarmApple` | Apple's model on the device, Shortcuts, Spotlight and SwiftUI |
 | `SwarmTesting` | Tests with scripted models and recorded tools |
 | `SwarmServer` | Several servers sharing runs through Postgres, and clean shutdown |

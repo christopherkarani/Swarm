@@ -26,6 +26,9 @@ let package = Package(
         // Fetched only by packages that use SwarmServer.
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.27.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
+        // Fetched only by packages that use SwarmBots. PostgresNIO needs them too.
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.29.0"),
     ],
     targets: [
         .macro(name: "SwarmMacros", dependencies: [
@@ -40,12 +43,21 @@ let package = Package(
             .product(name: "PostgresNIO", package: "postgres-nio"),
             .product(name: "Logging", package: "swift-log"),
         ]),
-        .target(name: "SwarmBots", dependencies: ["Swarm", "SwarmServer", .product(name: "Logging", package: "swift-log")]),
+        .target(name: "SwarmBots", dependencies: [
+            "Swarm", "SwarmServer",
+            .product(name: "Logging", package: "swift-log"),
+            .product(name: "NIOCore", package: "swift-nio"),
+            .product(name: "NIOPosix", package: "swift-nio"),
+            .product(name: "NIOHTTP1", package: "swift-nio"),
+            .product(name: "NIOWebSocket", package: "swift-nio"),
+            .product(name: "NIOFoundationCompat", package: "swift-nio"),
+            .product(name: "NIOSSL", package: "swift-nio-ssl"),
+        ]),
         .target(name: "SwarmCommands", dependencies: ["Swarm", "SwarmTesting"]),
         .executableTarget(name: "swarm-cli", path: "Sources/SwarmCLI"),
         .testTarget(name: "SwarmTests", dependencies: ["Swarm", "SwarmTesting", "SwarmCommands"]),
         .testTarget(name: "SwarmAppleTests", dependencies: ["SwarmApple", "SwarmTesting"]),
         .testTarget(name: "SwarmServerTests", dependencies: ["Swarm", "SwarmServer", "SwarmTesting"]),
-        .testTarget(name: "SwarmBotsTests", dependencies: ["Swarm", "SwarmBots", "SwarmTesting"]),
+        .testTarget(name: "SwarmBotsTests", dependencies: ["Swarm", "SwarmBots", "SwarmTesting", .product(name: "NIOWebSocket", package: "swift-nio")]),
     ]
 )
