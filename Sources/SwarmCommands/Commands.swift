@@ -40,6 +40,8 @@ public struct Commands: Sendable {
         "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
         "answer <question> yes|no [--person id]": "Answer a question and carry on",
+        "unfinished": "Runs that were cut off or paused, and can be carried on now",
+        "resume <run>": "Carry on with a run that was cut off or paused",
         "retry <run>": "Try a failed run again from the step that failed",
         "replay <run> [agent]": "What the agent, as it is written now, would have done in that run",
         "mcp": "Offer check, run --scripted, show, why and replay to a coding agent over MCP",
@@ -95,6 +97,8 @@ public struct Commands: Sendable {
                 case .stale: throw Failure(problem: "This question was already answered, or has changed", fix: "Run `questions` to see what is open")
                 case .notAllowed: throw Failure(problem: "\(person) may not answer this", fix: "Add --person with the person the run belongs to")
                 }
+            case "unfinished": return try await (.list(world.store.ready(limit: 100).map(Value.string)), true)
+            case "resume": return try await report(world.drive(word(1, "a run id")))
             case "retry":
                 let run = try await world.retry(Run<Nothing>(load(word(1, "a run id"))))
                 return report(run.saved)

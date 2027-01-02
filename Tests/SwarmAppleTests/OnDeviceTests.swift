@@ -1,6 +1,8 @@
 #if canImport(FoundationModels)
+import CoreGraphics
 import Foundation
 import FoundationModels
+import ImageIO
 import Swarm
 @testable import SwarmApple
 import SwarmTesting
@@ -28,6 +30,35 @@ private let findPlace = Swarm.Tool<String, String>("opening_hours", "The opening
     }
 }
 
+@Suite struct DeadlineTests {
+    @Test(.timeLimit(.minutes(1))) func stopsWaitingForAModelThatNeverAnswers() async throws {
+        await #expect(throws: ModelError.self) {
+            // This ignores being cancelled, as Apple's model did.
+            try await withDeadline(0.05) { await withUnsafeContinuation { (_: UnsafeContinuation<Int, Never>) in } }
+        }
+        #expect(try await withDeadline(5) { 3 } == 3)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func stopsWhenTheTaskIsCancelled() async {
+        let task = Task { try await withDeadline(60) { await withUnsafeContinuation { (_: UnsafeContinuation<Int, Never>) in } } }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}
+
+private func picture(red: CGFloat, blue: CGFloat) throws -> Swarm.Image {
+    let context = try #require(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: red, green: 0, blue: blue, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
+    let data = NSMutableData()
+    let file = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(file, try #require(context.makeImage()), nil)
+    CGImageDestinationFinalize(file)
+    return Swarm.Image(data as Data, type: "image/png")
+}
+
+@Swarm.Generable enum Colour: String { case red, green, blue }
+
 /// Uses the real model, so answers can vary. Only run where it is available, with SWARM_TEST_APPLE=1.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SWARM_TEST_APPLE"] != nil && OnDevice().problem == nil))
 struct OnDeviceTests {
@@ -44,6 +75,13 @@ struct OnDeviceTests {
         #expect(run.failure == nil)
         #expect(run.output?.days == 3)
         #expect(run.output?.kind == .school)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func looksAtPictures() async throws {
+        let agent = #Agent("colour") { (picture: Swarm.Image) in try await ask("What colour fills this picture?", about: picture, as: Colour.self) }
+        let world = World("mac", models: [.standard: OnDevice()])
+        #expect(try await world.start(agent, picture(red: 1, blue: 0)).output == .red)
+        #expect(try await world.start(agent, picture(red: 0, blue: 1)).output == .blue)
     }
 
     @Test(.timeLimit(.minutes(2))) func usesAToolToReachAGoal() async throws {

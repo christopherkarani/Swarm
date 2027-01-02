@@ -21,11 +21,12 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - `World.check` and `World.facts`: problems, changes, reads and what leaves the device, before a run.
 - `Claude` and `OpenAICompatible` models. `Claude` lets Anthropic answer with another model when the chosen one
   declines a request. Pass `fallback: false` to turn that off.
+- `SwarmApple` with `OnDevice`, Apple's model on the device, for text, types, tools and pictures.
 - `SwarmTesting`, `SwarmCommands` (`check`, `run`, `why`, `replay`, `mcp`) and `swarm-cli new`.
 
 ### Not here yet
 
-- Apple's on-device model, Shortcuts, Siri, the approval card and Instruments.
+- Shortcuts, Siri, the approval card and Instruments.
 
 ### Removed
 

@@ -154,6 +154,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents why <run> [event or tool]` | Only what led to the end, to one event, or to each use of a tool |
 | `swift run agents show <run>` | Everything that happened |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
+| `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off |
 | `swift run agents mcp` | The same, as MCP tools |
 
 To fix a bad run: `why`, edit, `check`, `replay`, then add a test with the same replies.
@@ -179,6 +180,8 @@ try await Worker(world, agents: [schoolLetter]).run()
 A server that dies loses nothing: another one carries its runs on after 30 seconds, and a change that was under
 way is looked up or asked about. It is never just made again. A run keeps the steps it started with, so a deploy
 doesn't change runs under way.
+
+On an iPhone or Mac, `import SwarmApple` and use `OnDevice()` as a model. It is Apple's own, and nothing leaves the device.
 
 `FileStore(folder)` does the same for several processes on one machine. `OpenAICompatible(url:model:)` connects
 to other services and to models on your own machine.

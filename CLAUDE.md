@@ -18,6 +18,7 @@ Sources/
   Swarm/Runs/        Events, next(), history for `why`, replay. Pure: no clock, no files, no network
   Swarm/Hosts/       World, Driver, stores, check, stopping
   Swarm/Models/      Claude and OpenAI-compatible services, over plain HTTP
+  SwarmApple/        Apple's on-device model. Empty on Linux. Test the real one with SWARM_TEST_APPLE=1
   SwarmTesting/  SwarmServer/  SwarmCommands/  SwarmCLI/
 Tests/Mistakes/      Right and wrong code, with what the compiler has to say about it
 ```

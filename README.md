@@ -46,11 +46,12 @@ Then read [USING_SWARM.md](USING_SWARM.md). It is one page, for people and for c
 | Library | For |
 |---|---|
 | `Swarm` | Writing and running agents. Needs only Foundation |
+| `SwarmApple` | Apple's model on the device |
 | `SwarmTesting` | Tests with scripted models and recorded tools |
 | `SwarmServer` | Several servers sharing runs through Postgres, and clean shutdown |
 | `SwarmCommands` | `check`, `run`, `why`, `replay` and an MCP server for your agents |
 
-It is tested with Swift 6.4 on Linux. On Apple platforms it needs iOS 27 or macOS 27.
+It is tested with Swift 6.4 on Linux and macOS 27. On Apple platforms it needs iOS 27 or macOS 27.
 
 ## License
 

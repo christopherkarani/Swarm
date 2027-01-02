@@ -1,6 +1,7 @@
 #if canImport(FoundationModels)
 import Foundation
 import FoundationModels
+import ImageIO
 import Swarm
 
 /// Apple's model on this device. Nothing leaves it.
@@ -15,13 +16,16 @@ public struct OnDevice: Swarm.Model {
     public let reach: Reach = .nowhere
     private let model: SystemLanguageModel
     private let temperature: Double?
+    private let seconds: Double
 
     /// - Parameters:
     ///   - model: Such as `SystemLanguageModel(useCase: .contentTagging)`.
     ///   - temperature: Lower gives steadier answers. Nil leaves it to Apple.
-    public init(_ model: SystemLanguageModel = .default, temperature: Double? = nil) {
+    ///   - seconds: The longest one reply may take. After that the run is saved, and can be carried on later.
+    public init(_ model: SystemLanguageModel = .default, temperature: Double? = nil, seconds: Double = 120) {
         self.model = model
         self.temperature = temperature
+        self.seconds = seconds
     }
 
     /// Why the model can't be used now, in words for the person, or nil if it can.
@@ -41,13 +45,30 @@ public struct OnDevice: Swarm.Model {
             throw ModelError.misconfigured(problem)
         }
         let opening = Wording.opening(request)
-        guard opening.images.isEmpty else { throw ModelError.refused("OnDevice doesn't read pictures yet. Read the text with Vision in a Tool first") }
+        guard opening.images.isEmpty || model.capabilities.contains(.vision) else { throw ModelError.refused("Apple's model can't look at pictures on this device") }
+        // Apple's model has gone silent before, without an error, and then doesn't notice a cancelled task either.
+        return try await withDeadline(seconds) {
+            try await answer(request, opening.text, opening.images)
+        }
+    }
 
+    private static func attachment(_ image: Swarm.Image) throws -> Attachment<ImageAttachmentContent> {
+        guard let data = Data(base64Encoded: image.base64), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw ModelError.refused("The picture can't be read") }
+        // Photos are often stored on their side, with a note that says so.
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let turned = (properties?[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init(rawValue:))
+        return Attachment(picture, orientation: turned)
+    }
+
+    private func answer(_ request: ModelRequest, _ text: String, _ images: [Swarm.Image]) async throws -> ModelReply {
         let plan = Plan(request)
         let session = LanguageModelSession(model: model, instructions: Wording.system + plan.instructions)
         let options = GenerationOptions(temperature: temperature)
         do {
-            let prompt = plan.prompt(opening.text, request)
+            let words = plan.prompt(text, request)
+            let pictures = try images.map(Self.attachment)
+            let prompt = Prompt { words; pictures }
             guard let schema = try plan.schema() else {
                 let reply = try await session.respond(to: prompt, options: options)
                 return ModelReply(.answer(request.wants == .nothing ? .null : .string(reply.content)), model: "Apple on-device", inputTokens: reply.usage.input.totalTokenCount, outputTokens: reply.usage.output.totalTokenCount)
@@ -79,6 +100,22 @@ public struct OnDevice: Swarm.Model {
         default: return ModelError.refused("\(error)")
         }
     }
+}
+
+/// Returns what `work` gives, or throws after `seconds` even if `work` never stops.
+func withDeadline<Result: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> Result) async throws -> Result {
+    let (results, send) = AsyncThrowingStream.makeStream(of: Result.self)
+    let working = Task {
+        do { send.yield(try await work()); send.finish() } catch { send.finish(throwing: error) }
+    }
+    let clock = Task {
+        try await Task.sleep(for: .seconds(seconds))
+        send.finish(throwing: ModelError.unavailable("Apple's model didn't answer in \(Int(seconds)) seconds", retryAfter: 60))
+    }
+    defer { working.cancel(); clock.cancel() }
+    // A cancelled task ends the loop with nothing.
+    for try await result in results { return result }
+    throw CancellationError()
 }
 
 /// How one request is put to a session.

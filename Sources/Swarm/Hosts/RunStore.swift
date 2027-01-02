@@ -24,7 +24,7 @@ public enum StoreError: Error, Sendable, Hashable, CustomStringConvertible {
         switch self {
         case .alreadyExists(let id): "There is already a run called \(id)"
         case .leaseLost(let id): "Another process has taken over run \(id)"
-        case .busy(let id): "Another process is working on run \(id)"
+        case .busy(let id): "Another process is working on run \(id). If that process died, the run is free after 30 seconds"
         case .notFound(let id): "There is no run called \(id)"
         case .damaged(let what): "Saved data can't be read: \(what)"
         }

@@ -32,6 +32,16 @@ import Testing
         #expect(same["isSame"] == true)
     }
 
+    @Test func aCutOffRunCanBeFoundAndCarriedOn() async throws {
+        let agent = #Agent("quiet") { (text: String) in return text }
+        let world = World("test", models: [:])
+        let commands = Commands(world, agents: [agent])
+        let id = try await world.create(agent, "a", for: .owner)
+        #expect(await commands.perform(["unfinished"]).0 == [.string(id)])
+        #expect(await commands.perform(["resume", id]).0["output"] == "a")
+        #expect(await commands.perform(["unfinished"]).0 == [])
+    }
+
     @Test func mistakesSayWhatToDo() async {
         let (input, _) = await commands.perform(["run", "school_letter", "{}", "--scripted", script])
         #expect(input["problem"] == "`text` is missing")

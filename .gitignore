@@ -7,6 +7,9 @@ DerivedData/
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
 
+# Runs kept by the examples
+.swarm/
+
 # Git worktrees
 .worktrees/
 

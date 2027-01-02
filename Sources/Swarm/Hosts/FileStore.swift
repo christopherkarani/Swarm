@@ -108,9 +108,14 @@ public struct FileStore: RunStore {
         }
     }
 
+    /// Nothing is there until the first run is saved.
+    private func names() throws -> [String] {
+        FileManager.default.fileExists(atPath: folder.path) ? try FileManager.default.contentsOfDirectory(atPath: folder.path) : []
+    }
+
     public func ready(limit: Int) async throws -> [String] {
         let now = Date()
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") }
+        let names = try names().filter { !$0.hasPrefix(".") }
         return names.compactMap { name -> (String, Date)? in
             guard let place = try? path(name), let claim = try? read(place), claim.until <= now, let wakeAt = claim.wakeAt, wakeAt <= now else { return nil }
             return (name, wakeAt)
@@ -118,7 +123,7 @@ public struct FileStore: RunStore {
     }
 
     public func questions(for person: Person, limit: Int) async throws -> [Question] {
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") }
+        let names = try names().filter { !$0.hasPrefix(".") }
         let claims = names.compactMap { name in (try? path(name)).flatMap { try? read($0) } }.filter { $0.question?.person == person }
         return claims.sorted { ($0.askedAt ?? .distantPast) < ($1.askedAt ?? .distantPast) }.prefix(limit).compactMap(\.question)
     }
