@@ -108,7 +108,11 @@ public struct Bots: Sendable {
     /// Receives, answers and delivers until SIGTERM, SIGINT or until the task is cancelled.
     public func run() async throws {
         let problems = world.check(agent)
-        if !problems.isEmpty { throw Problems(problems) }
+        if !problems.isEmpty {
+            // Also in the log: a test that runs the bot in a task of its own would never see the error.
+            logger.error("The bot can't start: \(Problems(problems))")
+            throw Problems(problems)
+        }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for messenger in messengers.values { group.addTask { try await connect(messenger) } }
             if phone != nil || messengers.values.contains(where: { $0 is any WebMessenger }) { group.addTask { try await serve() } }
