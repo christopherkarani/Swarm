@@ -53,6 +53,7 @@ try await Worker(world, agents: [shopHelper]).run()
 
 - Every answer is a run of its own, and it keeps the conversation it was shown. `why` and `replay` work on it.
 - Messages are answered in order. Those that arrive while an answer is being made are answered together.
+- A chat can go on for years. When it gets too long for the model, Swarm shows the newest messages as they were and the older ones as a list of facts. `.small` writes those after an answer is out.
 - While a question waits for a yes, the chat goes on, and the model knows what is still open.
 - What came from a tool with `resultMayReach: .nowhere` is left out of what a cloud model sees.
 - `wait(days: 3)` also works in a chat agent. A server carries on in time. A phone carries on when the app next runs.

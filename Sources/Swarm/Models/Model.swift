@@ -9,9 +9,9 @@ public struct ModelRequest: Codable, Sendable, Hashable {
     /// What the final answer has to look like.
     public let wants: Shape
     /// The tools the model may choose from. Empty for `ask`.
-    public let tools: [Contract]
+    public internal(set) var tools: [Contract]
     /// What was already said and done for this goal.
-    public let turns: [Turn]
+    public internal(set) var turns: [Turn]
     /// True on the last reply allowed: answer now, without more tools.
     public let mustAnswer: Bool
     /// What was said before, for a reply in a chat. `prompt` then holds the instructions, and `about` the newest message.
@@ -35,13 +35,16 @@ public struct ModelRequest: Codable, Sendable, Hashable {
 /// A chat so far, as a model sees it.
 public struct Conversation: Codable, Sendable, Hashable {
     /// Oldest first.
-    public let past: [Said]
+    public internal(set) var past: [Said]
+    /// What was said before that, as facts, when it is too long to show.
+    public internal(set) var recap: [String]?
     /// What else the model should know about the person.
-    public let knowing: Value?
+    public internal(set) var knowing: Value?
     /// When this reply was asked for.
     public let startedAt: Date
 
     /// Stands for what this model may not see.
+    static let waiting = "Still waiting for a yes, so not done: "
     static let hidden = Said(.note, "Something private was said here. You can't see it.")
 }
 
@@ -90,9 +93,15 @@ public protocol Model: Sendable {
     func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply
     /// What it costs, for `World.limiting`. Nil if that isn't known.
     var price: Price? { get }
+    /// How many tokens a request and its reply may have together. Nil if it is too many to think about.
+    var holds: Int? { get }
+    /// How many tokens this request has. Left out, Swarm estimates it.
+    func tokens(in request: ModelRequest) async throws -> Int
 }
 
 extension Model {
+    public var holds: Int? { nil }
+    public func tokens(in request: ModelRequest) async throws -> Int { Fit.tokens(request) }
     public func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply { try await reply(to: request) }
     public var price: Price? { reach == .nowhere ? Price(input: 0, output: 0) : nil }
 }
@@ -114,12 +123,15 @@ public enum ModelError: Error, Sendable, CustomStringConvertible {
     case unavailable(String, retryAfter: Double? = nil)
     /// The model won't or can't answer this. The step fails.
     case refused(String)
+    /// The request has more tokens than the model takes. Swarm makes it smaller and asks again.
+    case tooLong(by: Int?)
     /// The connection is set up wrongly, such as a bad key. The run stops, and is kept.
     case misconfigured(String)
 
     public var description: String {
         switch self {
         case .unavailable(let why, _): "The model is unavailable: \(why)"
+        case .tooLong: "This is too long for the model"
         case .refused(let why): "The model refused: \(why)"
         case .misconfigured(let why): "The model connection is set up wrongly: \(why)"
         }

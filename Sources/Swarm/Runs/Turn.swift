@@ -15,6 +15,17 @@ public struct Turn: Codable, Sendable, Hashable {
     /// The newest line this turn answers.
     public let covers: Int
     public let past: [Past]
+    /// What was said before that, as facts.
+    public var recaps: [Facts]?
+    /// Where this run's input may go, when that is less than usual.
+    public var limit: Reach?
+
+    /// Facts from older lines that share a limit, up to a line.
+    public struct Facts: Codable, Sendable, Hashable {
+        public let facts: [String]
+        public let covers: Int
+        public let limit: Reach
+    }
 }
 
 /// One line of a chat, in the order it was saved. Lines are only ever added.
@@ -29,6 +40,8 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
         case asked(Question)
         /// An answer waits for a time. The chat goes on meanwhile.
         case later(Date, run: String)
+        /// The facts in the lines up to `covers` that may go to the same places as this line. Models are shown these instead.
+        case recap([String], covers: Int, run: String)
         /// There will be no answer.
         case failed(Failure, run: String)
     }
@@ -63,7 +76,7 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
     public var run: String? {
         switch fact {
         case .person: nil
-        case .agent(_, let run), .began(_, _, let run), .later(_, let run), .failed(_, let run): run
+        case .agent(_, let run), .began(_, _, let run), .later(_, let run), .failed(_, let run), .recap(_, _, let run): run
         case .asked(let question): question.run
         }
     }
@@ -83,6 +96,8 @@ public struct ChatState: Codable, Sendable, Hashable {
     /// The newest turn that began, and the newest one that ended or made way for others.
     package private(set) var turn = 0
     private var settled = 0
+    /// The newest facts for each limit.
+    package private(set) var recaps: [Turn.Facts]? = nil
 
     package init(id: String, person: Person, agent: String) {
         self.id = id
@@ -105,6 +120,8 @@ public struct ChatState: Codable, Sendable, Hashable {
         case .began(let number, let covers, _):
             turn = max(turn, number)
             covered = max(covered, covers)
+        case .recap(let facts, let covers, _):
+            recaps = (recaps ?? []).filter { $0.limit != line.limit } + [Turn.Facts(facts: facts, covers: covers, limit: line.limit)]
         default: if let number = line.turn { settled = max(settled, number) }
         }
         return line.numbered(lines)

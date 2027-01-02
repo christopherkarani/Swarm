@@ -31,6 +31,8 @@ struct History {
     /// When each wait ends, and which ones have.
     private(set) var sleeping: [String: Date] = [:]
     private(set) var woke: Set<String> = []
+    /// How many tokens the request at each step has to lose.
+    private(set) var excess: [String: Int] = [:]
 
     init(_ run: SavedRun) {
         var questions: [String: Question] = [:]
@@ -40,6 +42,7 @@ struct History {
             case .returned(_, _, change: true): changes.append(event.id)
             case .waiting(let question): questions[question.id] = question
             case .sleeping(let until): sleeping[event.step] = until
+            case .tooLong(let by, _): excess[event.step, default: 0] += max(by, 20)
             case .woke: woke.insert(event.step)
             case .retried: lastRetry = event.id
             case .answered(let answer, let id, _):

@@ -17,15 +17,18 @@ public struct OnDevice: Swarm.Model {
     private let model: SystemLanguageModel
     private let temperature: Double?
     private let seconds: Double
+    private let most: Int
 
     /// - Parameters:
     ///   - model: Such as `SystemLanguageModel(useCase: .contentTagging)`.
     ///   - temperature: Lower gives steadier answers. Nil leaves it to Apple.
     ///   - seconds: The longest one reply may take. After that the run is saved, and can be carried on later.
-    public init(_ model: SystemLanguageModel = .default, temperature: Double? = nil, seconds: Double = 120) {
+    ///   - most: Uses at most this many tokens. With 4096 you see on a new device how an agent does on an old one.
+    public init(_ model: SystemLanguageModel = .default, temperature: Double? = nil, seconds: Double = 120, holding most: Int = .max) {
         self.model = model
         self.temperature = temperature
         self.seconds = seconds
+        self.most = most
     }
 
     /// Why the model can't be used now, in words for the person, or nil if it can.
@@ -39,7 +42,21 @@ public struct OnDevice: Swarm.Model {
         }
     }
 
-    public func reply(to request: ModelRequest) async throws -> ModelReply {
+    /// 4,096 on many devices, and 8,192 on newer ones from iOS 27.2. Swarm keeps every request under it.
+    public var holds: Int? { min(most, model.contextSize) }
+
+    /// Counted by Apple's own model.
+    public func tokens(in request: ModelRequest) async throws -> Int {
+        let plan = Plan(request), opening = Wording.opening(request)
+        let prompt = try Self.prompt(plan.prompt(opening.text, request), opening.images)
+        var count = try await model.tokenCount(for: plan.before(request)) + model.tokenCount(for: prompt)
+        if let schema = try plan.schema() { count += try await model.tokenCount(for: schema) }
+        return count
+    }
+
+    public func reply(to request: ModelRequest) async throws -> ModelReply { try await reply(to: request) { _ in } }
+
+    public func reply(to request: ModelRequest, writing: @escaping @Sendable (String) -> Void) async throws -> ModelReply {
         if let problem {
             if case .unavailable(.modelNotReady) = model.availability { throw ModelError.unavailable(problem, retryAfter: 300) }
             throw ModelError.misconfigured(problem)
@@ -48,7 +65,7 @@ public struct OnDevice: Swarm.Model {
         guard opening.images.isEmpty || model.capabilities.contains(.vision) else { throw ModelError.refused("Apple's model can't look at pictures on this device") }
         // Apple's model has gone silent before, without an error, and then doesn't notice a cancelled task either.
         return try await withDeadline(seconds) {
-            try await answer(request, opening.text, opening.images)
+            try await answer(request, opening.text, opening.images, writing)
         }
     }
 
@@ -61,19 +78,26 @@ public struct OnDevice: Swarm.Model {
         return Attachment(picture, orientation: turned)
     }
 
-    private func answer(_ request: ModelRequest, _ text: String, _ images: [Swarm.Image]) async throws -> ModelReply {
+    private static func prompt(_ words: String, _ images: [Swarm.Image]) throws -> Prompt {
+        let pictures = try images.map(attachment)
+        return Prompt { words; pictures }
+    }
+
+    private func answer(_ request: ModelRequest, _ text: String, _ images: [Swarm.Image], _ writing: @Sendable (String) -> Void) async throws -> ModelReply {
         let plan = Plan(request)
-        let session = LanguageModelSession(model: model, instructions: Wording.system + plan.instructions)
+        let session = LanguageModelSession(model: model, transcript: Transcript(entries: plan.before(request)))
         let options = GenerationOptions(temperature: temperature)
         do {
-            let words = plan.prompt(text, request)
-            let pictures = try images.map(Self.attachment)
-            let prompt = Prompt { words; pictures }
+            let prompt = try Self.prompt(plan.prompt(text, request), images)
             guard let schema = try plan.schema() else {
-                let reply = try await session.respond(to: prompt, options: options)
+                let stream = session.streamResponse(to: prompt, options: options)
+                for try await part in stream { writing(part.content) }
+                let reply = try await stream.collect()
                 return ModelReply(.answer(request.wants == .nothing ? .null : .string(reply.content)), model: "Apple on-device", inputTokens: reply.usage.input.totalTokenCount, outputTokens: reply.usage.output.totalTokenCount)
             }
-            let reply = try await session.respond(to: prompt, schema: schema, options: options)
+            let stream = session.streamResponse(to: prompt, schema: schema, options: options)
+            for try await part in stream { if let words = plan.written(part.rawContent) { writing(words) } }
+            let reply = try await stream.collect()
             let value = try JSONDecoder().decode(Value.self, from: Data(reply.content.jsonString.utf8))
             return ModelReply(plan.read(value, request), model: "Apple on-device", inputTokens: reply.usage.input.totalTokenCount, outputTokens: reply.usage.output.totalTokenCount)
         } catch {
@@ -90,7 +114,7 @@ public struct OnDevice: Swarm.Model {
             case .rateLimited(let details): return ModelError.unavailable("Apple's model is busy", retryAfter: details.resetDate.map { max(1, $0.timeIntervalSinceNow) })
             case .timeout: return ModelError.unavailable("Apple's model took too long")
             case .contextSizeExceeded(let details):
-                return ModelError.refused("This is too long for Apple's model: \(details.tokenCount) tokens, and it takes \(details.contextSize). Split it with `collect`, or use a larger model")
+                return ModelError.tooLong(by: max(1, details.tokenCount - details.contextSize) + Fit.room(details.contextSize))
             case .guardrailViolation: return ModelError.refused("Apple's safety check stopped this")
             case .refusal: return ModelError.refused("Apple's model declined this")
             case .unsupportedLanguageOrLocale: return ModelError.refused("Apple's model doesn't know this language")
@@ -130,6 +154,31 @@ struct Plan {
     init(_ request: ModelRequest) {
         wants = request.wants
         tools = request.mustAnswer ? [] : request.tools
+    }
+
+    /// The instructions, and what was already said in this chat.
+    func before(_ request: ModelRequest) -> [Transcript.Entry] {
+        func text(_ text: String) -> [Transcript.Segment] { [.text(.init(content: text))] }
+        var entries: [Transcript.Entry] = [.instructions(.init(segments: text(Wording.instructions(request) + instructions), toolDefinitions: []))]
+        var person: [String] = []
+        for said in Wording.past(request) {
+            if said.who == .agent {
+                if !person.isEmpty { entries.append(.prompt(.init(segments: text(person.joined(separator: "\n\n"))))) }
+                person = []
+                entries.append(.response(.init(assetIDs: [], segments: text(said.text))))
+            } else {
+                person.append(said.text)
+            }
+        }
+        if !person.isEmpty { entries.append(.prompt(.init(segments: text(person.joined(separator: "\n\n"))))) }
+        return entries
+    }
+
+    /// The answer so far, while a form is being filled in. Nil if it isn't writing one.
+    func written(_ form: GeneratedContent) -> String? {
+        guard wants == .text, !tools.isEmpty, let form = try? JSONDecoder().decode(Value.self, from: Data(form.jsonString.utf8)),
+              form["next"]?["action"]?.text == Self.finish, case .string(let words)? = form["next"]?["answer"] else { return nil }
+        return words
     }
 
     var instructions: String {

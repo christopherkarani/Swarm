@@ -14,13 +14,15 @@ public struct OpenAICompatible: Model {
     private let transport: Transport
     private let stream: StreamTransport
     private let cost: Price?
+    public let holds: Int?
 
     /// - Parameters:
     ///   - url: The full address, ending in `/chat/completions`.
     ///   - reach: Where requests go. Left out, it is `.nowhere` for this machine and `.internet` for any other.
     ///   - usesSchema: Set to false for a service without `json_schema`. The form is then described in words.
     ///   - price: For `World.limiting`, in dollars for a million tokens.
-    public init(url: URL, model: String, apiKey: String? = nil, reach: Reach? = nil, usesSchema: Bool = true, transport: Transport? = nil, stream: StreamTransport? = nil, price: Price? = nil) {
+    ///   - holds: How many tokens the model takes, if it isn't many. Swarm then keeps every request short enough.
+    public init(url: URL, model: String, apiKey: String? = nil, reach: Reach? = nil, usesSchema: Bool = true, transport: Transport? = nil, stream: StreamTransport? = nil, price: Price? = nil, holds: Int? = nil) {
         self.url = url
         self.model = model
         self.apiKey = apiKey
@@ -29,6 +31,7 @@ public struct OpenAICompatible: Model {
         self.transport = transport ?? HTTP.session
         self.stream = stream ?? HTTP.streaming
         cost = price
+        self.holds = holds
     }
 
     public var price: Price? { cost ?? (reach == .nowhere ? Price(input: 0, output: 0) : nil) }

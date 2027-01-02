@@ -32,20 +32,24 @@ public struct Scripted: Model {
     }
 
     public let reach: Reach
+    /// How many tokens it takes. Longer requests are made shorter, as for a real model.
+    public let holds: Int?
     private let script: Script
     private let decide: (@Sendable (ModelRequest) async throws -> Reply)?
 
     /// Gives these replies in order. It stands for a cloud model. For one on the device, add `reach: .nowhere`. Steps that run together may ask in any order: decide by the
     /// request instead when that matters.
-    public init(_ replies: [Reply], reach: Reach = .internet) {
+    public init(_ replies: [Reply], reach: Reach = .internet, holds: Int? = nil) {
         self.reach = reach
+        self.holds = holds
         script = Script(replies)
         decide = nil
     }
 
     /// Decides each reply from the request.
-    public init(reach: Reach = .internet, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
+    public init(reach: Reach = .internet, holds: Int? = nil, _ decide: @escaping @Sendable (ModelRequest) async throws -> Reply) {
         self.reach = reach
+        self.holds = holds
         script = Script([])
         self.decide = decide
     }

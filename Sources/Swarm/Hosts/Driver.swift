@@ -209,6 +209,12 @@ extension World {
         let fingerprint = Fingerprint(of: original)
         var request = original
         var busy = 0
+        /// Saves how much too long this is, so that `next` makes it smaller.
+        func tooLong(_ by: Int?) -> Done { .saved(work, .tooLong(by: by ?? Fit.tokens(original) / 5, request: fingerprint)) }
+        if let holds = model.holds, let size = try? await model.tokens(in: original) {
+            let most = holds - Fit.room(holds)
+            if size > most { return tooLong(size - most) }
+        }
         while true {
             do {
                 let reply: ModelReply
@@ -231,6 +237,8 @@ extension World {
                     return .stop(.stopped("The model is unavailable: \(why)", retryAt: Date(timeIntervalSinceNow: max(wait, 60))))
                 }
                 do { try await Task.sleep(for: .seconds(wait * Double.random(in: 0.7 ... 1.3))) } catch { return .stop(.stopped("Cancelled", retryAt: nil)) }
+            } catch ModelError.tooLong(let by) {
+                return tooLong(by)
             } catch is CancellationError {
                 return .stop(.stopped("Cancelled", retryAt: nil))
             } catch ModelError.misconfigured(let why) {

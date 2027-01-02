@@ -153,6 +153,7 @@ public struct Commands: Sendable {
             "reads": .list(facts.reads.sorted().map(Value.string)),
             "own functions": .list(facts.calculates.sorted().map(Value.string)),
             "sends": .list(facts.leaves.map { ["line": .int($0.line), "by": .string($0.by), "to": .string($0.to.description), "after a yes": .bool($0.afterYes)] }),
+            "fixed prompt tokens": .int(facts.fixedTokens),
             "model replies": .string("\(facts.fewestReplies) to \(facts.mostReplies.map(String.init) ?? "as many as its lists need")"),
         ]
     }
@@ -270,6 +271,7 @@ public struct Commands: Sendable {
             case .answer(let value): fields["answered"] = value
             case .calls(let calls): fields["chose"] = .list(calls.map { ["tool": .string($0.tool), "input": $0.input] })
             }
+        case .tooLong(let by, _): fields["note"] = .string("The prompt was \(by) tokens too long, so a shorter one follows")
         case .began(let call): fields["began"] = .string(call.tool); fields["input"] = call.input
         case .returned(let value, let call, _): fields["tool"] = .string(call.tool); fields["input"] = call.input; fields["returned"] = value
         case .failed(let why, _): fields["failed"] = .string(why)

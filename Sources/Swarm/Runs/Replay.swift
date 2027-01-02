@@ -25,12 +25,14 @@ extension World {
     /// the old run, and changes are only compared.
     public func replay(_ old: SavedRun, with agent: some AnyAgent) -> Replay {
         var replies: [Fingerprint: ModelReply] = [:]
+        var tooLong: [Fingerprint: Int] = [:]
         var results: [Replay.Made: [Value]] = [:]
         var before: [Replay.Made] = []
         var outputBefore: Value?
         for event in old.events {
             switch event.fact {
             case .replied(let reply, let request): replies[request] = reply
+            case .tooLong(let by, let request): tooLong[request] = by
             case .returned(let value, let call, let isChange):
                 let made = Replay.Made(tool: call.tool, input: call.input)
                 results[made, default: []].append(value)
@@ -66,6 +68,10 @@ extension World {
                     switch item {
                     case .reply(let request, _, _, let line, _):
                         let fingerprint = Fingerprint(of: request)
+                        if let by = tooLong[fingerprint] {
+                            run.events.append(Event(id: run.events.count, step: item.step, line: line, at: old.startedAt, madeFrom: [], fact: .tooLong(by: by, request: fingerprint)))
+                            continue
+                        }
                         guard let reply = replies[fingerprint] else { return report("The old run never asked a model this: \(request.prompt)", line, nil) }
                         fact = .replied(reply, request: fingerprint)
                     case .read(let call), .change(let call), .settle(let call):

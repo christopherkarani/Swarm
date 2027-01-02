@@ -10,6 +10,8 @@ public struct Rules: Codable, Sendable, Hashable {
     var asks: [String: Person] = [:]
     /// Where each model sends what it is given.
     var models: [Role: Reach] = [:]
+    /// How many tokens each model takes, for those where that matters.
+    var holds: [Role: Int] = [:]
     /// Where the input and tool results may go, unless a tool sets its own limit.
     var mayReach: Reach = .nowhere
 

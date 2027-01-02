@@ -9,12 +9,13 @@ import Foundation
 ///   - about: The material to work on.
 ///   - type: What comes back.
 ///   - role: Which kind of model. The `World` decides which one that is.
+///   - long: `.inPieces` reads material that is too long for the model in parts. Without it the step fails.
 @discardableResult
-public func ask<Output: Generable>(_ prompt: String, about: (some Generable)? = Nothing?.none, as type: Output.Type, by role: Role = .standard) async throws -> Output { throw OnlyInAgent("ask") }
+public func ask<Output: Generable>(_ prompt: String, about: (some Generable)? = Nothing?.none, as type: Output.Type, by role: Role = .standard, long: Long? = nil) async throws -> Output { throw OnlyInAgent("ask") }
 
 /// One reply from a model, as text.
 @discardableResult
-public func ask(_ prompt: String, about: (some Generable)? = Nothing?.none, by role: Role = .standard) async throws -> String { throw OnlyInAgent("ask") }
+public func ask(_ prompt: String, about: (some Generable)? = Nothing?.none, by role: Role = .standard, long: Long? = nil) async throws -> String { throw OnlyInAgent("ask") }
 
 /// Lets a model choose which tools to use until the goal is met, for at most `atMost` replies.
 @discardableResult

@@ -104,6 +104,8 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
     public enum Fact: Codable, Sendable, Hashable {
         case started(input: Value)
         case replied(ModelReply, request: Fingerprint)
+        /// The request had this many tokens too many. A smaller one follows.
+        case tooLong(by: Int, request: Fingerprint)
         /// Saved before a change is made, so a crash can't hide it.
         case began(Call)
         case returned(Value, call: Call, change: Bool)

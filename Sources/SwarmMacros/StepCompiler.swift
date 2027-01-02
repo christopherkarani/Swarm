@@ -313,7 +313,7 @@ final class StepCompiler {
             let type = argument("as")?.trimmedDescription ?? "String.self"
             let role = argument("by")?.trimmedDescription ?? ".standard"
             if name == "ask" {
-                return ".ask(\(text), about: \(about), as: Swarm.__shape(\(type)), by: \(role), save: \(save), line: \(at))"
+                return ".ask(\(text), about: \(about), as: Swarm.__shape(\(type)), by: \(role), long: \(argument("long")?.trimmedDescription ?? "nil"), save: \(save), line: \(at))"
             }
             let tools = argument("with")?.trimmedDescription ?? "[]"
             let limit = argument("atMost")?.trimmedDescription ?? "8"

@@ -103,6 +103,8 @@ public struct Worker: Sendable {
         do {
             let run = try await world.drive(id)
             logger.debug("Run \(id) is \(run.status.rawValue)")
+            // The answer is out. Get the next one ready.
+            if run.status == .done, let chat = run.chat, chat.number > 0, signal.reason == nil { try? await world.recap(chat.chat) }
             return true
         } catch StoreError.busy, StoreError.leaseLost {
             return true // Another server has it.

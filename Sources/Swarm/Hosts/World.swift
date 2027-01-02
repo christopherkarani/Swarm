@@ -54,6 +54,7 @@ public struct World: Sendable {
         self.models = models
         self.store = store
         rules.models = models.mapValues(\.reach)
+        rules.holds = models.compactMapValues(\.holds)
         rules.mayReach = mayReach ?? models.values.reduce(into: Reach.nowhere) { $0.formUnion($1.reach) }
     }
 

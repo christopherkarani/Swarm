@@ -79,7 +79,7 @@ private struct Walk {
     }
 
     mutating func action() -> Action {
-        var locals = [run.agent.input: Tracked(value: run.input, from: [0], limit: rules.mayReach)]
+        var locals = [run.agent.input: Tracked(value: run.input, from: [0], limit: rules.mayReach.intersection(run.chat?.limit ?? .anywhere))]
         let flow = walk(run.agent.steps, "", &locals)
         if !pending.isEmpty { return .perform(pending) }
         if let cutOff { return .wait(question(.didItHappen, [cutOff], complete: true)) }
@@ -185,10 +185,9 @@ private struct Walk {
                 var inner = [agent.input: argument]
                 return finish(walk(agent.steps, "\(id)/", &inner), as: name, &locals)
             }
-        case .ask(let prompt, let about, let shape, let role, let name, let line):
+        case .ask(let prompt, let about, let shape, let role, let long, let name, let line):
             let text = try prompt.evaluate(locals), material = try about?.evaluate(locals)
-            let outcome = reply(text, material, shape, [], [], false, role, id, line)
-            return save(outcome.0.map(\.answer), as: name, &locals)
+            return save(ask(text, material, shape, role, long, id, line), as: name, &locals)
         case .pursue(let goal, let about, let tools, let limit, let shape, let role, let name, let line):
             let text = try goal.evaluate(locals), material = try about?.evaluate(locals)
             return save(pursue(text, material, shape, tools, limit, role, id, line), as: name, &locals)
@@ -345,7 +344,16 @@ private struct Walk {
             if pending.isEmpty { isPartial = true }
             return (.unknown, source)
         }
-        let request = ModelRequest(prompt: text, about: about?.value, wants: wants, tools: tools, turns: turns, mustAnswer: mustAnswer, conversation: conversation)
+        var request = ModelRequest(prompt: text, about: about?.value, wants: wants, tools: tools, turns: turns, mustAnswer: mustAnswer, conversation: conversation)
+        if var need = history.excess[id] {
+            Fit.cutResults(&request, &need)
+            Fit.dropKnown(&request, &need)
+            if let result = recap(&request, &need, &source, role, id, line) { return (result, source) }
+            Fit.dropFacts(&request, &need)
+            if need > 0 {
+                return (.failed(Failure(line: line, problem: "This is too long for the .\(role.rawValue) model\(rules.holds[role].map { ", which takes \($0) tokens" } ?? "")", fix: about == nil ? "Shorten the prompt" : "Give it less to read, add `long: .inPieces` to the `ask`, or use a larger model")), source)
+            }
+        }
         let fingerprint = Fingerprint(of: request)
         switch history.reply(at: id, to: fingerprint) {
         case .replied(let reply, let event):
@@ -369,6 +377,11 @@ private struct Walk {
         var past: [Said] = []
         // What may not go where this model is stays out of the conversation it sees.
         let reach = rules.models[role] ?? .nowhere
+        var recap: [String] = []
+        for one in run.chat?.recaps ?? [] where reach.isSubset(of: one.limit) {
+            recap += one.facts
+            source.limit.formIntersection(one.limit)
+        }
         for line in run.chat?.past ?? [] {
             if reach.isSubset(of: line.limit) {
                 past.append(line.said)
@@ -384,8 +397,70 @@ private struct Walk {
                 return .unknown
             }
         }
-        let conversation = Conversation(past: past, knowing: knowing?.value, startedAt: run.startedAt)
+        let conversation = Conversation(past: past, recap: recap.isEmpty ? nil : recap, knowing: knowing?.value, startedAt: run.startedAt)
         return pursue(source, message, .text, tools, limit, role, id, line, conversation)
+    }
+
+    /// Puts facts in place of the older messages. Returns what to do instead while those aren't known.
+    private mutating func recap(_ request: inout ModelRequest, _ need: inout Int, _ source: inout Tracked, _ role: Role, _ id: String, _ line: Int) -> Replied? {
+        guard need > 0, let conversation = request.conversation, conversation.past.count > 1 else { return nil }
+        let (old, new) = Fit.split(conversation.past, saving: need)
+        // The quick model does this, unless it may not see what was said.
+        let writer = rules.models[.small].map { $0.isSubset(of: source.limit) } == true ? Role.small : role
+        let size = max(300, (rules.holds[writer] ?? 32000) / 2)
+        var facts = conversation.recap ?? []
+        let before = Fit.tokens(Fit.written(old)) + old.count * 6
+        for (index, piece) in Fit.pieces(Fit.written(old), of: size).enumerated() {
+            let step = "\(id)~recap\(index)"
+            switch ask(source.with(.string(Recap.prompt)), source.with(.string(piece)), .list(.text), writer, nil, step, line) {
+            case .known(let value):
+                source.absorb(value)
+                if case .list(let more)? = value.value { facts += more.map(\.text) }
+            case .unknown, .blocked: return .unknown
+            // Better an answer without the older messages than none.
+            case .failed: facts.append("An earlier part of the conversation can't be shown.")
+            }
+        }
+        need -= before - facts.dropFirst(conversation.recap?.count ?? 0).map { Fit.tokens($0) + 2 }.reduce(0, +)
+        request.conversation?.past = new
+        request.conversation?.recap = facts
+        return nil
+    }
+
+    private mutating func ask(_ prompt: Tracked, _ about: Tracked?, _ wants: Shape, _ role: Role, _ long: Long?, _ id: String, _ line: Int) -> Outcome {
+        guard long == .inPieces, history.excess[id] != nil, let about, let material = about.value, let task = prompt.value?.text else {
+            return reply(prompt, about, wants, [], [], false, role, id, line).0.map(\.answer)
+        }
+        let size: Int
+        if let holds = rules.holds[role] {
+            size = max(200, (holds - Fit.room(holds) - Fit.tokens(task) - Fit.tokens(wants.schema.json) - Fit.tokens(Wording.system)) * 2 / 3)
+        } else {
+            // The service said how much of this was too much.
+            size = max(200, (Fit.tokens(material.text) - (history.excess[id] ?? 0)) * 2 / 3)
+        }
+        let pieces = Fit.pieces(material.text, of: size)
+        var isList = false
+        if case .list = wants { isList = true }
+        var found: [Value]? = []
+        var all = about
+        for (index, piece) in pieces.enumerated() {
+            let where_ = "This is part \(index + 1) of \(pieces.count) of something longer."
+            let text = isList ? "\(task)\n\n\(where_)" : "\(where_) Write down everything in this part that matters for this task, with names, numbers and dates. If nothing does, write \"Nothing\". The task: \(task)"
+            switch reply(prompt.with(.string(text)), about.with(.string(piece)), isList ? wants : .text, [], [], false, role, "\(id)~\(index)", line).0.map(\.answer) {
+            case .known(let value):
+                all.absorb(value)
+                if case .list(let items)? = value.value { found? += items } else if let one = value.value { found?.append(one) }
+            case .unknown: found = nil
+            case .failed(let failure): return .failed(failure)
+            case .blocked: return .blocked
+            }
+        }
+        guard let found else { return .unknown }
+        if isList { return .known(all.with(.list(found))) }
+        // The notes can be too long again. They are shorter every time, or this gives up.
+        let notes = found.map(\.text).joined(separator: "\n\n")
+        let isShorter = Fit.tokens(notes) < Fit.tokens(material.text) * 3 / 4
+        return ask(prompt, all.with(.string(notes)), wants, role, isShorter ? .inPieces : nil, "\(id)~all", line)
     }
 
     private mutating func pursue(
@@ -406,6 +481,10 @@ private struct Walk {
             var isWaiting = false
             for (index, call) in calls.enumerated() {
                 func answer(_ text: String, error: Bool) { results.append(.init(id: call.id, text: text, isError: error)) }
+                if call.tool == Fit.open.name {
+                    answer(Fit.opened(call.input.text, in: turns) ?? "There is no result with this number.", error: false)
+                    continue
+                }
                 guard let contract = tools.first(where: { $0.name == call.tool }) else {
                     answer("There is no tool called \(call.tool).", error: true)
                     continue
@@ -524,7 +603,7 @@ extension Step {
     var line: Int {
         switch self {
         case .set, .finish: 0
-        case .call(_, _, _, let line), .ask(_, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .reply(_, _, _, _, _, _, _, let line), .pause(_, _, let line), .when(_, _, _, let line),
+        case .call(_, _, _, let line), .ask(_, _, _, _, _, _, let line), .pursue(_, _, _, _, _, _, _, let line), .reply(_, _, _, _, _, _, _, let line), .pause(_, _, let line), .when(_, _, _, let line),
              .choose(_, _, _, let line), .each(_, _, _, let line), .collect(_, _, _, _, let line), .improve(_, _, _, _, _, let line), .attempt(_, _, _, let line), .require(_, _, let line): line
         }
     }

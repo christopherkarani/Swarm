@@ -42,11 +42,18 @@ extension Value: Hashable {
     public func hash(into hasher: inout Hasher) { hasher.combine(json) }
 }
 
+/// What to do with material that is too long for the model.
+public enum Long: String, Codable, Sendable, Hashable {
+    /// Read it in parts, and put together what each one says. A list is collected from all parts. Anything else is
+    /// answered from notes on them, so small details can get lost.
+    case inPieces
+}
+
 /// One thing an agent does. `#Agent` writes these, and nothing else can run.
 public indirect enum Step: Codable, Sendable, Hashable {
     case set(String, Expr)
     case call(Callee, Expr, save: String?, line: Int)
-    case ask(Expr, about: Expr?, as: Shape, by: Role, save: String?, line: Int)
+    case ask(Expr, about: Expr?, as: Shape, by: Role, long: Long?, save: String?, line: Int)
     case pursue(Expr, about: Expr?, with: [Contract], atMost: Int, as: Shape, by: Role, save: String?, line: Int)
     case reply(Expr, to: Expr, knowing: Expr?, with: [Contract], atMost: Int, by: Role, save: String?, line: Int)
     /// Waits for a time, or for a number of seconds.
@@ -97,6 +104,20 @@ public struct Blueprint: Codable, Sendable, Hashable {
     }
 }
 
+extension Blueprint {
+    /// The same steps, with this model for every `ask`. Only for lists of plain steps.
+    func asking(_ role: Role) -> Blueprint {
+        func change(_ step: Step) -> Step {
+            switch step {
+            case .ask(let prompt, let about, let shape, _, let long, let save, let line): .ask(prompt, about: about, as: shape, by: role, long: long, save: save, line: line)
+            case .when(let tests, let then, let otherwise, let line): .when(tests, then: then.map(change), else: otherwise.map(change), line: line)
+            default: step
+            }
+        }
+        return Blueprint(name: name, about: about, input: input, file: file, takes: takes, gives: gives, steps: steps.map(change))
+    }
+}
+
 extension Step {
     /// The step with every line number set to 0.
     var withoutLines: Step {
@@ -107,8 +128,8 @@ extension Step {
             let inner = Blueprint(name: agent.name, about: "", input: agent.input, file: "", takes: agent.takes, gives: agent.gives, steps: bare(agent.steps))
             return .call(.agent(inner), input, save: save, line: 0)
         case .call(let callee, let input, let save, _): return .call(callee, input, save: save, line: 0)
-        case .ask(let prompt, let about, let shape, let role, let save, _):
-            return .ask(prompt, about: about, as: shape, by: role, save: save, line: 0)
+        case .ask(let prompt, let about, let shape, let role, let long, let save, _):
+            return .ask(prompt, about: about, as: shape, by: role, long: long, save: save, line: 0)
         case .pursue(let goal, let about, let tools, let limit, let shape, let role, let save, _):
             return .pursue(goal, about: about, with: tools, atMost: limit, as: shape, by: role, save: save, line: 0)
         case .reply(let text, let message, let knowing, let tools, let limit, let role, let save, _):

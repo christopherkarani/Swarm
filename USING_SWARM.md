@@ -58,7 +58,7 @@ print(run.output)                         // Int?
 | Write | For |
 |---|---|
 | `let x = try await tool(input)` | One tool call. A tool takes one value, or none if its input is `Nothing` |
-| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String` |
+| `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
 | `try await reply("…", to: message, with: [a, b], atMost: 8)` | The next answer in a chat. See [Chats](docs/using/chats.md) |
 | `try await wait(days: 3)`, or `hours:`, `minutes:`, `until: date` | Pauses the run. It is saved meanwhile |
@@ -187,6 +187,8 @@ way is looked up or asked about. It is never just made again. A run keeps the st
 doesn't change runs under way.
 
 On an iPhone or Mac, `import SwarmApple` and use `OnDevice()` as a model. It is Apple's own, and nothing leaves the device.
+Older devices take 4,096 tokens in all: `OnDevice(holding: 4096)` shows how an agent does there, and `check` warns when its
+instructions and tools take too much of that. Swarm shortens old tool results by itself.
 
 `FileStore(folder)` does the same for several processes on one machine. `OpenAICompatible(url:model:)` connects
 to other services and to models on your own machine.

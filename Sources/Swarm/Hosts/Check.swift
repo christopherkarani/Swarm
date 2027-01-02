@@ -37,6 +37,8 @@ public struct Facts: Codable, Sendable, Hashable {
     public internal(set) var calculates: Set<String> = []
     /// Everything that sends information out of this app or server.
     public internal(set) var leaves: [Leaving] = []
+    /// About how many tokens the longest instructions have, with their tools. A phone's model may take 4,096 in all.
+    public internal(set) var fixedTokens = 0
     /// The fewest model replies a run needs.
     public internal(set) var fewestReplies = 0
     /// The most it can use, or nil if that depends on the length of a list.
@@ -124,9 +126,10 @@ private struct Inspector {
             var inner = [agent.input: look(input, locals, line)]
             let result = walk(agent.steps, &inner)
             if let name { locals[name] = Known(shape: agent.gives, limit: result?.limit ?? .anywhere) }
-        case .ask(let prompt, let about, let shape, let role, let name, _):
+        case .ask(let prompt, let about, let shape, let role, _, let name, _):
             let limit = material(prompt, about, locals, line)
             model(role, limit, line)
+            fit(prompt, [], shape, role, line)
             count(1, 1)
             if let name { locals[name] = Known(shape: shape, limit: limit) }
         case .pursue(let goal, let about, let tools, let most, let shape, let role, let name, _):
@@ -138,6 +141,7 @@ private struct Inspector {
             }
             for contract in tools { use(contract, limit, line) }
             model(role, limit, line)
+            fit(goal, tools, shape, role, line)
             count(1, most)
             if let name { locals[name] = Known(shape: shape, limit: limit) }
         case .reply(let instructions, let message, let knowing, let tools, let most, let role, let name, _):
@@ -149,6 +153,7 @@ private struct Inspector {
             }
             for contract in tools { use(contract, limit, line) }
             model(role, limit, line)
+            fit(instructions, tools, .text, role, line)
             count(1, most)
             if let name { locals[name] = Known(shape: .text, limit: limit) }
         case .pause(let until, let seconds, _):
@@ -278,6 +283,14 @@ private struct Inspector {
         if reach != .nowhere { leave(line, "the .\(role.rawValue) model", reach, afterYes: false) }
     }
 
+    /// What is always in the prompt has to leave room for the material, the conversation and the reply.
+    private mutating func fit(_ prompt: Expr, _ tools: [Contract], _ wants: Shape, _ role: Role, _ line: Int) {
+        let size = Fit.tokens(Wording.system) + Fit.tokens(prompt.fixedText) + tools.map(Fit.tokens).reduce(0, +) + (wants == .text || wants == .nothing ? 0 : Fit.tokens(wants.schema.json))
+        facts.fixedTokens = max(facts.fixedTokens, size)
+        guard let holds = world.rules.holds[role], size > holds * 6 / 10 else { return }
+        add(line, "The instructions and tools are about \(size) tokens, and the .\(role.rawValue) model takes \(holds) in all", "Use fewer tools here, shorter descriptions, or a larger model with `by:`")
+    }
+
     private mutating func use(_ contract: Contract, _ before: Reach, _ line: Int) {
         let limit = before.intersection(reason)
         if contract.does == .calculates {
@@ -389,6 +402,17 @@ private struct Inspector {
         }
         for field in fields where !field.shape.isOptional && !given.contains(field.name) {
             add(line, "\(name)(…) leaves out \(field.name)", "Give \(field.name) a value here. Default values don't apply inside a step")
+        }
+    }
+}
+
+extension Expr {
+    /// The text in it that is known before a run.
+    var fixedText: String {
+        switch self {
+        case .literal(let value): value.text
+        case .join(let parts), .list(let parts): parts.map(\.fixedText).joined()
+        default: ""
         }
     }
 }
