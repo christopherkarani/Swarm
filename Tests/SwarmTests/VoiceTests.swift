@@ -77,6 +77,8 @@ private let long = "One two three four. Five six seven eight. Nine ten eleven tw
             person.says("something long")
             try await person.waits(for: "three")
             person.says("stop")
+            // The microphone is late.
+            person.says("One two three four")
             try await person.waits(for: "You said stop.")
             try await Task.sleep(for: .milliseconds(300))
             let said = try await chat.lines().compactMap { if case .person(let message) = $0.fact { message.text } else { nil } }

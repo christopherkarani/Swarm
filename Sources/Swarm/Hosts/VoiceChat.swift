@@ -146,17 +146,16 @@ public actor VoiceChat {
 
     private func take(_ heard: Heard) async {
         switch heard {
-        case .began: suspect = isSpeaking || Date().timeIntervalSince(silentSince) < echo
+        case .began: suspect = mayBeEcho
         case .part(let text):
-            if isSpeaking { suspect = true }
+            if mayBeEcho { suspect = true }
             // One word could be a cough.
             guard !isEcho(text) else { return }
             if Self.list(text).count > 1, isSpeaking || turn != nil { await interrupt() }
             send?.yield(.hearing(text))
         case .all(let text):
             defer { suspect = false }
-            // The sentence that a command cut off may be heard only after the command.
-            if Date().timeIntervalSince(silentSince) < echo { suspect = true }
+            if mayBeEcho { suspect = true }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isEcho(text) else { return }
             await interrupt()
             let plain = Self.list(text).joined(separator: " ")
@@ -167,6 +166,9 @@ public actor VoiceChat {
             begin(text) { $0.send(text) }
         }
     }
+
+    /// It speaks, or did a moment ago. The sentence that a command cut off may be heard only after the command.
+    private var mayBeEcho: Bool { isSpeaking || Date().timeIntervalSince(silentSince) < echo }
 
     /// Whether this is its own voice. Only words that came while it spoke, or right after, can be.
     private func isEcho(_ text: String) -> Bool {
