@@ -85,6 +85,18 @@ public struct Chat: Sendable {
     /// Everything said so far, oldest first.
     public func lines(after number: Int = 0, limit: Int = 10000) async throws -> [ChatLine] { try await world.chats.lines(of: id, after: number, limit: limit) }
 
+    /// Ends the answer that is being made, because the person talks. Only what they heard stays.
+    func cut(heard: String) async throws {
+        guard let state = try await world.chats.chat(id), state.turn > 0 else { return }
+        if state.isBusy { world.cut(World.run(id, state.turn), to: heard) }
+    }
+
+    /// Notes that only a part of the last answer was heard.
+    func note(heard: String) async throws {
+        guard let state = try await world.chats.chat(id), state.turn > 0, !state.isBusy else { return }
+        _ = try await world.chats.add(ChatLine(id: "heard \(state.turn)", at: world.now(), limit: .nowhere, turn: state.turn, .heard(heard)), to: id)
+    }
+
     // MARK: Following
 
     private func following(_ body: @escaping @Sendable (@escaping @Sendable (Update) -> Void) async throws -> Void) -> AsyncThrowingStream<Update, any Error> {
@@ -242,6 +254,9 @@ extension World {
             default: nil
             }
         })
+        let heard = Dictionary(lines.compactMap { line in
+            if case .heard(let text) = line.fact, let turn = line.turn { (turn, text) } else { nil }
+        }) { _, last in last }
         return lines.compactMap { line in
             // Its facts stand in for it.
             if state.recaps?.contains(where: { $0.limit == line.limit && $0.covers >= line.number }) == true { return nil }
@@ -251,12 +266,14 @@ extension World {
                 guard line.number <= state.covered else { return nil }
                 let pictures = message.images.map { "(sent \($0.count == 1 ? "a picture" : "\($0.count) pictures"))" }
                 said = Said(.person, [message.text, pictures ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
-            case .agent(let text, _): said = Said(.agent, text)
+            case .agent(let text, _):
+                let part = line.turn.flatMap { heard[$0] }
+                said = Said(.agent, part.map { $0.isEmpty ? "(The person spoke before this was heard)" : "\($0)… (the person interrupted here)" } ?? text)
             case .asked(let question):
                 guard !settled.contains(question.run) else { return nil }
                 said = Said(.note, Conversation.waiting + question.changes.map { "\($0.tool) \($0.input.json)" }.joined(separator: ", "))
             case .failed: said = Said(.note, "That message got no answer, because something went wrong")
-            case .began, .later, .recap, .learned, .forgotten, .taken, .givenBack, .holding: return nil
+            case .began, .later, .recap, .learned, .forgotten, .taken, .givenBack, .holding, .heard: return nil
             case .staff(let text): said = Said(.agent, "(Written by a person in your place) \(text)")
             }
             return (line.number, Turn.Past(said: said, limit: line.limit, outside: line.outside))

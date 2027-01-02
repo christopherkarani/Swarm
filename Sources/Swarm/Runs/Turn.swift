@@ -60,6 +60,8 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
         case staff(String)
         /// In the chat of the person who took another over: the id of that chat, or nil when it was given back.
         case holding(chat: String?)
+        /// A spoken answer was cut off, and the person heard only this much of it.
+        case heard(String)
         /// There will be no answer.
         case failed(Failure, run: String)
     }
@@ -96,7 +98,7 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
     /// The run this line is about.
     public var run: String? {
         switch fact {
-        case .person, .learned, .forgotten, .taken, .givenBack, .staff, .holding: nil
+        case .person, .learned, .forgotten, .taken, .givenBack, .staff, .holding, .heard: nil
         case .agent(_, let run), .began(_, _, let run), .later(_, let run), .failed(_, let run), .recap(_, _, let run): run
         case .asked(let question): question.run
         }
@@ -171,6 +173,7 @@ public struct ChatState: Codable, Sendable, Hashable {
             // What was written meanwhile was answered by a person.
             covered = max(covered, newest)
         case .holding(let chat): holding = chat
+        case .heard: break
         case .began(let number, let covers, _):
             turn = max(turn, number)
             covered = max(covered, covers)

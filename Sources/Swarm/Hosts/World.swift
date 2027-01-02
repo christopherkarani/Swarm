@@ -279,4 +279,9 @@ public struct NotAllowed: Error, Sendable, CustomStringConvertible {
     public let person: Person
     public let question: String
     public var description: String { "\(person) may not answer question \(question)" }
+
+    package init(person: Person, question: String) {
+        self.person = person
+        self.question = question
+    }
 }

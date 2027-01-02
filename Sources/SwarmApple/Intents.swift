@@ -4,6 +4,8 @@ import Foundation
 import Swarm
 import SwiftUI
 import UniformTypeIdentifiers
+// Xcode adds this by itself. The toolchain from swift.org doesn't.
+import _AppIntents_SwiftUI
 
 extension LongRunningIntent where Self: CancellableIntent {
     /// Runs an agent from Shortcuts, Siri, Spotlight or the Action button.

@@ -5,6 +5,7 @@ import Foundation
 //     swift run swarm-cli new MyAgents
 //     swift run swarm-cli new Shop --bot telegram
 //     swift run swarm-cli new Letters --app
+//     swift run swarm-cli new Kitchen --app --voice
 //
 // Everything else (`check`, `run`, `why`, `replay`, `mcp`) runs inside that package, because only it
 // contains your agents.
@@ -17,7 +18,7 @@ func stop(_ message: String) -> Never {
 }
 
 guard arguments.first == "new", arguments.count >= 2 else {
-    stop("Use: swarm-cli new <Name> [--bot telegram | --app] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
+    stop("Use: swarm-cli new <Name> [--bot telegram | --app [--voice]] [--swarm <path to a local Swarm>]\nThen, inside the new folder: swift run agents help")
 }
 let name = arguments[1]
 guard name.first?.isLetter == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -46,7 +47,8 @@ if let index = arguments.firstIndex(of: "--bot") {
 
 let isApp = arguments.contains("--app")
 
-let files = isBot ? botFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local) : [
+let files = isBot ? botFiles(name, dependency, identity, docs) : isApp ? appFiles(name, dependency, identity, docs, local)
+    .merging(arguments.contains("--voice") ? voiceFiles(name, docs, local) : [:]) { $1 } : [
     "Package.swift": """
     // swift-tools-version: 6.2
     import PackageDescription

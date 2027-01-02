@@ -1,0 +1,296 @@
+#if canImport(Speech) && canImport(AVFAudio) && canImport(SwiftUI)
+import AVFAudio
+import Foundation
+import Speech
+import Swarm
+import SwiftUI
+
+/// Listens with Apple's speech recognition, on the device.
+///
+/// The app needs `NSMicrophoneUsageDescription` in its Info.plist.
+public final class AppleEars: Ears {
+    private let locale: Locale
+    private let pause: Double
+
+    /// - Parameters:
+    ///   - locale: The language that is spoken.
+    ///   - pause: Seconds of silence after which the person is done.
+    public init(locale: Locale = .current, pause: Double = 0.7) {
+        self.locale = locale
+        self.pause = pause
+    }
+
+    public func listen() async throws -> AsyncThrowingStream<Heard, any Error> {
+        guard await AVAudioApplication.requestRecordPermission() else { throw Failure(problem: "The microphone isn't allowed", fix: "Allow it in Settings") }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
+            throw Failure(problem: "Apple's speech recognition doesn't know \(locale.identifier) on this device")
+        }
+        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+        // The first time, the language is downloaded.
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+            throw Failure(problem: "Speech recognition isn't ready on this device")
+        }
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try session.setActive(true)
+        #endif
+        let (sound, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let microphone = try Microphone(format) { feed.yield(AnalyzerInput(buffer: $0)) }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        try await analyzer.start(inputSequence: sound)
+        try microphone.start()
+
+        let (stream, send) = AsyncThrowingStream.makeStream(of: Heard.self)
+        let utterance = Utterance()
+        let reading = Task {
+            do {
+                for try await result in transcriber.results {
+                    for heard in await utterance.take(String(result.text.characters), isFinal: result.isFinal) { send.yield(heard) }
+                }
+                send.finish()
+            } catch { send.finish(throwing: error) }
+        }
+        let waiting = Task { [pause] in
+            while !Task.isCancelled {
+                try await Task.sleep(for: .milliseconds(50))
+                switch await utterance.quiet(for: pause) {
+                case .nothing: break
+                // The words may still change. This makes Apple settle them.
+                case .settle: try? await analyzer.finalize(through: nil)
+                case .done(let text): send.yield(.all(text))
+                }
+            }
+        }
+        send.onTermination = { _ in
+            reading.cancel()
+            waiting.cancel()
+            microphone.stop()
+            feed.finish()
+            Task { await analyzer.cancelAndFinishNow() }
+        }
+        return stream
+    }
+}
+
+/// Puts the pieces of one utterance together, and notices when it is over.
+actor Utterance {
+    enum Quiet: Equatable { case nothing, settle, done(String) }
+    private var settled = "", open = ""
+    private var changed = Date()
+    private var asked = false
+
+    func take(_ text: String, isFinal: Bool, now: Date = Date()) -> [Heard] {
+        let isNew = settled.isEmpty && open.isEmpty
+        if isFinal { settled += text; open = "" } else { open = text }
+        // Settling words isn't speaking.
+        if !isFinal { changed = now; asked = false }
+        let all = (settled + open).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !all.isEmpty else { settled = ""; open = ""; return [] }
+        return (isNew ? [.began] : []) + [.part(all)]
+    }
+
+    func quiet(for pause: Double, now: Date = Date()) -> Quiet {
+        let since = now.timeIntervalSince(changed)
+        guard since >= pause, !(settled.isEmpty && open.isEmpty) else { return .nothing }
+        // It waits a second at most for the last words to settle.
+        if !open.isEmpty, since < pause + 1 {
+            defer { asked = true }
+            return asked ? .nothing : .settle
+        }
+        let all = (settled + open).trimmingCharacters(in: .whitespacesAndNewlines)
+        settled = ""
+        open = ""
+        asked = false
+        return .done(all)
+    }
+}
+
+/// The microphone, without the sound that the device itself makes, in the format speech recognition wants.
+///
+/// Unchecked because AVAudioEngine isn't Sendable. It is started and stopped once, and the tap only reads the converter.
+private final class Microphone: @unchecked Sendable {
+    private let engine = AVAudioEngine()
+
+    init(_ format: AVAudioFormat, _ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        try engine.inputNode.setVoiceProcessingEnabled(true)
+        let own = engine.inputNode.outputFormat(forBus: 0)
+        guard let converter = AVAudioConverter(from: own, to: format) else { throw Failure(problem: "This microphone can't be used") }
+        nonisolated(unsafe) let convert = converter
+        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: own) { @Sendable buffer, _ in
+            let size = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / own.sampleRate) + 16
+            guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: size) else { return }
+            nonisolated(unsafe) var input: AVAudioPCMBuffer? = buffer
+            var problem: NSError?
+            convert.convert(to: out, error: &problem) { _, status in
+                defer { input = nil }
+                status.pointee = input == nil ? .noDataNow : .haveData
+                return input
+            }
+            if problem == nil, out.frameLength > 0 { take(out) }
+        }
+        engine.prepare()
+    }
+
+    func start() throws { try engine.start() }
+    func stop() {
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+    }
+}
+
+/// Speaks with the voices of the device.
+public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
+    private struct State {
+        var done: CheckedContinuation<String, Never>?
+        var text = ""
+        var end = 0
+    }
+
+    private let state = Locked(State())
+    private let voice: String?
+    private let language: String
+    private let rate: Float
+    /// Unchecked because AVSpeechSynthesizer isn't Sendable. It is only used on the main actor.
+    nonisolated(unsafe) private let synthesizer = AVSpeechSynthesizer()
+
+    /// - Parameters:
+    ///   - voice: An `AVSpeechSynthesisVoice` identifier. Nil takes the best voice for the language.
+    ///   - rate: 0 to 1, where 0.5 is ordinary.
+    public init(locale: Locale = .current, voice: String? = nil, rate: Float = AVSpeechUtteranceDefaultSpeechRate) {
+        self.voice = voice
+        self.rate = rate
+        language = locale.identifier(.bcp47)
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    public func say(_ text: String) async throws -> String {
+        await withCheckedContinuation { continuation in
+            state.with { $0 = State(done: continuation, text: text) }
+            Task { @MainActor in
+                let utterance = AVSpeechUtterance(string: text)
+                utterance.voice = voice.flatMap(AVSpeechSynthesisVoice.init(identifier:)) ?? AVSpeechSynthesisVoice(language: language)
+                utterance.rate = rate
+                // It may have been stopped before it began.
+                if state.with({ $0.done != nil }) { synthesizer.speak(utterance) }
+            }
+        }
+    }
+
+    public func stop() {
+        finish(all: false)
+        Task { @MainActor in _ = synthesizer.stopSpeaking(at: .immediate) }
+    }
+
+    private func finish(all: Bool) {
+        let (done, heard) = state.with { state in
+            defer { state.done = nil }
+            let text = state.text as NSString
+            return (state.done, all ? state.text : text.substring(to: min(state.end, text.length)))
+        }
+        done?.resume(returning: heard)
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
+        // The word before this one was heard to its end.
+        state.with { $0.end = range.location }
+    }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finish(all: true) }
+}
+
+/// A spoken chat on a screen.
+///
+/// ```swift
+/// @State private var voice = LiveVoice(world.chat("kitchen", with: helper), yesBySpeech: [addToList])
+/// VoiceButton(voice)
+/// ```
+@Observable @MainActor public final class LiveVoice {
+    public enum Phase: Sendable, Hashable { case off, listening, hearing(String), thinking, speaking(String), problem(String) }
+    public private(set) var phase = Phase.off
+    /// Needs a tap. ``answer(_:)`` gives it.
+    public private(set) var question: Question?
+    /// Seconds from the end of a question to the first sound, for each answer.
+    public private(set) var waits: [Double] = []
+    private let make: @Sendable () -> VoiceChat
+    private var voice: VoiceChat?
+    private var task: Task<Void, Never>?
+
+    /// - Parameter yesBySpeech: Changes for which a spoken yes is enough.
+    public init(_ chat: Chat, yesBySpeech: [any AnyTool] = [], words: VoiceChat.Words = .init(), locale: Locale = .current) {
+        make = { VoiceChat(chat, ears: AppleEars(locale: locale), mouth: AppleMouth(locale: locale), yesBySpeech: yesBySpeech, words: words) }
+    }
+
+    public var isOn: Bool { task != nil }
+
+    public func start() {
+        guard task == nil else { return }
+        let voice = make()
+        self.voice = voice
+        phase = .listening
+        task = Task {
+            do {
+                for try await update in voice.start() { show(update) }
+                if case .problem = phase {} else { phase = .off }
+            } catch { phase = .problem((error as? Failure)?.description ?? "\(error)") }
+            task = nil
+            self.voice = nil
+        }
+    }
+
+    public func stop() {
+        let voice = voice
+        Task { await voice?.stop() }
+    }
+
+    public func answer(_ answer: Answer) {
+        guard let question, let voice else { return }
+        self.question = nil
+        Task { await voice.answer(question, answer) }
+    }
+
+    private func show(_ update: VoiceChat.Update) {
+        switch update {
+        case .listening: phase = .listening
+        case .hearing(let text): phase = .hearing(text)
+        case .thinking:
+            phase = .thinking
+            question = nil
+        case .speaking(let text): phase = .speaking(text)
+        case .asking(let question): self.question = question
+        case .problem(let text): phase = .problem(text)
+        case .waited(let seconds): waits.append(seconds)
+        }
+    }
+}
+
+/// Starts and ends a ``LiveVoice``, and shows what it hears, says and asks.
+public struct VoiceButton: View {
+    private let voice: LiveVoice
+    public init(_ voice: LiveVoice) { self.voice = voice }
+
+    public var body: some View {
+        VStack(spacing: 16) {
+            if let question = voice.question { QuestionCard(question) { voice.answer($0) } }
+            Text(text).multilineTextAlignment(.center).frame(minHeight: 60)
+            Button { voice.isOn ? voice.stop() : voice.start() } label: {
+                Image(systemName: voice.isOn ? "stop.fill" : "mic.fill").font(.largeTitle).padding(24)
+            }
+            .buttonStyle(.borderedProminent)
+            .clipShape(.circle)
+            .accessibilityLabel(voice.isOn ? "Stop talking" : "Talk")
+        }
+    }
+
+    private var text: String {
+        switch voice.phase {
+        case .off: ""
+        case .listening: "I'm listening"
+        case .hearing(let text), .speaking(let text), .problem(let text): text
+        case .thinking: "…"
+        }
+    }
+}
+#endif

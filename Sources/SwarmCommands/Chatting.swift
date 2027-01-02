@@ -40,6 +40,7 @@ extension Commands {
         case .asked(let question): fields["asked \(question.person)"] = .list(question.changes.map { ["tool": .string($0.tool), "input": $0.input] })
         case .learned(let covers): fields["read for facts up to line"] = .int(covers)
         case .taken(let person): fields["taken over by"] = .string(person.id)
+        case .heard(let text): fields["heard only"] = .string(text)
         case .givenBack: fields["given back to"] = "the agent"
         case .staff(let text): fields["written by a person"] = .string(text)
         case .holding(let chat): fields["answers"] = chat.map(Value.string) ?? .null

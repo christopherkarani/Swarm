@@ -28,6 +28,7 @@ Swarm written again from the start. Nothing from 0.7 carries over, and there is 
 - Every request is made to fit its model: old tool results are shortened, and older chat messages become a list of facts. `ask(…, long: .inPieces)` reads long material in parts.
 - `SwarmBots`: Telegram bots with approval buttons, answers that appear while they are written, voice notes, pictures, limits, "Delete my data", and an owner who can answer in the agent's place. `swarm-cli new Shop --bot telegram` writes one with Docker and Postgres. `TelegramStandIn` tests it without a token.
 - iPhone and Mac apps: `runAgent` in an App Intent with Apple's question card, progress and stop, `LiveRun` and `RunStatus` for SwiftUI, `Spotlight` search for agents, and `DeviceCheck` for tests on a real device. `agents intents` writes the App Intents, and `check` notices when one no longer fits. `swarm-cli new Letters --app` writes a whole app.
+- Voice: `VoiceChat` speaks each sentence as it is written, stops when the person talks and keeps only what they heard, ignores its own voice, and takes a spoken yes only for changes you list. `AppleEars`, `AppleMouth`, `LiveVoice` and `VoiceButton` on an iPhone or Mac, `VoiceStandIn` for tests, `swarm-cli new Kitchen --app --voice`.
 - `World.startOnce` carries on with the run that is still open for the same input.
 - `afterCrash: .sendAgain` for changes that do no harm twice.
 - `SwarmTesting`, `SwarmCommands` (`check`, `run`, `why`, `replay`, `mcp`) and `swarm-cli new`.

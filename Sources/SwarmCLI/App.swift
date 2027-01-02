@@ -113,20 +113,20 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         @\("main") struct \(name)App: App {
             var body: some Scene {
                 WindowGroup {
-                    LetterView().task { await DeviceCheck.runIfAsked(checks) }
+                    MainView().task { await DeviceCheck.runIfAsked(checks) }
                 }
             }
         }
 
         """,
-        "App/LetterView.swift": """
+        "App/MainView.swift": """
         import \(kit)
         import PhotosUI
         import Swarm
         import SwarmApple
         import SwiftUI
 
-        struct LetterView: View {
+        struct MainView: View {
             @State private var letter = LiveRun(schoolLetter, in: world)
             @State private var text = ""
             @State private var picked: PhotosPickerItem?
@@ -173,9 +173,12 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
             }
 
         private let calendar = Calendar()
+        /// Of this app alone, also on a Mac without a sandbox.
+        private let folder = URL.applicationSupportDirectory.appendingPathComponent("com.example.\(name.lowercased())")
         private let runs: any RunStore = {
             // Without a place to save, runs last as long as the app is open.
-            (try? FileStore(URL.applicationSupportDirectory.appendingPathComponent("runs"))) ?? MemoryStore()
+            if let files = try? FileStore(folder.appendingPathComponent("runs")) { return files }
+            return MemoryStore()
         }()
 
         private actor Calendar {
@@ -281,7 +284,7 @@ func appFiles(_ name: String, _ dependency: String, _ identity: String, _ docs: 
         `\(pages)/iphone.md`.** Each is one page. If a file isn't there yet, run `swift package resolve` in `Kit`.
 
         - `Kit/Sources/\(kit)`: the agent and its tools. Import only `Swarm`, and keep app code out.
-        - `App/World.swift`: the code behind each tool, such as the calendar. `App/LetterView.swift`: the screen.
+        - `App/World.swift`: the code behind each tool, such as the calendar. `App/MainView.swift`: the screen.
         - `App/AgentIntents.swift`: what Shortcuts, Spotlight and Siri see. A new agent: `swift run agents intents`, and take over its intent.
         - After every change, in `Kit`: `swift build`, then `swift run agents check`, then `swift test`.
         - Build the app: `xcodebuild -project \(name).xcodeproj -scheme \(name) -destination 'generic/platform=iOS Simulator' -skipMacroValidation build`
@@ -317,7 +320,7 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
             \(id(2)) = {isa = PBXGroup; children = (\(id(3)), \(id(4))); sourceTree = "<group>"; };
             \(id(3)) = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
             \(id(4)) = {isa = PBXGroup; children = (\(id(6))); name = Products; sourceTree = "<group>"; };
-            \(id(5)) = {isa = PBXNativeTarget; buildConfigurationList = \(id(9)); buildPhases = (\(id(14)), \(id(15)), \(id(16))); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (\(id(3))); name = \(name); packageProductDependencies = (\(id(22)), \(id(23)), \(id(24))); productName = \(name); productReference = \(id(6)); productType = "com.apple.product-type.application"; };
+            \(id(5)) = {isa = PBXNativeTarget; buildConfigurationList = \(id(9)); buildPhases = (\(id(14)), \(id(15)), \(id(16))); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (\(id(3))); name = \(name); packageProductDependencies = (\(id(22)), \(id(23)), \(id(24)), \(id(25))); productName = \(name); productReference = \(id(6)); productType = "com.apple.product-type.application"; };
             \(id(6)) = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = \(name).app; sourceTree = BUILT_PRODUCTS_DIR; };
             \(id(8)) = {isa = XCConfigurationList; buildConfigurations = (\(id(10)), \(id(11))); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
             \(id(9)) = {isa = XCConfigurationList; buildConfigurations = (\(id(12)), \(id(13))); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -326,16 +329,18 @@ private func project(_ name: String, _ kit: String, _ local: String?) -> String 
             \(id(12)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name))}; name = Debug; };
             \(id(13)) = {isa = XCBuildConfiguration; buildSettings = {\(settings(name))}; name = Release; };
             \(id(14)) = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-            \(id(15)) = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (\(id(17)), \(id(18)), \(id(19))); runOnlyForDeploymentPostprocessing = 0; };
+            \(id(15)) = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (\(id(17)), \(id(18)), \(id(19)), \(id(26))); runOnlyForDeploymentPostprocessing = 0; };
             \(id(16)) = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
             \(id(17)) = {isa = PBXBuildFile; productRef = \(id(22)); };
             \(id(18)) = {isa = PBXBuildFile; productRef = \(id(23)); };
             \(id(19)) = {isa = PBXBuildFile; productRef = \(id(24)); };
+            \(id(26)) = {isa = PBXBuildFile; productRef = \(id(25)); };
             \(id(20)) = {isa = XCLocalSwiftPackageReference; relativePath = Kit; };
             \(swarm)
             \(id(22)) = {isa = XCSwiftPackageProductDependency; productName = \(kit); };
             \(id(23)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = Swarm; };
             \(id(24)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = SwarmApple; };
+            \(id(25)) = {isa = XCSwiftPackageProductDependency; package = \(id(21)); productName = SwarmTesting; };
         };
         rootObject = \(id(1));
     }
@@ -349,6 +354,7 @@ private func settings(_ name: String) -> String {
     """
     CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; \
     INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "To add the dates from your letters."; \
+    INFOPLIST_KEY_NSMicrophoneUsageDescription = "To hear what you say."; \
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; \
     LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../Frameworks"); MARKETING_VERSION = 1.0; \
     PRODUCT_BUNDLE_IDENTIFIER = "com.example.\(name.lowercased())"; PRODUCT_NAME = "$(TARGET_NAME)"; \

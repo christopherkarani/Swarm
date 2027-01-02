@@ -38,7 +38,7 @@ This is ordinary Swift, checked by the compiler, and then kept as data. That is 
 git clone -b rewrite https://github.com/christopherkarani/Swarm && cd Swarm
 swift run swarm-cli new MyAgents
 swift run swarm-cli new Shop --bot telegram     # a Telegram bot for a Linux server
-swift run swarm-cli new Letters --app           # an iPhone app with Shortcuts
+swift run swarm-cli new Letters --app           # an iPhone app with Shortcuts. Add --voice to talk to it
 cd MyAgents && swift run agents check && swift test
 ```
 

@@ -193,6 +193,7 @@ On an iPhone or Mac, `import SwarmApple` and use `OnDevice()` as a model. It is 
 Older devices take 4,096 tokens in all: `OnDevice(holding: 4096)` shows how an agent does there, and `check` warns when its
 instructions and tools take too much of that. Swarm shortens old tool results by itself. An app with a screen and Shortcuts is
 `swift run swarm-cli new Letters --app`. See [iPhone and Mac apps](docs/using/iphone.md).
+With `--voice` the agent is talked to. See [Voice](docs/using/voice.md).
 
 A Telegram bot is `swift run swarm-cli new Shop --bot telegram`. See [Bots](docs/using/bots.md).
 
