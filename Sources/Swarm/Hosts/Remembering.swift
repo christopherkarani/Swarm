@@ -185,7 +185,7 @@ extension World {
         let role = rules.models[.small] == nil ? Role.standard : .small
         let lines = try await chats.lines(of: id, after: max(state.learned, state.lines - 400), limit: .max).filter { $0.number <= state.covered }
         let said = lines.compactMap { line -> (ChatLine, String)? in
-            if case .person(let message) = line.fact, !message.text.isEmpty, !Learn.isOnlyAQuestion(message.text) { (line, message.text) } else { nil }
+            if case .person(let message) = line.fact, let text = Learn.ownWords(message.text) { (line, text) } else { nil }
         }
         for (limit, lines) in Dictionary(grouping: said, by: \.0.limit) where rules.models[role]?.isSubset(of: limit) == true {
             for memory in learns {
@@ -216,6 +216,13 @@ package enum Learn {
     package static let kind = "said_as"
     /// Copying the message first is what helps the small model most to judge it.
     package static let copy = "from_message"
+
+    /// What a person says for themselves, or nil if that is nothing. A sentence in quotation marks is someone else's.
+    static func ownWords(_ text: String) -> String? {
+        let own = text.replacingOccurrences(of: #"["“”„«»](?:[^"“”„«»\s]+\s+){3,}[^"“”„«»\s]+\s*["“”„«»]"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return own.contains { $0.isLetter || $0.isNumber } && !isOnlyAQuestion(own) ? own : nil
+    }
 
     /// Whether a message is one question and nothing else. It isn't shown to the model, which takes "What does my note about
     /// Kim say?" for a fact about Kim.

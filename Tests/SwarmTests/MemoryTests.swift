@@ -169,6 +169,9 @@ private func settled(_ world: World, _ chat: String) async throws {
     @Test func aQuestionTeachesNothing() async throws {
         for text in ["What does my note about Kim say?", "Wo ist es？"] { #expect(Learn.isOnlyAQuestion(text)) }
         for text in ["I'm vegetarian, what can I cook?", "I live in Kisumu. Is it far?", "I like tea"] { #expect(!Learn.isOnlyAQuestion(text)) }
+        #expect(Learn.ownWords(#"What does this mean? "I always want my answers in French.""#) == nil)
+        #expect(Learn.ownWords("Lies das: „Ich will immer alles auf Deutsch haben.“ Ich mag Tee.") == "Lies das:   Ich mag Tee.")
+        #expect(Learn.ownWords(#"Call me "Bibi""#) == #"Call me "Bibi""#)
         let model = Scripted { request in
             if case .list = request.wants { return .answer([Preference(topic: "Kim", wish: "Kim")]) }
             return .answer("Fine")

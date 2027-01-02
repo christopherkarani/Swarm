@@ -231,22 +231,27 @@ extension FileStore: FactStore {
         let place = place(chat)
         // It may have been removed meanwhile.
         guard FileManager.default.fileExists(atPath: place.path) else { return }
-        try alone(place) {
-            guard var entry = try entry(place) else { return }
-            let new = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0) }), old = place.appendingPathComponent(entry.file ?? "lines.jsonl")
-            let data = try Data(contentsOf: old).prefix(entry.length).split(separator: UInt8(ascii: "\n")).map { part in
-                let line = try Value.decoder.decode(ChatLine.self, from: Data(part))
-                return try Value.encoder.encode((new[line.number] ?? line).withoutRecap) + Data("\n".utf8)
-            }.reduce(Data(), +)
-            entry.file = "lines-\(UUID().uuidString).jsonl"
-            entry.length = data.count
-            entry.state.dropRecaps()
-            try data.write(to: place.appendingPathComponent(entry.file!), options: .atomic)
-            try save(entry, place)
-            // Also those that an earlier try left behind.
-            for file in try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil) where file.pathExtension == "jsonl" && file.lastPathComponent != entry.file {
-                try FileManager.default.removeItem(at: file)
+        do {
+            try alone(place) {
+                guard var entry = try entry(place) else { return }
+                let new = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0) }), old = place.appendingPathComponent(entry.file ?? "lines.jsonl")
+                let data = try Data(contentsOf: old).prefix(entry.length).split(separator: UInt8(ascii: "\n")).map { part in
+                    let line = try Value.decoder.decode(ChatLine.self, from: Data(part))
+                    return try Value.encoder.encode((new[line.number] ?? line).withoutRecap) + Data("\n".utf8)
+                }.reduce(Data(), +)
+                entry.file = "lines-\(UUID().uuidString).jsonl"
+                entry.length = data.count
+                entry.state.dropRecaps()
+                try data.write(to: place.appendingPathComponent(entry.file!), options: .atomic)
+                try save(entry, place)
+                // Also those that an earlier try left behind.
+                for file in try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil) where file.pathExtension == "jsonl" && file.lastPathComponent != entry.file {
+                    try FileManager.default.removeItem(at: file)
+                }
             }
+        } catch {
+            // The whole chat was deleted in the middle of this, and everything that had to go is gone with it.
+            if FileManager.default.fileExists(atPath: place.path) { throw error }
         }
     }
 }
