@@ -5,13 +5,16 @@ struct Tracked {
     var value: Value?
     var from: Set<Int> = []
     var limit: Reach = .anywhere
+    /// Whether others had a say in it.
+    var outside = false
 
     static let unknown = Tracked(value: nil)
 
-    func with(_ value: Value?) -> Tracked { Tracked(value: value, from: from, limit: limit) }
+    func with(_ value: Value?) -> Tracked { Tracked(value: value, from: from, limit: limit, outside: outside) }
     mutating func absorb(_ other: Tracked) {
         from.formUnion(other.from)
         limit.formIntersection(other.limit)
+        outside = outside || other.outside
     }
 }
 

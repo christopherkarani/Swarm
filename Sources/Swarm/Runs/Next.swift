@@ -5,8 +5,8 @@ public enum Action: Sendable, Hashable {
     /// Model replies and reads that can happen together, or a single change.
     case perform([Work])
     case wait(Question)
-    /// `limit` is where the result may go.
-    case finish(Value, madeFrom: [Int], limit: Reach)
+    /// `limit` is where the result may go. `outside` says whether others had a say in it.
+    case finish(Value, madeFrom: [Int], limit: Reach, outside: Bool)
     case sleep(Pause, step: String, line: Int)
     case fail(Failure)
 }
@@ -91,10 +91,10 @@ private struct Walk {
         }
         if let sleep { return sleep }
         switch flow {
-        case .next: return .finish(.null, madeFrom: [], limit: .anywhere)
+        case .next: return .finish(.null, madeFrom: [], limit: .anywhere, outside: false)
         case .finished(let result):
             guard let value = result.value else { break }
-            return .finish(value, madeFrom: result.from.sorted(), limit: result.limit)
+            return .finish(value, madeFrom: result.from.sorted(), limit: result.limit, outside: result.outside)
         case .failed(let failure): return .fail(failure)
         case .blocked: break
         }
@@ -177,9 +177,11 @@ private struct Walk {
             return fail(Failure(line: line, problem: text.isEmpty ? "A requirement wasn't met" : text))
 
         case .call(let callee, let input, let name, let line):
-            let argument = try input.evaluate(locals)
+            var argument = try input.evaluate(locals)
             switch callee {
             case .tool(let contract):
+                // A whole message has pictures too, and only its words are looked for.
+                if contract.memory?.kind == .recall, let text = argument.value?["text"] { argument.value = text }
                 return save(use(contract, argument, id, line), as: name, &locals)
             case .agent(let agent):
                 var inner = [agent.input: argument]
@@ -380,12 +382,14 @@ private struct Walk {
         var recap: [String] = []
         for one in run.chat?.recaps ?? [] where reach.isSubset(of: one.limit) {
             recap += one.facts
+            if one.outside == true { source.outside = true }
             source.limit.formIntersection(one.limit)
         }
         for line in run.chat?.past ?? [] {
             if reach.isSubset(of: line.limit) {
                 past.append(line.said)
                 source.limit.formIntersection(line.limit)
+                if line.outside == true { source.outside = true }
             } else if past.last != Conversation.hidden {
                 past.append(Conversation.hidden)
             }
@@ -407,21 +411,22 @@ private struct Walk {
         let (old, new) = Fit.split(conversation.past, saving: need)
         // The quick model does this, unless it may not see what was said.
         let writer = rules.models[.small].map { $0.isSubset(of: source.limit) } == true ? Role.small : role
-        let size = max(300, (rules.holds[writer] ?? 32000) / 2)
+        let most = max(300, (rules.holds[writer] ?? 32000) / 2)
         var facts = conversation.recap ?? []
         let before = Fit.tokens(Fit.written(old)) + old.count * 6
-        for (index, piece) in Fit.pieces(Fit.written(old), of: size).enumerated() {
+        for (index, piece) in Fit.pieces(Fit.written(old), of: most).enumerated() {
             let step = "\(id)~recap\(index)"
             switch ask(source.with(.string(Recap.prompt)), source.with(.string(piece)), .list(.text), writer, nil, step, line) {
             case .known(let value):
                 source.absorb(value)
-                if case .list(let more)? = value.value { facts += more.map(\.text) }
+                if case .list(let more)? = value.value { facts = Recap.joined(facts, more.map(\.text)) }
             case .unknown, .blocked: return .unknown
             // Better an answer without the older messages than none.
             case .failed: facts.append("An earlier part of the conversation can't be shown.")
             }
         }
-        need -= before - facts.dropFirst(conversation.recap?.count ?? 0).map { Fit.tokens($0) + 2 }.reduce(0, +)
+        func size(_ facts: [String]) -> Int { facts.map { Fit.tokens($0) + 2 }.reduce(0, +) }
+        need -= before - size(facts) + size(conversation.recap ?? [])
         request.conversation?.past = new
         request.conversation?.recap = facts
         return nil
@@ -530,15 +535,16 @@ private struct Walk {
             return isOnce && pending.isEmpty ? .blocked : .unknown
         }
         let leaves = !contract.sends.isSubset(of: source.limit)
-        let call = Call(step: id, line: line, contract: contract, input: value, leaves: leaves, madeFrom: source.from.sorted())
-        var result = Tracked(value: nil, from: source.from, limit: source.limit.intersection(contract.resultMayReach ?? rules.mayReach))
+        let call = Call(step: id, line: line, contract: contract, input: value, leaves: leaves, madeFrom: source.from.sorted(), limit: source.limit, outside: source.outside)
+        var result = Tracked(value: nil, from: source.from, limit: source.limit.intersection(contract.resultMayReach ?? rules.mayReach), outside: source.outside || contract.outside == true)
 
         if leaves, !rules.needsYes(contract) { return .failed(Privacy.blocked(contract.name, contract.sends, source.limit, line)) }
         if isOnce { return change(call, contract, &result) }
         switch history.read(call, changesMade: contract.does == .calculates ? nil : changesMade) {
-        case .returned(let value, let event):
+        case .returned(let value, let event, let limit):
             result.value = value
             result.from = [event]
+            if let limit { result.limit.formIntersection(limit) }
             return .known(result)
         case .failed(let why): return .failed(Failure(line: line, problem: "\(contract.name) failed: \(why)"))
         case nil:
@@ -569,11 +575,13 @@ private struct Walk {
             return .failed(Failure(line: call.line, problem: "\(asked(about: contract.name)) said no to \(contract.name)"))
         case nil: break
         }
+        // Nothing that others wrote is remembered without a yes.
+        let needsYes = rules.needsYes(contract) || contract.memory?.kind == .remember && call.outside == true
         guard pending.isEmpty else {
             // Look ahead for one complete question, unless this one was answered and is about to run.
-            return rules.needsYes(contract) && !history.wasApproved(step: call.step) ? .unknown : .blocked
+            return needsYes && !history.wasApproved(step: call.step) ? .unknown : .blocked
         }
-        if held.isEmpty, !rules.needsYes(contract) || history.isApproved(call) {
+        if held.isEmpty, !needsYes || history.isApproved(call) {
             pending = [.change(call)]
             return .blocked
         }

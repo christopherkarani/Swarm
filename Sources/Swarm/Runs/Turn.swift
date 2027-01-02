@@ -7,6 +7,8 @@ public struct Turn: Codable, Sendable, Hashable {
     public struct Past: Codable, Sendable, Hashable {
         public let said: Said
         public let limit: Reach
+        /// Whether something outside had a say in it, such as an email.
+        public var outside: Bool?
     }
 
     public let chat: String
@@ -19,12 +21,17 @@ public struct Turn: Codable, Sendable, Hashable {
     public var recaps: [Facts]?
     /// Where this run's input may go, when that is less than usual.
     public var limit: Reach?
+    /// The lines this answers, or reads.
+    public var lines: [Int]?
+    /// Whether something outside had a say in the lines it reads.
+    public var outside: Bool?
 
     /// Facts from older lines that share a limit, up to a line.
     public struct Facts: Codable, Sendable, Hashable {
         public let facts: [String]
         public let covers: Int
         public let limit: Reach
+        public var outside: Bool?
     }
 }
 
@@ -42,6 +49,10 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
         case later(Date, run: String)
         /// The facts in the lines up to `covers` that may go to the same places as this line. Models are shown these instead.
         case recap([String], covers: Int, run: String)
+        /// The person's lines up to `covers` were read for facts to remember.
+        case learned(covers: Int)
+        /// What was here was forgotten, because the person asked for that.
+        case forgotten
         /// There will be no answer.
         case failed(Failure, run: String)
     }
@@ -55,14 +66,17 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
     public let limit: Reach
     /// The turn this ends or pauses.
     public let turn: Int?
+    /// Whether something outside had a say in it, such as an email. Nothing is remembered from it without a yes.
+    public let outside: Bool?
     public let fact: Fact
 
-    package init(id: String, number: Int = 0, at: Date, limit: Reach, turn: Int? = nil, _ fact: Fact) {
+    package init(id: String, number: Int = 0, at: Date, limit: Reach, turn: Int? = nil, outside: Bool? = nil, _ fact: Fact) {
         self.id = id
         self.number = number
         self.at = at
         self.limit = limit
         self.turn = turn
+        self.outside = outside
         self.fact = fact
     }
 
@@ -75,7 +89,7 @@ public struct ChatLine: Codable, Sendable, Hashable, Identifiable {
     /// The run this line is about.
     public var run: String? {
         switch fact {
-        case .person: nil
+        case .person, .learned, .forgotten: nil
         case .agent(_, let run), .began(_, _, let run), .later(_, let run), .failed(_, let run), .recap(_, _, let run): run
         case .asked(let question): question.run
         }
@@ -98,6 +112,15 @@ public struct ChatState: Codable, Sendable, Hashable {
     private var settled = 0
     /// The newest facts for each limit.
     package private(set) var recaps: [Turn.Facts]? = nil
+    private var read: Int?
+    /// The newest line that was read for facts.
+    package var learned: Int { read ?? 0 }
+    /// How often lines were taken out. What was read before a change isn't used after it.
+    package private(set) var rewrites: Int?
+    package mutating func dropRecaps() {
+        recaps = nil
+        rewrites = (rewrites ?? 0) + 1
+    }
 
     package init(id: String, person: Person, agent: String) {
         self.id = id
@@ -121,9 +144,18 @@ public struct ChatState: Codable, Sendable, Hashable {
             turn = max(turn, number)
             covered = max(covered, covers)
         case .recap(let facts, let covers, _):
-            recaps = (recaps ?? []).filter { $0.limit != line.limit } + [Turn.Facts(facts: facts, covers: covers, limit: line.limit)]
+            recaps = (recaps ?? []).filter { $0.limit != line.limit } + [Turn.Facts(facts: facts, covers: covers, limit: line.limit, outside: line.outside)]
+        case .learned(let covers): read = max(covers, read ?? 0)
         default: if let number = line.turn { settled = max(settled, number) }
         }
         return line.numbered(lines)
+    }
+}
+
+extension ChatLine {
+    /// Recaps of a chat where something was forgotten could still tell it.
+    package var withoutRecap: ChatLine {
+        guard case .recap = fact else { return self }
+        return ChatLine(id: id, number: number, at: at, limit: limit, turn: turn, .forgotten)
     }
 }

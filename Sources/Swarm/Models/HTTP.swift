@@ -169,7 +169,7 @@ package enum Wording {
         or an earlier one. Lines in [brackets] were added by the program. Never write one yourself.
         """, request.prompt]
         if let known = conversation.knowing, known != .null, known != [] { parts.append("<known>\n\(known.text)\n</known>") }
-        if let recap = conversation.recap { parts.append("<earlier>\nFrom the part of this conversation that isn't shown:\n\(recap.map { "- \($0)" }.joined(separator: "\n"))\n</earlier>") }
+        if let recap = conversation.recap { parts.append("<earlier>\nFrom the part of this conversation that isn't shown. \"The person\" is who you are talking to.\n\(recap.map { "- \($0)" }.joined(separator: "\n"))\n</earlier>") }
         parts.append("This conversation turn began at \(conversation.startedAt.formatted(.iso8601)).")
         return parts.joined(separator: "\n\n")
     }

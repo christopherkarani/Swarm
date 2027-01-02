@@ -128,6 +128,13 @@ public struct FileStore: RunStore {
         return claims.sorted { ($0.askedAt ?? .distantPast) < ($1.askedAt ?? .distantPast) }.prefix(limit).compactMap(\.question)
     }
 
+    func runs(of person: Person) throws -> [String] {
+        try names().filter { name in
+            guard !name.hasPrefix("."), let header = try? Data(contentsOf: path(name).appendingPathComponent("run.json")) else { return false }
+            return (try? Value.decoder.decode(SavedRun.self, from: header).person) == person
+        }
+    }
+
     public func remove(_ id: String) async throws {
         let place = try path(id)
         if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }

@@ -69,6 +69,9 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
 }
 
 /// Needs a database. Set SWARM_TEST_POSTGRES=1 with one on localhost:5432, user, password and database `swarm`.
+@Generable struct Wish { var topic: String; var wish: String }
+private let wishes = Memory<Wish>("wishes", "What this person likes.", oneFor: \.topic)
+
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SWARM_TEST_POSTGRES"] != nil)) struct PostgresTests {
     private func with(_ body: (PostgresStore) async throws -> Void) async throws {
         let client = PostgresClient(configuration: .init(host: ProcessInfo.processInfo.environment["POSTGRES_HOST"] ?? "127.0.0.1", port: 5432, username: "swarm", password: "swarm", database: "swarm", tls: .disable))
@@ -162,6 +165,37 @@ private func eventually(_ seconds: Double = 10, _ test: () async throws -> Bool)
             try await running.value
             #expect(try await store.count("total \(name)", adding: 1.5) == 1.5)
             #expect(try await store.count("total \(name)", adding: 1) == 2.5)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func remembersAndForgets() async throws {
+        try await with { store in
+            let helper = #Agent("remembering_helper") { (message: Message) in
+                let known = try await recall(wishes, about: message)
+                return try await reply("Help.", to: message, knowing: known)
+            }
+            let model = Scripted { request in
+                if case .list = request.wants { return .value(request.about?.json.contains("vegetarian now") == true ? [["topic": "food", "wish": "vegetarian"]] : []) }
+                return .value(.string(request.conversation?.knowing?.json ?? ""))
+            }
+            let world = World("server", models: [.standard: model], store: store).learning(wishes)
+            let person = Person("ada-\(UUID().uuidString)"), talk = Talk(with: helper, in: world, for: person)
+            try await talk.says("I'm vegetarian now")
+            try await world.learn(talk.chat.id)
+            #expect(try await world.remembered(wishes, about: person).map(\.wish) == ["vegetarian"])
+            #expect(try await world.remembered(wishes, about: "somebody").isEmpty)
+            #expect(try await talk.says("What do I eat?")?.contains("vegetarian") == true)
+            try await world.recap(talk.chat.id)
+            try await world.forget(wishes, Wish(topic: "food", wish: ""), about: person)
+            #expect(try await world.remembered(wishes, about: person).isEmpty)
+            // Something may still be reading the last message. A Worker looks again later.
+            while try await !store.facts(of: person).isEmpty { try await Task.sleep(for: .milliseconds(20)); try await world.tidy(person) }
+            let left = try await store.belongings(of: person)
+            for run in left.runs { #expect(try await store.load(run).map { "\($0)".contains("vegetarian") } != true) }
+            #expect(try await !"\(talk.chat.lines())".contains("vegetarian"))
+            #expect(try await store.facts(of: person).isEmpty)
+            try await world.forget(person)
+            #expect(try await store.belongings(of: person).runs.isEmpty)
         }
     }
 

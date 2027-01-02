@@ -323,6 +323,13 @@ final class StepCompiler {
             let text = expression(instructions, &steps), said = expression(message, &steps)
             let knowing = argument("knowing").map { expression($0, &steps) } ?? "nil"
             return ".reply(\(text), to: \(said), knowing: \(knowing), with: Swarm.__contracts(\(argument("with")?.trimmedDescription ?? "[]")), atMost: \(argument("atMost")?.trimmedDescription ?? "8"), by: \(argument("by")?.trimmedDescription ?? ".standard"), save: \(save), line: \(at))"
+        case "recall", "remember", "forget":
+            guard let memory = call.arguments.first?.expression else { return nil }
+            // `forget(x)` can also be a tool of someone's own.
+            if name != "recall", call.arguments.count < 2 { break }
+            let input = name == "recall" ? argument("about").map { expression($0, &steps) } ?? ".literal(.null)" : expression(call.arguments.dropFirst().first!.expression, &steps)
+            let more = name == "recall" ? ", \(argument("atMost")?.trimmedDescription ?? "30"), \(argument("by")?.trimmedDescription ?? ".standard")" : ""
+            return ".call(Swarm.__\(name)(\(memory.trimmedDescription)\(more)), \(input), save: \(save), line: \(at))"
         case "wait":
             guard let first = call.arguments.first, let label = first.label?.text else { return nil }
             let value = expression(first.expression, &steps)
@@ -351,16 +358,16 @@ final class StepCompiler {
         case let ordinary where Self.ordinaryFunctions.contains(ordinary):
             fail(call, "ordinary-function", "`\(ordinary)` can't be a step. Every step is already recorded in the run, so remove it, or call it inside a Tool.")
             return nil
-        default:
-            guard call.trailingClosure == nil else {
-                fail(call, "closure", "A closure can't be saved as a step. Move this work into an ordinary function next to the agent, and call that.")
-                return nil
-            }
-            // A tool and an agent take one value. An ordinary function can take several, saved as a list.
-            let inputs = call.arguments.map { expression($0.expression, &steps) }
-            let input = inputs.isEmpty ? ".literal(.null)" : inputs.count == 1 ? inputs[0] : ".list([\(inputs.joined(separator: ", "))])"
-            return ".call(Swarm.__callee(\(name), \"\(name)\", \(file(raw)), line: \(at)), \(input), save: \(save), line: \(at))"
+        default: break
         }
+        guard call.trailingClosure == nil else {
+            fail(call, "closure", "A closure can't be saved as a step. Move this work into an ordinary function next to the agent, and call that.")
+            return nil
+        }
+        // A tool and an agent take one value. An ordinary function can take several, saved as a list.
+        let inputs = call.arguments.map { expression($0.expression, &steps) }
+        let input = inputs.isEmpty ? ".literal(.null)" : inputs.count == 1 ? inputs[0] : ".list([\(inputs.joined(separator: ", "))])"
+        return ".call(Swarm.__callee(\(name), \"\(name)\", \(file(raw)), line: \(at)), \(input), save: \(save), line: \(at))"
     }
 
     /// The name a closure gives its input, and its steps.

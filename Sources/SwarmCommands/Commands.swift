@@ -43,6 +43,8 @@ public struct Commands: Sendable {
         "why <run> [event or tool]": "What led to an event, or to each use of a tool. Without one, to the end of the run",
         "questions [--person id]": "What a person is being asked",
         "answer <question> yes|no [--person id]": "Answer a question and carry on",
+        "facts [--person id]": "What is remembered about a person",
+        "forget [--person id] --yes": "Delete every fact, chat and run of a person",
         "unfinished": "Runs that were cut off or paused, and can be carried on now. A run shows up here 30 seconds after it was cut off",
         "resume <run>": "Carry on with a run that was cut off or paused",
         "retry <run>": "Try a failed run again from the step that failed",
@@ -106,6 +108,11 @@ public struct Commands: Sendable {
                 case .stale: throw Failure(problem: "This question was already answered, or has changed", fix: "Run `questions` to see what is open")
                 case .notAllowed: throw Failure(problem: "\(person) may not answer this", fix: "Add --person with the person who was asked. `show` says who that is")
                 }
+            case "facts": return try await (.list(world.facts.facts(of: person).filter { $0.forgottenAt == nil }.map { ["memory": .string($0.memory), "fact": $0.value] }), true)
+            case "forget":
+                guard yes else { throw Failure(problem: "This deletes every fact, chat and run of \(person), for good", fix: "Add --yes if the person wants that") }
+                try await world.forget(person)
+                return (.string("Everything about \(person) is gone"), true)
             case "unfinished": return try await (.list(world.store.ready(limit: 100).map(Value.string)), true)
             case "resume": return try await report(world.drive(word(1, "a run id")))
             case "retry":

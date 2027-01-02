@@ -61,6 +61,7 @@ print(run.output)                         // Int?
 | `try await ask("…", about: value, as: T.self, by: .small)` | One model reply. Without `as:` it is a `String`. With `long: .inPieces` it reads `about:` in parts when that is too long for the model |
 | `try await pursue("goal", about: value, with: [a, b], atMost: 8, as: T.self)` | A model picks tools until it is done |
 | `try await reply("…", to: message, with: [a, b], atMost: 8)` | The next answer in a chat. See [Chats](docs/using/chats.md) |
+| `recall(memory, about: message)`, `remember(memory, fact)`, `forget(memory, "food")` | Facts about a person that last. See [Memory](docs/using/memory.md) |
 | `try await wait(days: 3)`, or `hours:`, `minutes:`, `until: date` | Pauses the run. It is saved meanwhile |
 | `let x = total(prices)` | An ordinary function of yours, for anything Swift can work out |
 | `try await otherAgent(input)` | Another agent as one step |
@@ -158,6 +159,7 @@ let run = try await world.startAnswering(.yes, schoolLetter, "Dear all…")
 | `swift run agents why <run> [event or tool]` | Only what led to the end, to one event, or to each use of a tool |
 | `swift run agents show <run>` | Everything that happened |
 | `swift run agents chat <agent> '<text>' --chat <id>`, then `chats <id>` | Says one thing in a chat, and shows all of it |
+| `swift run agents facts --person <id>` | What is remembered about a person |
 | `swift run agents replay <run>` | What your edited agent would have done in that run |
 | `swift run agents unfinished`, then `resume <run>` | Finds and carries on runs that were cut off, from 30 seconds after the cut |
 | `swift run agents mcp` | The same, as MCP tools |

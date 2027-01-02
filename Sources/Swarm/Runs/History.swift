@@ -3,7 +3,7 @@ import Foundation
 /// The saved events of a run, arranged for looking things up by step.
 struct History {
     enum Result {
-        case returned(Value, event: Int)
+        case returned(Value, event: Int, limit: Reach?)
         case failed(String)
     }
 
@@ -68,7 +68,7 @@ struct History {
     func read(_ call: Call, changesMade: Int?) -> Result? {
         for event in (byStep[call.step] ?? []).reversed() where changesMade == nil || changes.count(where: { $0 < event.id }) == changesMade {
             switch event.fact {
-            case .returned(let value, let made, _) where made.fingerprint == call.fingerprint: return .returned(value, event: event.id)
+            case .returned(let value, let made, _) where made.fingerprint == call.fingerprint: return .returned(value, event: event.id, limit: event.limit)
             case .failed(let why, call.fingerprint) where event.id > lastRetry: return .failed(why)
             default: continue
             }

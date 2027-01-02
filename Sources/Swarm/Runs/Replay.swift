@@ -57,7 +57,7 @@ extension World {
         }
         while true {
             switch next(run, rules) {
-            case .finish(let value, _, _): return report(nil, nil, value)
+            case .finish(let value, _, _, _): return report(nil, nil, value)
             case .fail(let failure): return report(old.status == .failed ? nil : "It would fail: \(failure)", failure.line, nil)
             case .wait(let question): return report("It would ask about \(question.changes.map(\.tool).joined(separator: ", "))", question.changes.first?.line, nil)
             case .sleep(_, let step, let line):

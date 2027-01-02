@@ -118,7 +118,8 @@ package enum Fit {
         lines.map { line in
             switch line.who {
             case .person: "Person: \(line.text)"
-            case .agent: "Assistant: \(line.text)"
+            // What an assistant explains at length is rarely what has to be remembered.
+            case .agent: "Assistant: \(line.text.count > 300 ? line.text.prefix(300) + "…" : line.text[...])"
             case .note: "(\(line.text))"
             }
         }.joined(separator: "\n")
@@ -154,30 +155,55 @@ package enum Fit {
     }
 }
 
-/// The steps that turn older messages into a list of facts.
+/// Turns older messages into a list of facts.
+///
+/// The model only reads new messages. Code puts what it found together with the facts from before, because a small
+/// model that rewrites its own list loses some each time.
 enum Recap {
     static let prompt = """
-    This is an earlier part of a conversation. List what someone has to know to carry it on: facts about the person, names, \
-    numbers, dates, wishes, decisions, promises and open questions. Write each as one short sentence that makes sense on its \
-    own, such as "The person's dog is called Rex". Leave out greetings, and anything that is only chat.
+    This is an earlier part of a conversation. List what someone has to know to carry it on: every fact about the person and the \
+    people and things in their life, every name, number, date, wish, decision and promise, and questions that nobody answered yet. \
+    Write each as one short sentence that makes sense on its own, such as "The person's dog is called Rex". Leave out greetings, \
+    general knowledge, and questions that were answered. Never list what isn't known. If there is nothing, give an empty list.
     """
 
-    /// Takes the facts known so far, the lines that come after them, and how many facts may stay.
-    static let agent: Blueprint = {
-        let input = Expr.local("input")
-        return Blueprint(
-            name: "recap", about: "Turns the older part of a chat into a list of facts.", input: "input", file: "",
-            takes: .record("RecapInput", about: "", [.init("facts", "", .list(.text)), .init("lines", "", .text), .init("most", "", .integer)]),
-            gives: .list(.text),
+    static let name = "recap"
+
+    static func agent(_ role: Role) -> Blueprint {
+        Blueprint(
+            name: name, about: "Lists the facts in older chat messages.", input: "input", file: "", takes: .text, gives: .list(.text),
             steps: [
-                .ask(.literal(.string(prompt)), about: .field(input, "lines"), as: .list(.text), by: .small, long: .inPieces, save: "new", line: 1),
-                .set("all", .math(.plus, .field(input, "facts"), .local("new"))),
-                .when([.test(.less(.field(input, "most"), .field(.local("all"), "count")))], then: [
-                    .ask(.join([.literal("Make this list shorter: at most "), .field(input, "most"), .literal(" sentences. Join facts that belong together, drop what a later fact replaced, and keep every name, number and date.")]),
-                         about: .local("all"), as: .list(.text), by: .small, long: nil, save: "short", line: 2),
-                    .finish(.local("short")),
-                ], else: [], line: 2),
-                .finish(.local("all")),
+                .ask(.literal(.string(prompt)), about: .local("input"), as: .list(.text), by: role, long: .inPieces, save: "new", line: 1),
+                .finish(.local("new")),
             ])
-    }()
+    }
+
+    /// Adds new facts to the known ones. A newer one that says almost the same takes the older one's place.
+    static func joined(_ known: [String], _ new: [String]) -> [String] {
+        var facts = known
+        for fact in new.flatMap(sentences) where !isEmpty(fact) {
+            let words = every(fact)
+            facts.removeAll { old in
+                let before = every(old)
+                return Double(before.intersection(words).count) >= 0.85 * Double(max(1, before.union(words).count))
+            }
+            facts.append(fact)
+        }
+        // Each request shows only those that fit, and the ones that matter for the newest message first.
+        return facts.suffix(300)
+    }
+
+    /// With numbers and short words, because one digit can be the whole difference.
+    private static func every(_ text: String) -> Set<Substring> { Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }) }
+
+    /// Small models sometimes write all facts as one item.
+    private static func sentences(_ text: String) -> [String] {
+        guard text.count > 200 else { return [text] }
+        return text.components(separatedBy: ". ").map { $0.hasSuffix(".") ? $0 : $0 + "." }
+    }
+
+    private static func isEmpty(_ fact: String) -> Bool {
+        let fact = fact.lowercased()
+        return ["not specified", "not mentioned", "not known", "is unknown", "no information", "not provided"].contains { fact.contains($0) } || Fit.words(fact).isEmpty
+    }
 }

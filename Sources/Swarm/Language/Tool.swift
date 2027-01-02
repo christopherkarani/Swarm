@@ -56,6 +56,10 @@ public struct Contract: Codable, Sendable, Hashable {
     public let afterCrash: AfterCrash?
     public let takes: Shape
     public let gives: Shape
+    /// Whether the result was written by others, such as an email or a web page. Nil for no.
+    public var outside: Bool?
+    /// Set for the steps `recall`, `remember` and `forget`.
+    public var memory: MemoryUse?
 }
 
 /// What a tool is. Each host supplies the code with `World.providing`.
@@ -77,8 +81,11 @@ public struct Tool<Input: Generable, Output: Generable>: Sendable {
     ///   - sends: Where the input goes: `.nowhere`, or `.internet` if it leaves this device or server.
     ///   - resultMayReach: A limit for private results. `.nowhere` keeps them away from cloud models.
     ///   - afterCrash: `.sendAgain` for a change that does no harm twice, such as a chat message.
-    public init(_ name: String, _ about: String, does: Effect, sends: Reach, resultMayReach: Reach? = nil, afterCrash: AfterCrash? = nil) {
-        contract = Contract(name: name, about: about, does: does, sends: sends, resultMayReach: resultMayReach, afterCrash: afterCrash, takes: Input.shape, gives: Output.shape)
+    ///   - resultIsFromOutside: Whether others wrote the result, such as an email. Nothing is remembered from it without a
+    ///     yes. Left out, that is so for every read from the internet.
+    public init(_ name: String, _ about: String, does: Effect, sends: Reach, resultMayReach: Reach? = nil, afterCrash: AfterCrash? = nil, resultIsFromOutside: Bool? = nil) {
+        let outside = resultIsFromOutside ?? (does == .reads && sends.contains(.internet))
+        contract = Contract(name: name, about: about, does: does, sends: sends, resultMayReach: resultMayReach, afterCrash: afterCrash, takes: Input.shape, gives: Output.shape, outside: outside ? true : nil)
     }
 
     /// Use the tool inside `#Agent`.

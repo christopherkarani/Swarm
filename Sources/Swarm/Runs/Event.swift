@@ -32,8 +32,13 @@ public struct Call: Codable, Sendable, Hashable {
     public let madeFrom: [Int]
     /// Stands for this tool with this input at this step. Any difference gives another one.
     public let fingerprint: Fingerprint
+    public let memory: MemoryUse?
+    /// Where what is remembered may go.
+    public let limit: Reach?
+    /// Whether this was made from something others wrote.
+    public let outside: Bool?
 
-    init(step: String, line: Int, contract: Contract, input: Value, leaves: Bool, madeFrom: [Int]) {
+    init(step: String, line: Int, contract: Contract, input: Value, leaves: Bool, madeFrom: [Int], limit: Reach = .anywhere, outside: Bool = false) {
         self.step = step
         self.line = line
         tool = contract.name
@@ -43,6 +48,9 @@ public struct Call: Codable, Sendable, Hashable {
         sends = contract.sends
         self.leaves = leaves
         self.madeFrom = madeFrom
+        memory = contract.memory
+        self.limit = contract.memory?.kind == .remember ? limit : nil
+        self.outside = outside ? true : nil
         fingerprint = Fingerprint(of: [Value.string(step), .string(contract.name), input])
     }
 }
@@ -100,6 +108,8 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
     /// The events whose values this one was made from.
     public let madeFrom: [Int]
     public let fact: Fact
+    /// Where the result may go, for facts that were recalled.
+    public var limit: Reach?
 
     public enum Fact: Codable, Sendable, Hashable {
         case started(input: Value)

@@ -30,6 +30,8 @@ public struct Chat: Sendable {
     public let person: Person
     private let world: World
     private let agent: Agent<Message, String>
+    /// The message that is being saved. The next one waits for it, so they stay in order.
+    private let saving = Locked<Task<Void, Never>?>(nil)
 
     init(_ id: String, _ world: World, _ agent: Agent<Message, String>, _ person: Person) {
         self.id = id
@@ -43,8 +45,17 @@ public struct Chat: Sendable {
     /// - Parameter id: The message's own id, such as the one a messaging service gave it. The same id twice is
     ///   answered once.
     public func send(_ message: Message, id: String? = nil) -> AsyncThrowingStream<Update, any Error> {
-        following { yield in
-            guard let line = try await world.receive(message, in: self.id, of: agent, from: person, id: id) else { return }
+        let saved = saving.with { last in
+            let before = last
+            let task = Task {
+                await before?.value
+                return try await world.receive(message, in: self.id, of: agent, from: person, id: id)
+            }
+            last = Task { _ = await task.result }
+            return task
+        }
+        return following { yield in
+            guard let line = try await saved.value else { return }
             try await follow({ $0 >= line.number }, yield)
         }
     }
@@ -105,7 +116,7 @@ public struct Chat: Sendable {
             do {
                 let result = try await drive(run.id, isLast ? yield : nil)
                 if result.status == .working { continue }
-                if result.status == .done { Task { try? await world.recap(id) } }
+                if result.status == .done { Task { await world.settle(id, tidying: true) } }
                 if isLast || result.status == .stopped && result.question == nil && !result.isSleeping { return try report(result, yield) }
                 wait = 0.05
             } catch StoreError.busy {
@@ -193,14 +204,19 @@ extension World {
         let recapped = state.recaps?.map(\.covers).min() ?? 0
         let lines = try await chats.lines(of: id, after: min(state.covered, max(recapped, state.lines - 400)), limit: .max)
         var new: [Message] = []
-        var covers = state.covered
+        var covers = state.covered, answers: [Int] = []
         for line in lines where line.number > state.covered {
-            if case .person(let message) = line.fact { new.append(message); covers = line.number }
+            if case .person(let message) = line.fact { new.append(message); covers = line.number; answers.append(line.number) }
         }
-        let turn = Turn(chat: id, number: number, covers: covers, past: Self.past(lines, state), recaps: state.recaps)
+        let turn = Turn(chat: id, number: number, covers: covers, past: Self.past(lines, state), recaps: state.recaps, lines: answers)
         let saved = try SavedRun(id: run, person: state.person, agent: agent.blueprint, input: Value(encoding: Message.joined(new)), startedAt: now(), chat: turn)
         do {
             try await store.create(saved)
+            if try await chats.chat(id)?.rewrites != state.rewrites {
+                // Something in it was forgotten meanwhile.
+                try await store.remove(run)
+                return try await advance(id, agent)
+            }
         } catch StoreError.alreadyExists {
             // Someone was faster, or died right after this.
             covers = try await store.load(run)?.chat?.covers ?? covers
@@ -209,7 +225,7 @@ extension World {
         return (run, covers)
     }
 
-    private static func run(_ chat: String, _ number: Int) -> String { "chat_\(FileStore.safe(chat))_\(number)" }
+    static func run(_ chat: String, _ number: Int) -> String { "chat_\(FileStore.safe(chat))_\(number)" }
 
     /// What a model is shown of the lines before the newest messages.
     private static func past(_ lines: [ChatLine], _ state: ChatState) -> [Turn.Past] { shown(lines, state).map(\.1) }
@@ -235,9 +251,9 @@ extension World {
                 guard !settled.contains(question.run) else { return nil }
                 said = Said(.note, Conversation.waiting + question.changes.map { "\($0.tool) \($0.input.json)" }.joined(separator: ", "))
             case .failed: said = Said(.note, "That message got no answer, because something went wrong")
-            case .began, .later, .recap: return nil
+            case .began, .later, .recap, .learned, .forgotten: return nil
             }
-            return (line.number, Turn.Past(said: said, limit: line.limit))
+            return (line.number, Turn.Past(said: said, limit: line.limit, outside: line.outside))
         }
     }
 
@@ -258,25 +274,27 @@ extension World {
             var kept = 0, end = lines.count
             while end > 0, lines.count - end < 4 || kept + sizes[end - 1] < holds / 10 { kept += sizes[end - 1]; end -= 1 }
             guard end > 0 else { continue }
-            let covers = lines[end - 1].0, known = state.recaps?.first { $0.limit == limit }?.facts ?? []
-            let input: Value = ["facts": .list(known.map(Value.string)), "lines": .string(Fit.written(lines[..<end].map(\.1.said))), "most": .int(max(20, holds / 100))]
-            var agent = Recap.agent
-            if role == .standard { agent = agent.asking(role) }
-            let run = SavedRun(id: "\(Self.run(id, covers))_recap\(limit.rawValue)", person: state.person, agent: agent, input: input, startedAt: now(),
-                               chat: Turn(chat: id, number: 0, covers: covers, past: [], limit: limit))
-            do { try await store.create(run) } catch StoreError.alreadyExists { continue }
+            let covers = lines[end - 1].0
+            let input = Value.string(Fit.written(lines[..<end].map(\.1.said)))
+            let isOutside = lines[..<end].contains { $0.1.outside == true } || state.recaps?.contains { $0.limit == limit && $0.outside == true } == true
+            let run = SavedRun(id: "\(Self.run(id, covers))_recap\(limit.rawValue)", person: state.person, agent: Recap.agent(role), input: input, startedAt: now(),
+                               chat: Turn(chat: id, number: 0, covers: covers, past: [], limit: limit, outside: isOutside ? true : nil))
+            do { try await store.create(run) } catch StoreError.alreadyExists {}
+            if try await chats.chat(id)?.rewrites != state.rewrites { return try await store.remove(run.id) }
             _ = try await drive(run.id)
         }
     }
 
     /// Writes how a turn ended into its chat, before the run itself says so. A crash in between writes it again,
     /// and the line's id keeps the second one out.
-    func tell(_ run: SavedRun, _ fact: ChatLine.Fact, _ limit: Reach? = nil) async throws {
+    func tell(_ run: SavedRun, _ fact: ChatLine.Fact, _ limit: Reach? = nil, _ outside: Bool = false) async throws {
         guard let turn = run.chat else { return }
         if turn.number == 0 {
-            // A recap. If it fails, the lines simply stay.
-            guard case .agent = fact, case .finish(.list(let facts), _, _) = next(run, rules) else { return }
-            _ = try await chats.add(ChatLine(id: "recap \(run.id)", at: now(), limit: turn.limit ?? rules.mayReach, .recap(facts.map(\.text), covers: turn.covers, run: run.id)), to: turn.chat)
+            // For a recap: if it fails, the lines simply stay.
+            guard run.agent.name == Recap.name, case .agent = fact, case .finish(.list(let facts), _, _, _) = next(run, rules) else { return }
+            let limit = turn.limit ?? rules.mayReach
+            let known = try await chats.chat(turn.chat)?.recaps?.first { $0.limit == limit && $0.covers < turn.covers }?.facts ?? []
+            _ = try await chats.add(ChatLine(id: "recap \(run.id)", at: now(), limit: limit, outside: turn.outside, .recap(Recap.joined(known, facts.map(\.text)), covers: turn.covers, run: run.id)), to: turn.chat)
             return
         }
         let id = switch fact {
@@ -285,6 +303,6 @@ extension World {
         case .failed: "failed \(turn.number) \(run.events.count)"
         default: "answer \(turn.number)"
         }
-        _ = try await chats.add(ChatLine(id: id, at: now(), limit: limit ?? rules.mayReach, turn: turn.number, fact), to: turn.chat)
+        _ = try await chats.add(ChatLine(id: id, at: now(), limit: limit ?? rules.mayReach, turn: turn.number, outside: outside ? true : nil, fact), to: turn.chat)
     }
 }

@@ -299,6 +299,10 @@ private struct Inspector {
         }
         if contract.does == .changes { facts.changes.insert(contract.name) } else { facts.reads.insert(contract.name) }
         if contract.sends != .nowhere { leave(line, contract.name, contract.sends, afterYes: world.rules.needsYes(contract)) }
+        if contract.memory != nil {
+            if !(world.store is any FactStore) { add(line, "\(world.name) has a store that can't remember facts", "Use FileStore or PostgresStore, or make your store a FactStore") }
+            return
+        }
         if let provided = world.provided[contract.name] {
             if provided.contract != contract {
                 add(line, "\(world.name) provides a different version of \(contract.name)", "Declare the tool once and use that one in both the agent and the World")

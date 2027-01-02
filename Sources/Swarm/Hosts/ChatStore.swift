@@ -53,6 +53,8 @@ extension FileStore: ChatStore {
         var state: ChatState
         /// How much of `lines.jsonl` the state covers. A longer file ends in a line that was never finished.
         var length = 0
+        /// Nil for `lines.jsonl`. A rewritten chat gets a new file.
+        var file: String?
     }
 
     private func place(_ chat: String) -> URL { folder.appendingPathComponent(".chats/\(Self.safe(chat))", isDirectory: true) }
@@ -83,10 +85,11 @@ extension FileStore: ChatStore {
     public func chat(_ id: String) async throws -> ChatState? { try entry(place(id))?.state }
 
     public func add(_ line: ChatLine, to chat: String) async throws -> ChatLine? {
-        let place = place(chat), file = place.appendingPathComponent("lines.jsonl")
+        let place = place(chat)
         guard FileManager.default.fileExists(atPath: place.path) else { throw StoreError.noChat(chat) }
         return try alone(place) {
             guard var entry = try entry(place) else { throw StoreError.noChat(chat) }
+            let file = place.appendingPathComponent(entry.file ?? "lines.jsonl")
             // One empty file for each id, named by the number its line got.
             let mark = place.appendingPathComponent("id_\(Self.safe(line.id))")
             if let number = (try? String(contentsOf: mark, encoding: .utf8)).flatMap(Int.init), number <= entry.state.lines { return nil }
@@ -110,7 +113,7 @@ extension FileStore: ChatStore {
     public func lines(of chat: String, after number: Int, limit: Int) async throws -> [ChatLine] {
         let place = place(chat)
         guard let entry = try entry(place), entry.length > 0 else { return [] }
-        let data = try Data(contentsOf: place.appendingPathComponent("lines.jsonl")).prefix(entry.length)
+        let data = try Data(contentsOf: place.appendingPathComponent(entry.file ?? "lines.jsonl")).prefix(entry.length)
         return try data.split(separator: UInt8(ascii: "\n")).dropFirst(number).prefix(limit).map { try Value.decoder.decode(ChatLine.self, from: Data($0)) }
     }
 
@@ -133,6 +136,85 @@ extension FileStore: ChatStore {
             let total = ((try? String(contentsOf: file, encoding: .utf8)).flatMap(Double.init) ?? 0) + amount
             if amount != 0 { try Data("\(total)".utf8).write(to: file, options: .atomic) }
             return total
+        }
+    }
+}
+
+extension MemoryStore: FactStore {
+    private func name(_ fact: SavedFact) -> [String] { [fact.person.id, fact.memory, fact.key] }
+    public func save(_ fact: SavedFact) { known[name(fact)] = fact }
+    public func facts(of person: Person) -> [SavedFact] { known.values.filter { $0.person == person } }
+    public func remove(_ fact: SavedFact) { known[name(fact)] = nil }
+    public func forgetting(before: Date, limit: Int) -> [Person] { Array(Set(known.values.filter { ($0.forgottenAt ?? .distantFuture) < before }.map(\.person)).prefix(limit)) }
+    public func belongings(of person: Person) -> (runs: [String], chats: [String]) {
+        (runs(of: person), chats.values.filter { $0.state.person == person }.map(\.state.id))
+    }
+
+    public func rewrite(_ lines: [ChatLine], of chat: String) {
+        for line in lines { chats[chat]?.lines[line.number - 1] = line }
+        chats[chat]?.lines = (chats[chat]?.lines ?? []).map(\.withoutRecap)
+        chats[chat]?.state.dropRecaps()
+    }
+}
+
+/// The facts about each person are one file in `.facts`.
+extension FileStore: FactStore {
+    private var allFacts: URL { folder.appendingPathComponent(".facts", isDirectory: true) }
+
+    private func read(_ file: URL) throws -> [SavedFact] {
+        FileManager.default.fileExists(atPath: file.path) ? try Value.decoder.decode([SavedFact].self, from: Data(contentsOf: file)) : []
+    }
+
+    private func change(_ person: Person, _ body: (inout [SavedFact]) -> Void) throws {
+        try FileManager.default.createDirectory(at: allFacts, withIntermediateDirectories: true)
+        try alone(allFacts) {
+            let file = allFacts.appendingPathComponent("\(Self.safe(person.id)).json")
+            var facts = try read(file)
+            body(&facts)
+            if facts.isEmpty { try? FileManager.default.removeItem(at: file) } else { try Value.encoder.encode(facts).write(to: file, options: .atomic) }
+        }
+    }
+
+    public func save(_ fact: SavedFact) async throws {
+        try change(fact.person) { facts in
+            facts.removeAll { $0.memory == fact.memory && $0.key == fact.key }
+            facts.append(fact)
+        }
+    }
+
+    public func facts(of person: Person) async throws -> [SavedFact] { try read(allFacts.appendingPathComponent("\(Self.safe(person.id)).json")) }
+    public func remove(_ fact: SavedFact) async throws { try change(fact.person) { $0.removeAll { $0 == fact } } }
+
+    public func forgetting(before: Date, limit: Int) async throws -> [Person] {
+        guard FileManager.default.fileExists(atPath: allFacts.path) else { return [] }
+        let files = try FileManager.default.contentsOfDirectory(at: allFacts, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }
+        return files.compactMap { try? read($0).first { ($0.forgottenAt ?? .distantFuture) < before }?.person }.prefix(limit).map(\.self)
+    }
+
+    public func belongings(of person: Person) async throws -> (runs: [String], chats: [String]) {
+        let all = folder.appendingPathComponent(".chats")
+        let places = FileManager.default.fileExists(atPath: all.path) ? try FileManager.default.contentsOfDirectory(at: all, includingPropertiesForKeys: nil) : []
+        return try (runs(of: person), places.compactMap { try? entry($0)?.state }.filter { $0.person == person }.map(\.id))
+    }
+
+    public func rewrite(_ lines: [ChatLine], of chat: String) async throws {
+        let place = place(chat)
+        try alone(place) {
+            guard var entry = try entry(place) else { return }
+            let new = Dictionary(uniqueKeysWithValues: lines.map { ($0.number, $0) }), old = place.appendingPathComponent(entry.file ?? "lines.jsonl")
+            let data = try Data(contentsOf: old).prefix(entry.length).split(separator: UInt8(ascii: "\n")).map { part in
+                let line = try Value.decoder.decode(ChatLine.self, from: Data(part))
+                return try Value.encoder.encode((new[line.number] ?? line).withoutRecap) + Data("\n".utf8)
+            }.reduce(Data(), +)
+            entry.file = "lines-\(UUID().uuidString).jsonl"
+            entry.length = data.count
+            entry.state.dropRecaps()
+            try data.write(to: place.appendingPathComponent(entry.file!), options: .atomic)
+            try save(entry, place)
+            // Also those that an earlier try left behind.
+            for file in try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil) where file.pathExtension == "jsonl" && file.lastPathComponent != entry.file {
+                try FileManager.default.removeItem(at: file)
+            }
         }
     }
 }

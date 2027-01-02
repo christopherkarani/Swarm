@@ -104,20 +104,6 @@ public struct Blueprint: Codable, Sendable, Hashable {
     }
 }
 
-extension Blueprint {
-    /// The same steps, with this model for every `ask`. Only for lists of plain steps.
-    func asking(_ role: Role) -> Blueprint {
-        func change(_ step: Step) -> Step {
-            switch step {
-            case .ask(let prompt, let about, let shape, _, let long, let save, let line): .ask(prompt, about: about, as: shape, by: role, long: long, save: save, line: line)
-            case .when(let tests, let then, let otherwise, let line): .when(tests, then: then.map(change), else: otherwise.map(change), line: line)
-            default: step
-            }
-        }
-        return Blueprint(name: name, about: about, input: input, file: file, takes: takes, gives: gives, steps: steps.map(change))
-    }
-}
-
 extension Step {
     /// The step with every line number set to 0.
     var withoutLines: Step {

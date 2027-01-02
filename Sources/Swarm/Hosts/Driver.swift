@@ -60,6 +60,8 @@ extension World {
             try await go(&run, lease)
             result = run
         }
+        // A chat does this once its answer was seen.
+        if let result, result.chat == nil, result.events.contains(where: { if case .returned(_, let call, _) = $0.fact { call.memory?.kind == .forget } else { false } }) { try await tidy(result.person) }
         return result!
     }
 
@@ -68,13 +70,13 @@ extension World {
             if let reason = stopSignal.reason { return try await add([event(run, .stopped(reason, retryAt: nil))], to: &run, lease) }
             if Task.isCancelled { return try await stopAfterCancel(&run, lease) }
             switch next(run, rules) {
-            case .finish(let value, let madeFrom, let limit):
+            case .finish(let value, let madeFrom, let limit, let outside):
                 if let problem = run.agent.gives.mismatch(value) {
                     let failure = Failure(problem: "\(run.agent.name) returned the wrong thing: \(problem)")
                     try await tell(run, .failed(failure, run: run.id))
                     return try await add([event(run, .ended(failure))], to: &run, lease)
                 }
-                try await tell(run, .agent(value.text, run: run.id), limit)
+                try await tell(run, .agent(value.text, run: run.id), limit, outside)
                 return try await add([event(run, .finished(value), madeFrom: madeFrom)], to: &run, lease)
             case .fail(let failure):
                 try await tell(run, .failed(failure, run: run.id))
@@ -115,7 +117,7 @@ extension World {
     }
 
     private enum Done: Sendable {
-        case saved(Work, Event.Fact)
+        case saved(Work, Event.Fact, limit: Reach? = nil)
         /// Nothing to save. The run stops, or looks again.
         case stop(Event.Fact?)
         case late
@@ -144,8 +146,10 @@ extension World {
             var stop: Event.Fact?
             for await done in results {
                 switch done {
-                case .saved(let item, let fact):
-                    try await add([event(run, fact, at: item.step, line: item.line, madeFrom: item.madeFrom)], to: &run, lease)
+                case .saved(let item, let fact, let limit):
+                    var saved = event(run, fact, at: item.step, line: item.line, madeFrom: item.madeFrom)
+                    saved.limit = limit
+                    try await add([saved], to: &run, lease)
                     if case .replied(let reply, _) = fact, case .reply(_, let role, _, _, _) = item { try await spend(reply, role) }
                 case .stop(let why): stop = stop ?? why
                 case .late: return .stopped(stopSignal.reason ?? "Cancelled", retryAt: nil)
@@ -169,6 +173,14 @@ extension World {
                 }
                 do {
                     return .saved(work, .returned(try code(call.input), call: call, change: false))
+                } catch {
+                    return .saved(work, .failed("\(error)", call: call.fingerprint))
+                }
+            }
+            if let memory = call.memory {
+                do {
+                    let (value, limit) = try await use(memory, call, run)
+                    return .saved(work, .returned(value, call: call, change: memory.kind != .recall), limit: limit)
                 } catch {
                     return .saved(work, .failed("\(error)", call: call.fingerprint))
                 }

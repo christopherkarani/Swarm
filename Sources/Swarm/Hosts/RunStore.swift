@@ -70,6 +70,8 @@ public actor MemoryStore: RunStore {
 
     var chats: [String: Talk] = [:]
     var totals: [String: Double] = [:]
+    var known: [[String]: SavedFact] = [:]
+    func runs(of person: Person) -> [String] { entries.values.filter { $0.run.person == person }.map(\.run.id) }
     public init() {}
 
     public func create(_ run: SavedRun) throws {

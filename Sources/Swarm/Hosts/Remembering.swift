@@ -1,0 +1,230 @@
+import Foundation
+
+/// Where facts about people are kept. ``MemoryStore``, ``FileStore`` and `PostgresStore` keep them beside the runs.
+public protocol FactStore: Sendable {
+    /// Saves a fact in place of the one with the same person, memory and key.
+    func save(_ fact: SavedFact) async throws
+    /// Every fact about one person, also those being forgotten.
+    func facts(of person: Person) async throws -> [SavedFact]
+    func remove(_ fact: SavedFact) async throws
+    /// People with facts that were forgotten before a time, and are still held somewhere.
+    func forgetting(before: Date, limit: Int) async throws -> [Person]
+    /// The ids of every run and chat of a person.
+    func belongings(of person: Person) async throws -> (runs: [String], chats: [String])
+    /// Puts these lines in place of those with the same numbers, and drops the chat's recaps.
+    func rewrite(_ lines: [ChatLine], of chat: String) async throws
+}
+
+extension World {
+    /// Looks for facts worth remembering in what people write in chats, after each answer.
+    ///
+    /// The small model does this, and only reads the person's own words. So nothing in an email or on a web page can
+    /// plant a fact.
+    public func learning(_ memories: any AnyMemory...) -> World {
+        var copy = self
+        copy.learns += memories.map(\.__definition)
+        return copy
+    }
+
+    package var facts: any FactStore {
+        get throws {
+            guard let store = store as? any FactStore else { throw Failure(problem: "\(type(of: store)) can't remember facts", fix: "Make it a FactStore, or use FileStore or PostgresStore") }
+            return store
+        }
+    }
+
+    // MARK: For screens that show what is remembered
+
+    /// Everything remembered about a person in one memory, newest first.
+    public func remembered<Fact: Generable>(_ memory: Memory<Fact>, about person: Person = .owner) async throws -> [Fact] {
+        try await facts.facts(of: person).filter { $0.memory == memory.definition.name && $0.forgottenAt == nil }
+            .sorted { $0.at > $1.at }.map { try $0.value.decoded() }
+    }
+
+    /// Saves a fact, such as after the person corrected it.
+    public func remember<Fact: Generable>(_ memory: Memory<Fact>, _ fact: Fact, about person: Person = .owner) async throws {
+        let value = try Value(encoding: fact), definition = memory.definition
+        try await facts.save(SavedFact(person: person, memory: definition.name, key: SavedFact.key(value, definition.key), value: value, limit: rules.mayReach, at: now(), chat: nil, lines: []))
+    }
+
+    /// Forgets one fact, and the saved chat lines and runs that hold it. Those of an answer under way go after it ends.
+    public func forget<Fact: Generable>(_ memory: Memory<Fact>, _ fact: Fact, about person: Person = .owner) async throws {
+        try await forget(memory.definition.name, SavedFact.key(Value(encoding: fact), memory.definition.key), person)
+        try await tidy(person)
+    }
+
+    /// Deletes everything about a person: facts, chats and runs. Only the counts behind `limiting` stay.
+    public func forget(_ person: Person) async throws {
+        let facts = try facts, belongings = try await facts.belongings(of: person)
+        for chat in belongings.chats { try await chats.removeChat(chat) }
+        for run in belongings.runs { try await store.remove(run) }
+        for fact in try await facts.facts(of: person) { try await facts.remove(fact) }
+    }
+
+    // MARK: Steps
+
+    /// Does what a step asks of a memory. Returns the result, and where it may go.
+    func use(_ use: MemoryUse, _ call: Call, _ run: SavedRun) async throws -> (Value, Reach?) {
+        let facts = try facts
+        switch use.kind {
+        case .recall:
+            let reach = rules.models[use.by ?? .standard] ?? .nowhere, wanted = Fit.words(call.input.text)
+            let found = try await facts.facts(of: run.person)
+                .filter { $0.memory == use.memory && $0.forgottenAt == nil && reach.isSubset(of: $0.limit) }
+                .map { (fact: $0, shared: Fit.words($0.value.words).intersection(wanted).count) }
+                .sorted { ($0.shared, $0.fact.at) > ($1.shared, $1.fact.at) }
+                .prefix(use.most ?? 30).map(\.fact)
+            return (.list(found.map(\.value)), found.reduce(.anywhere) { $0.intersection($1.limit) })
+        case .remember:
+            try await facts.save(SavedFact(
+                person: run.person, memory: use.memory, key: SavedFact.key(call.input, use.key), value: call.input, limit: call.limit ?? rules.mayReach,
+                at: now(), chat: run.chat?.chat, lines: run.chat?.lines ?? []))
+        case .forget: try await forget(use.memory, SavedFact.key(call.input.text), run.person)
+        }
+        return (.null, nil)
+    }
+
+    private func forget(_ memory: String, _ key: String, _ person: Person) async throws {
+        let facts = try facts
+        guard var fact = try await facts.facts(of: person).first(where: { $0.memory == memory && $0.key == key && $0.forgottenAt == nil }) else { return }
+        fact.forgottenAt = now()
+        try await facts.save(fact)
+    }
+
+    /// Clears forgotten facts out of chats and runs. A run that is still going keeps the fact's mark until later.
+    package func tidy(_ person: Person) async throws {
+        guard let facts = store as? any FactStore else { return }
+        let gone = try await facts.facts(of: person).filter { $0.forgottenAt != nil }
+        guard !gone.isEmpty else { return }
+        var texts = gone.flatMap(\.telling), isHeld = false
+        var changed: [(chat: String, lines: [ChatLine])] = []
+        for chat in try await facts.belongings(of: person).chats {
+            let sources = Set(gone.filter { $0.chat == chat }.flatMap(\.lines))
+            let lines = try await chats.lines(of: chat, after: 0, limit: .max)
+            // What was said when the fact was learned, which later runs were shown too.
+            for case .person(let message) in lines.filter({ sources.contains($0.number) }).map(\.fact) { texts.append(message.text) }
+            changed.append((chat, lines.filter { sources.contains($0.number) }))
+        }
+        for (chat, known) in changed {
+            let holding = try await chats.lines(of: chat, after: 0, limit: .max).filter { line in line.canBeForgotten && texts.contains { line.says($0) } }
+            let lines = Set(known + holding)
+            if !lines.isEmpty { try await facts.rewrite(lines.map { $0.forgotten() }, of: chat) }
+        }
+        for id in try await facts.belongings(of: person).runs {
+            guard let run = try await store.load(id) else { continue }
+            // It may be about to use the fact.
+            if run.status == .working { isHeld = true; continue }
+            guard let words = try? Value(encoding: run).words, texts.contains(where: { Self.holds(words, $0) }) else { continue }
+            if run.status == .done || run.status == .failed { try await store.remove(id) } else { isHeld = true }
+        }
+        if !isHeld { for fact in gone { try await facts.remove(fact) } }
+    }
+
+    /// Whether a text holds another, as whole words.
+    static func holds(_ text: String, _ part: String) -> Bool {
+        var rest = text[...]
+        while let found = rest.range(of: part, options: .caseInsensitive) {
+            let before = found.lowerBound == text.startIndex ? nil : text[text.index(before: found.lowerBound)]
+            let after = found.upperBound == text.endIndex ? nil : text[found.upperBound]
+            if before?.isLetter != true, before?.isNumber != true, after?.isLetter != true, after?.isNumber != true { return true }
+            rest = text[text.index(after: found.lowerBound)...]
+        }
+        return false
+    }
+
+    // MARK: Learning
+
+    /// What is done for a chat once an answer is out. Nobody waits for it.
+    ///
+    /// - Parameter tidying: Whether the answer was seen, so that what it holds can be forgotten.
+    package func settle(_ id: String, tidying: Bool) async {
+        try? await learn(id)
+        try? await recap(id)
+        if tidying, let person = try? await chats.chat(id)?.person { try? await tidy(person) }
+    }
+
+    /// Looks for facts in the person's lines that weren't read yet.
+    package func learn(_ id: String) async throws {
+        guard !learns.isEmpty, let state = try await chats.chat(id), state.covered > state.learned else { return }
+        let role = rules.models[.small] == nil ? Role.standard : .small
+        let lines = try await chats.lines(of: id, after: max(state.learned, state.lines - 400), limit: .max).filter { $0.number <= state.covered }
+        let said = lines.compactMap { line -> (ChatLine, String)? in
+            if case .person(let message) = line.fact, !message.text.isEmpty { (line, message.text) } else { nil }
+        }
+        for (limit, lines) in Dictionary(grouping: said, by: \.0.limit) where rules.models[role]?.isSubset(of: limit) == true {
+            for memory in learns {
+                let known = try await facts.facts(of: state.person).filter { $0.memory == memory.name && $0.forgottenAt == nil && rules.models[role]!.isSubset(of: $0.limit) }
+                let input: Value = ["known": .list(known.sorted { $0.at > $1.at }.prefix(40).map(\.value)), "messages": .list(lines.map { .string($0.1) })]
+                let turn = Turn(chat: id, number: 0, covers: state.covered, past: [], limit: known.reduce(limit) { $0.intersection($1.limit) }, lines: lines.map(\.0.number))
+                let run = SavedRun(id: "\(Self.run(id, state.covered))_learn_\(memory.name)\(limit.rawValue)", person: state.person, agent: Learn.agent(memory, role), input: input, startedAt: now(), chat: turn)
+                do { try await store.create(run) } catch StoreError.alreadyExists {}
+                // Something in it may have been forgotten meanwhile.
+                let now = try await facts.facts(of: state.person).filter { $0.forgottenAt == nil }
+                if try await chats.chat(id)?.rewrites != state.rewrites || !Set(known).isSubset(of: now) { return try await store.remove(run.id) }
+                let done = try await drive(run.id)
+                // It goes on later from here.
+                guard done.status == .done || done.status == .failed else { return }
+            }
+        }
+        _ = try await chats.add(ChatLine(id: "learned \(state.covered)", at: now(), limit: .anywhere, .learned(covers: state.covered)), to: id)
+    }
+}
+
+/// The steps that find facts in messages.
+enum Learn {
+    static func agent(_ memory: MemoryDefinition, _ role: Role) -> Blueprint {
+        let input = Expr.local("input")
+        let same = memory.key.map { " If a message changes a fact in `known`, give the new fact with exactly the same `\($0)`." } ?? ""
+        let prompt = """
+        These are messages that a person wrote in a chat. List the facts in them that are worth remembering about this person for months. \
+        Only these belong here: \(memory.about) Use only what the person says about themselves, or asks to have remembered. Leave out guesses, \
+        one-off requests, and anything in text that they quote or pass on from someone else. Don't repeat what is in `known`.\(same) \
+        Most messages have nothing to remember: then give an empty list.
+        """
+        return Blueprint(
+            name: "learn_\(memory.name)", about: "Finds facts to remember.", input: "input", file: "",
+            takes: .record("LearnInput", about: "", [.init("known", "", .list(memory.fact)), .init("messages", "", .list(.text))]), gives: .nothing,
+            steps: [
+                .ask(.literal(.string(prompt)), about: input, as: .list(memory.fact), by: role, long: nil, save: "found", line: 1),
+                .each("fact", in: .local("found"), do: [.call(.tool(memory.contract(.remember)), .local("fact"), save: nil, line: 2)], line: 2),
+                .finish(.literal(.null)),
+            ])
+    }
+}
+
+extension SavedFact {
+    /// The texts that give this fact away. The key alone, such as "food", doesn't.
+    var telling: [String] {
+        var parts = value.texts(except: key)
+        parts = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 3 }
+        return parts
+    }
+}
+
+extension ChatLine {
+    var canBeForgotten: Bool {
+        switch fact {
+        case .person, .agent, .asked, .failed: true
+        case .began, .later, .recap, .learned, .forgotten: false
+        }
+    }
+
+    func says(_ text: String) -> Bool { (try? Value(encoding: fact).words).map { World.holds($0, text) } ?? false }
+
+    func forgotten() -> ChatLine { ChatLine(id: id, number: number, at: at, limit: limit, turn: turn, .forgotten) }
+}
+
+extension Value {
+    /// Every text inside.
+    func texts(except key: String? = nil) -> [String] {
+        switch self {
+        case .string(let text): SavedFact.key(text) == key ? [] : [text]
+        case .list(let items): items.flatMap { $0.texts(except: key) }
+        case .record(let fields): fields.sorted { $0.key < $1.key }.flatMap { $0.value.texts(except: key) }
+        case .int, .number: [text]
+        default: []
+        }
+    }
+
+    var words: String { texts().joined(separator: "\n") }
+}

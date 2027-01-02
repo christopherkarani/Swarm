@@ -38,6 +38,8 @@ extension Commands {
         case .agent(let text, _): fields["agent"] = .string(text)
         case .began(let turn, let covers, _): fields["note"] = .string("Turn \(turn) answers everything up to line \(covers)")
         case .asked(let question): fields["asked \(question.person)"] = .list(question.changes.map { ["tool": .string($0.tool), "input": $0.input] })
+        case .learned(let covers): fields["read for facts up to line"] = .int(covers)
+        case .forgotten: fields["forgotten"] = true
         case .recap(let facts, let covers, _): fields["facts up to line \(covers)"] = .list(facts.map(Value.string))
         case .later(let date, _): fields["waits until"] = .string(date.formatted(.iso8601))
         case .failed(let failure, _): fields["problem"] = .string(failure.description)

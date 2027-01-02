@@ -54,12 +54,17 @@ public struct Worker: Sendable {
                 var busy: Set<String> = []
                 /// Runs that can't go on here, such as after a tool was removed. They are left alone for a minute.
                 var troubled: [String: Date] = [:]
+                var tidyAt = Date.distantPast
                 while signal.reason == nil {
                     var added = false
                     do {
                         let now = Date()
                         troubled = troubled.filter { $0.value > now }
                         let free = atOnce - busy.count
+                        if now > tidyAt {
+                            tidyAt = now.addingTimeInterval(30)
+                            try await tidy(before: now.addingTimeInterval(-60))
+                        }
                         let found = free > 0 ? try await world.store.ready(limit: free + troubled.count) : []
                         if free > 0, try await beginTurns(free) { added = true }
                         for id in found.filter({ !busy.contains($0) && troubled[$0] == nil }).prefix(free) {
@@ -87,6 +92,12 @@ public struct Worker: Sendable {
         }
     }
 
+    /// Clears away what was forgotten, once the answers that say so have been read.
+    private func tidy(before: Date) async throws {
+        guard let facts = world.store as? any FactStore else { return }
+        for person in try await facts.forgetting(before: before, limit: 20) { try await world.tidy(person) }
+    }
+
     /// Begins the next turn of chats with new messages. The turns are then ready as any other run is.
     private func beginTurns(_ limit: Int) async throws -> Bool {
         guard world.store is any ChatStore else { return false }
@@ -104,7 +115,7 @@ public struct Worker: Sendable {
             let run = try await world.drive(id)
             logger.debug("Run \(id) is \(run.status.rawValue)")
             // The answer is out. Get the next one ready.
-            if run.status == .done, let chat = run.chat, chat.number > 0, signal.reason == nil { try? await world.recap(chat.chat) }
+            if run.status == .done, let chat = run.chat, chat.number > 0, signal.reason == nil { await world.settle(chat.chat, tidying: false) }
             return true
         } catch StoreError.busy, StoreError.leaseLost {
             return true // Another server has it.

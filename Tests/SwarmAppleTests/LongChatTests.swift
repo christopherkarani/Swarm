@@ -9,6 +9,14 @@ private let companion = #Agent("companion", "Chats and remembers.") { (message: 
     try await reply("You are a friendly companion. Answer in one or two short sentences. When asked about something the person told you, say exactly what they told you.", to: message)
 }
 
+@Swarm.Generable struct AboutMe {
+    /// One or two words, such as "dog", "job" or "allergy".
+    var topic: String
+    /// One short sentence.
+    var fact: String
+}
+private let aboutMe = Memory<AboutMe>("about_me", "Facts about this person, and the people, plans and things in their life.", oneFor: \.topic)
+
 /// What the person says early on, what is asked about it much later, and what a right answer has in it.
 private let facts: [(said: String, asked: String, right: [String])] = [
     ("My dog is called Biscuit.", "What is my dog called?", ["biscuit"]),
@@ -70,6 +78,26 @@ struct LongChatTests {
                 if case .ended(let failure) = event.fact { Issue.record("\(failure)") }
             }
         }
+    }
+
+    /// What Apple's model finds worth remembering. Prints every miss, and every fact that nobody told.
+    @Test(.timeLimit(.minutes(10))) func learnsFactsAndIgnoresChatter() async throws {
+        let model = OnDevice(temperature: 0)
+        let world = World("phone", models: [.small: model, .standard: model]).learning(aboutMe)
+        var found = 0, invented = 0
+        for (index, said) in (facts.map(\.said) + chatter).enumerated() {
+            let person = Person("p\(index)"), chat = "c\(index)"
+            _ = try await world.chats.open(ChatState(id: chat, person: person, agent: "companion"))
+            _ = try await world.chats.add(ChatLine(id: "in", at: Date(), limit: .nowhere, .person(Message(said))), to: chat)
+            _ = try await world.chats.add(ChatLine(id: "began", at: Date(), limit: .nowhere, turn: 1, .began(turn: 1, covers: 1, run: "r")), to: chat)
+            try await world.learn(chat)
+            let learned = try await world.remembered(aboutMe, about: person)
+            if index < facts.count { found += learned.isEmpty ? 0 : 1 } else { invented += learned.count }
+            print(learned.isEmpty ? "–" : "+", said, "→", learned.map { "\($0.topic): \($0.fact)" })
+        }
+        print("\(found) of 20 facts learned, and \(invented) from small talk")
+        #expect(found >= 16)
+        #expect(invented <= 2)
     }
 
     @Test(.timeLimit(.minutes(2))) func writesWordByWord() async throws {

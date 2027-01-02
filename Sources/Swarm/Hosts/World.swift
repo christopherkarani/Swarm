@@ -43,6 +43,7 @@ public struct World: Sendable {
     var watching: (@Sendable (SavedRun, [Event]) -> Void)?
     var previewing: (@Sendable (SavedRun, String) -> Void)?
     var limits = Limits()
+    var learns: [MemoryDefinition] = []
     package var now: @Sendable () -> Date = { Date() }
 
     /// - Parameters:

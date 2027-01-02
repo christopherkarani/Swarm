@@ -16,7 +16,9 @@ public struct Rules: Codable, Sendable, Hashable {
     var mayReach: Reach = .nowhere
 
     func needsYes(_ contract: Contract) -> Bool {
-        contract.does == .changes ? !allowed.contains(contract.name) : askFirst.contains(contract.name)
+        // Remembering harms nobody, and can be undone. `next` still asks if the fact came from outside.
+        if contract.memory?.kind == .remember { return false }
+        return contract.does == .changes ? !allowed.contains(contract.name) : askFirst.contains(contract.name)
     }
 
     /// Whether a use of this tool is saved before it starts and never repeated.

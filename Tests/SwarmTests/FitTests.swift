@@ -18,7 +18,6 @@ private let noPieces = #Agent("no_pieces") { (book: String) in try await ask("Wh
 private func memory(_ holds: Int) -> Scripted {
     Scripted(holds: holds) { request in
         if request.wants == .list(.text) {
-            if request.prompt.hasPrefix("Make this list shorter") { return .value(request.about!) }
             let facts = (request.about?.text ?? "").split(separator: "\n").filter { $0.hasPrefix("Person: ") && $0.contains("number") }
             return .value(.list(facts.map { .string(String($0.dropFirst(8).prefix(40))) }))
         }
@@ -72,6 +71,15 @@ private func memory(_ holds: Int) -> Scripted {
         let recaps = try #require(try await world.chats.chat("a")?.recaps)
         #expect(recaps.map(\.limit) == [.anywhere])
         #expect(!recaps[0].facts.contains { $0.contains("x2 ") })
+    }
+
+    @Test func factsArePutTogetherByCode() {
+        let known = ["The person's train pass runs out on 30 March.", "The person's dog is called Rex."]
+        let long = (1...6).map { "The person's friend number \($0) lives in town\($0)" }.joined(separator: ". ")
+        let facts = Recap.joined(known, ["The person's gym pass runs out on 30 March.", "The person's age is not specified.", "The person's dog is called Rex", long])
+        #expect(facts.count == 9)
+        #expect(facts.contains("The person's friend number 6 lives in town6."))
+        #expect(facts.filter { $0.contains("Rex") }.count == 1)
     }
 
     @Test func cutsOldResultsAndCanOpenThem() async throws {
