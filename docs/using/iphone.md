@@ -21,6 +21,10 @@ let world = World("phone", models: [.small: OnDevice(), .standard: OnDevice()], 
 The screen and the Shortcuts use the same one. An app can be closed in the middle of a change. With `happened:` Swarm looks
 up whether it was made, and without it the person is asked.
 
+Apple's model is small and takes words literally. "A few words that start with a verb" gave tasks called "call" and "buy": also say
+what has to be in it, such as "with the person and the thing it is about". It copies examples and makes up what it is asked for, so let
+it quote the source, and let a function drop what isn't there and work out dates and sums. Run `--check` early.
+
 ## On a screen
 
 ```swift
