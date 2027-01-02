@@ -11,6 +11,8 @@ import SwiftUI
 public final class AppleEars: Ears {
     private let locale: Locale
     private let pause: Double
+    /// Nil is the microphone.
+    private let file: URL?
 
     /// - Parameters:
     ///   - locale: The language that is spoken.
@@ -18,10 +20,20 @@ public final class AppleEars: Ears {
     public init(locale: Locale = .current, pause: Double = 0.7) {
         self.locale = locale
         self.pause = pause
+        file = nil
+    }
+
+    /// For tests: hears this audio file as fast as it was spoken, and silence after it. It needs no permission.
+    package init(file: URL, locale: Locale, pause: Double = 0.7) {
+        self.locale = locale
+        self.pause = pause
+        self.file = file
     }
 
     public func listen() async throws -> AsyncThrowingStream<Heard, any Error> {
-        guard await AVAudioApplication.requestRecordPermission() else { throw Failure(problem: "The microphone isn't allowed", fix: "Allow it in Settings") }
+        if file == nil {
+            guard await AVAudioApplication.requestRecordPermission() else { throw Failure(problem: "The microphone isn't allowed", fix: "Allow it in Settings") }
+        }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
             throw Failure(problem: "Apple's speech recognition doesn't know \(locale.identifier) on this device")
         }
@@ -32,15 +44,18 @@ public final class AppleEars: Ears {
             throw Failure(problem: "Speech recognition isn't ready on this device")
         }
         #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try session.setActive(true)
+        if file == nil {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setActive(true)
+        }
         #endif
         let (sound, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        let microphone = try Microphone(format) { feed.yield(AnalyzerInput(buffer: $0)) }
+        let take: @Sendable (AVAudioPCMBuffer) -> Void = { feed.yield(AnalyzerInput(buffer: $0)) }
+        let source: any SoundSource = if let file { try Recording(file, format, take) } else { try Microphone(format, take) }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         try await analyzer.start(inputSequence: sound)
-        try microphone.start()
+        try source.start()
 
         let (stream, send) = AsyncThrowingStream.makeStream(of: Heard.self)
         let utterance = Utterance()
@@ -66,7 +81,7 @@ public final class AppleEars: Ears {
         send.onTermination = { _ in
             reading.cancel()
             waiting.cancel()
-            microphone.stop()
+            source.stop()
             feed.finish()
             Task { await analyzer.cancelAndFinishNow() }
         }
@@ -83,13 +98,20 @@ actor Utterance {
 
     func take(_ text: String, isFinal: Bool, now: Date = Date()) -> [Heard] {
         let isNew = settled.isEmpty && open.isEmpty
-        if isFinal { settled += text; open = "" } else { open = text }
+        let before = letters(settled + open)
+        if isFinal {
+            // For a short word that it was made to settle, Apple may send only the full stop.
+            settled += letters(text).isEmpty && !letters(open).isEmpty ? open : text
+            open = ""
+        } else { open = text }
         // Settling words isn't speaking.
-        if !isFinal { changed = now; asked = false }
+        if !isFinal, letters(settled + open) != before { changed = now; asked = false }
         let all = (settled + open).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !all.isEmpty else { settled = ""; open = ""; return [] }
         return (isNew ? [.began] : []) + [.part(all)]
     }
+
+    private func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
 
     func quiet(for pause: Double, now: Date = Date()) -> Quiet {
         let since = now.timeIntervalSince(changed)
@@ -107,28 +129,23 @@ actor Utterance {
     }
 }
 
+private protocol SoundSource: Sendable {
+    func start() throws
+    func stop()
+}
+
 /// The microphone, without the sound that the device itself makes, in the format speech recognition wants.
 ///
 /// Unchecked because AVAudioEngine isn't Sendable. It is started and stopped once, and the tap only reads the converter.
-private final class Microphone: @unchecked Sendable {
+private final class Microphone: SoundSource, @unchecked Sendable {
     private let engine = AVAudioEngine()
 
     init(_ format: AVAudioFormat, _ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
         try engine.inputNode.setVoiceProcessingEnabled(true)
         let own = engine.inputNode.outputFormat(forBus: 0)
         guard let converter = AVAudioConverter(from: own, to: format) else { throw Failure(problem: "This microphone can't be used") }
-        nonisolated(unsafe) let convert = converter
         engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: own) { @Sendable buffer, _ in
-            let size = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / own.sampleRate) + 16
-            guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: size) else { return }
-            nonisolated(unsafe) var input: AVAudioPCMBuffer? = buffer
-            var problem: NSError?
-            convert.convert(to: out, error: &problem) { _, status in
-                defer { input = nil }
-                status.pointee = input == nil ? .noDataNow : .haveData
-                return input
-            }
-            if problem == nil, out.frameLength > 0 { take(out) }
+            if let out = converter.converted(buffer) { take(out) }
         }
         engine.prepare()
     }
@@ -140,27 +157,93 @@ private final class Microphone: @unchecked Sendable {
     }
 }
 
+/// An audio file in place of the microphone, in pieces of a tenth of a second, and silence after its end.
+///
+/// Unchecked because AVAudioFile isn't Sendable. Only the task reads it.
+private final class Recording: SoundSource, @unchecked Sendable {
+    private let file: AVAudioFile
+    private let converter: AVAudioConverter
+    private let take: @Sendable (AVAudioPCMBuffer) -> Void
+    private let task = Locked<Task<Void, any Error>?>(nil)
+
+    init(_ url: URL, _ format: AVAudioFormat, _ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        file = try AVAudioFile(forReading: url)
+        guard let converter = AVAudioConverter(from: file.processingFormat, to: format) else { throw Failure(problem: "This file can't be used") }
+        self.converter = converter
+        self.take = take
+    }
+
+    func start() {
+        let playing = Task { [self] in
+            let clock = ContinuousClock(), size = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
+            var next = clock.now
+            while !Task.isCancelled {
+                guard let piece = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: size) else { return }
+                if file.framePosition < file.length {
+                    try file.read(into: piece, frameCount: size)
+                } else {
+                    piece.frameLength = size
+                    for part in UnsafeMutableAudioBufferListPointer(piece.mutableAudioBufferList) { memset(part.mData, 0, Int(part.mDataByteSize)) }
+                }
+                // A microphone gives a piece once it was spoken.
+                next += .seconds(Double(piece.frameLength) / file.processingFormat.sampleRate)
+                try await clock.sleep(until: next)
+                if let out = converter.converted(piece) { take(out) }
+            }
+        }
+        task.with { $0 = playing }
+    }
+
+    func stop() { task.with { $0?.cancel() } }
+}
+
+extension AVAudioConverter {
+    /// This piece of sound in the output format. Nil when nothing came out.
+    fileprivate func converted(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let size = AVAudioFrameCount(Double(buffer.frameLength) * outputFormat.sampleRate / inputFormat.sampleRate) + 16
+        guard let out = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: size) else { return nil }
+        nonisolated(unsafe) var input: AVAudioPCMBuffer? = buffer
+        var problem: NSError?
+        convert(to: out, error: &problem) { _, status in
+            defer { input = nil }
+            status.pointee = input == nil ? .noDataNow : .haveData
+            return input
+        }
+        return problem == nil && out.frameLength > 0 ? out : nil
+    }
+}
+
 /// Speaks with the voices of the device.
 public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
     private struct State {
         var done: CheckedContinuation<String, Never>?
         var text = ""
         var end = 0
+        var utterance: ObjectIdentifier?
+        /// When the last word began.
+        var moved = Date()
     }
 
     private let state = Locked(State())
     private let voice: String?
     private let language: String
     private let rate: Float
+    private let volume: Float
     /// Unchecked because AVSpeechSynthesizer isn't Sendable. It is only used on the main actor.
     nonisolated(unsafe) private let synthesizer = AVSpeechSynthesizer()
 
     /// - Parameters:
     ///   - voice: An `AVSpeechSynthesisVoice` identifier. Nil takes the best voice for the language.
     ///   - rate: 0 to 1, where 0.5 is ordinary.
-    public init(locale: Locale = .current, voice: String? = nil, rate: Float = AVSpeechUtteranceDefaultSpeechRate) {
+    public convenience init(locale: Locale = .current, voice: String? = nil, rate: Float = AVSpeechUtteranceDefaultSpeechRate) {
+        self.init(locale: locale, voice: voice, rate: rate, volume: 1)
+    }
+
+    /// For tests: 0 speaks without a sound.
+    package init(locale: Locale, voice: String? = nil, rate: Float = AVSpeechUtteranceDefaultSpeechRate, volume: Float) {
         self.voice = voice
         self.rate = rate
+        self.volume = volume
         language = locale.identifier(.bcp47)
         super.init()
         synthesizer.delegate = self
@@ -173,19 +256,49 @@ public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
                 let utterance = AVSpeechUtterance(string: text)
                 utterance.voice = voice.flatMap(AVSpeechSynthesisVoice.init(identifier:)) ?? AVSpeechSynthesisVoice(language: language)
                 utterance.rate = rate
+                utterance.volume = volume
                 // It may have been stopped before it began.
-                if state.with({ $0.done != nil }) { synthesizer.speak(utterance) }
+                let isWanted = state.with { state in
+                    guard state.done != nil, state.utterance == nil else { return false }
+                    state.utterance = ObjectIdentifier(utterance)
+                    state.moved = Date()
+                    return true
+                }
+                guard isWanted else { return }
+                synthesizer.speak(utterance)
+                await watch(utterance)
+            }
+        }
+    }
+
+    /// Ends one that makes no progress. Without a sound output, as with a Mac's lid closed, Apple never says that it ended.
+    @MainActor private func watch(_ utterance: AVSpeechUtterance) async {
+        let id = ObjectIdentifier(utterance), whole = 5 + 0.15 * Double(utterance.speechString.count)
+        while true {
+            try? await Task.sleep(for: .milliseconds(500))
+            let isStuck: Bool? = state.with { state in
+                guard state.done != nil, state.utterance == id else { return nil }
+                // Some voices never report their words.
+                return Date().timeIntervalSince(state.moved) > (state.end > 0 ? 5 : whole)
+            }
+            guard let isStuck else { return }
+            if isStuck {
+                finish(id, all: false)
+                _ = synthesizer.stopSpeaking(at: .immediate)
+                return
             }
         }
     }
 
     public func stop() {
-        finish(all: false)
+        finish(nil, all: false)
         Task { @MainActor in _ = synthesizer.stopSpeaking(at: .immediate) }
     }
 
-    private func finish(all: Bool) {
-        let (done, heard) = state.with { state in
+    /// With an utterance, only if that one is still being spoken: news about an older one can come late.
+    private func finish(_ utterance: ObjectIdentifier?, all: Bool) {
+        let (done, heard) = state.with { state -> (CheckedContinuation<String, Never>?, String) in
+            guard utterance == nil || utterance == state.utterance else { return (nil, "") }
             defer { state.done = nil }
             let text = state.text as NSString
             return (state.done, all ? state.text : text.substring(to: min(state.end, text.length)))
@@ -195,10 +308,17 @@ public final class AppleMouth: NSObject, Mouth, AVSpeechSynthesizerDelegate {
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
         // The word before this one was heard to its end.
-        state.with { $0.end = range.location }
+        let id = ObjectIdentifier(utterance)
+        state.with { state in
+            guard state.utterance == id else { return }
+            state.end = range.location
+            state.moved = Date()
+        }
     }
 
-    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finish(all: true) }
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finish(ObjectIdentifier(utterance), all: true) }
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { finish(ObjectIdentifier(utterance), all: false) }
 }
 
 /// A spoken chat on a screen.

@@ -39,8 +39,12 @@ class Claude(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         def event(**data): self.wfile.write(f"event: {data['type']}\ndata: {json.dumps(data)}\n\n".encode()); self.wfile.flush(); time.sleep(0.01)
         event(type="message_start", message={"model": model, "content": [], "usage": {"input_tokens": 10}})
-        event(type="content_block_start", index=0, content_block={**block, "text": ""})
-        for word in block["text"].split(" "): event(type="content_block_delta", index=0, delta={"type": "text_delta", "text": word + " "})
+        if block["type"] == "text":
+            event(type="content_block_start", index=0, content_block={"type": "text", "text": ""})
+            for word in block["text"].split(" "): event(type="content_block_delta", index=0, delta={"type": "text_delta", "text": word + " "})
+        else:
+            event(type="content_block_start", index=0, content_block={**block, "input": {}})
+            event(type="content_block_delta", index=0, delta={"type": "input_json_delta", "partial_json": json.dumps(block["input"])})
         event(type="content_block_stop", index=0)
         event(type="message_delta", delta={"stop_reason": stop}, usage={"output_tokens": 10})
         event(type="message_stop")
